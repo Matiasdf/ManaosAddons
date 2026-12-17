@@ -1,131 +1,149 @@
-# Coin Toss Overlay
+# ManaosAddons
 
-Mod **cliente** para Hypixel SkyBlock (Minecraft **26.2 / Fabric**) que sustituye el mensaje de chat del 50/50 del casco por una animación de moneda en pantalla.
+**Client-side** mod for Hypixel SkyBlock (Minecraft **26.2 / Fabric**) that replaces the 50/50 gambler chat result with an on-screen coin flip animation.
 
-- `WOMP WOMP! You just DELETED a ...` → moneda girando que aterriza en **X** roja.
-- `JACKPOT! You just DOUBLED a ...` → moneda girando que aterriza en **$** verde.
+- `WOMP WOMP! You just DELETED a ...` → the coin spins and lands on a red **X**.
+- `JACKPOT! You just DOUBLED a ...` → the coin spins and lands on a green **$**.
 
-Los mensajes se ocultan **solo en tu cliente** mientras gira la moneda. Cuando la moneda aterriza y muestra el resultado, el **mensaje original vuelve a aparecer en el chat**. El mod **no envía ningún paquete** ni automatiza nada, es puramente visual + sonido local.
+The original result messages are hidden **only on your client** while the coin is spinning. When the coin lands and the result is shown, the **original message is posted back to chat**. The mod **does not send any packets** or automate anything (except optional `/pc` and `/gc` announcements that you explicitly enable). It is purely visual + local sound.
 
-Si Hypixel manda **varios resultados a la vez**, se ponen en fila y se animan **uno por uno** (los más caros primero). Cada uno vuelve al chat al aterrizar (ver [Precios](#precios)).
+If Hypixel sends **multiple results at once**, they are queued and animated **one by one** (most expensive first). Each one is posted back to chat when it lands (see [Prices](#prices)).
 
-## Requisitos
+## Requirements
 
 - Minecraft **26.2**
-- **Fabric Loader 0.20.1 o superior**
-- **Fabric API 0.161.1+26.2** (o superior para 26.2)
+- **Fabric Loader 0.20.1 or higher**
+- **Fabric API 0.161.1+26.2** (or newer for 26.2)
 
-## Instalación
+## Installation
 
-1. Instala Fabric para 26.2 desde el launcher.
-2. Copia `dist/cointoss-1.0.0.jar` y el jar de Fabric API a `%APPDATA%\.minecraft\mods`.
-3. Inicia el juego con el perfil de Fabric 26.2.
+1. Install Fabric for 26.2 from the launcher.
+2. Copy `ManaosAddons-1.0.0.jar` and the Fabric API jar into `%APPDATA%\.minecraft\mods`.
+3. Launch the game with the Fabric 26.2 profile.
 
-## Qué hace exactamente
+## Features
 
-| Parte | Archivo | Descripción |
+- Coin flip animation for your own 50/50 results.
+- Burst handling: results detected within a 2-second window are grouped and played in order.
+- Local result history (session/total), with copy-to-clipboard stats.
+- Optional party/guild announce (`/pc`, and `/gc` 1 second after `/pc` when both are enabled).
+- Boop notifier (visual + sound).
+- In-game menu with Spanish/English language switch.
+- Coin and boop sounds use the mod's own volume sliders (independent from Minecraft volume sliders).
+
+## Commands
+
+| Command | Description |
+| --- | --- |
+| `/ma` or `/manaosaddons` | Opens the mod menu. |
+| `/coinhistorial` | Opens the history tab. |
+| `/coinstop` | Stops the current animation and clears the queue. |
+
+## How it works
+
+| Part | File | Description |
 | --- | --- | --- |
-| Entrada del mod | `src/main/java/com/cointoss/CoinTossClient.java` | Registra el filtro de chat y la capa del HUD. |
-| Detección | `src/main/java/com/cointoss/ChatFilter.java` | Escucha los mensajes del servidor, detecta `WOMP WOMP!` / `JACKPOT!`, extrae el nombre del objeto, oculta el mensaje, agrupa las ráfagas y lo reinyecta al chat al aterrizar. |
-| Precios | `src/main/java/com/cointoss/Prices.java` | Lee `config/cointoss/prices.txt` y ordena la ráfaga por valor. |
-| Animación | `src/main/java/com/cointoss/CoinFlipOverlay.java` | Cola de resultados, moneda dibujada con rectángulos (sin texturas), giro con easing, rebote, glow y textos de resultado. |
-| Dibujo | `src/main/java/com/cointoss/Paint.java` | Utilidades de color, elipses y texto con sombra. |
-| Sonido | `src/main/java/com/cointoss/Sfx.java` | Ticks estilo slot machine + jingle de victoria/derrota con sonidos vanilla. |
+| Mod entrypoint | `src/main/java/com/cointoss/CoinTossClient.java` | Registers chat filter, HUD overlay, commands, and config loading. |
+| Detection | `src/main/java/com/cointoss/ChatFilter.java` | Listens to server messages, detects `WOMP WOMP!` / `JACKPOT!`, extracts the item name, hides the message, groups bursts, and replays it to chat on landing. |
+| Prices | `src/main/java/com/cointoss/Prices.java` | Reads `config/cointoss/prices.txt` and sorts bursts by value. |
+| Animation | `src/main/java/com/cointoss/CoinFlipOverlay.java` | Result queue, coin drawing, spin/landing animation, effects, and result labels. |
+| Drawing | `src/main/java/com/cointoss/Paint.java` | Color, shape, and text helpers. |
+| Sound | `src/main/java/com/cointoss/Sfx.java` / `DirectAudio.java` | Local slot-like ticks and win/loss sounds, played with mod-controlled volume. |
+| Menu/UI text | `src/main/java/com/cointoss/ManaosMenuScreen.java` / `I18n.java` | In-game menu and Spanish/English strings. |
 
-### Cómo se dibuja la moneda
+### How the coin is drawn
 
-No usa texturas ni modelos: la moneda es una elipse rasterizada con `fill(...)` y el giro se simula aplastando el ancho con `|cos(θ)|`. Por eso no hay riesgo de que falte un asset y no hay que registrar render pipelines nuevos.
+It does not use textures/models for the coin face: the coin is rasterized with `fill(...)` and the spin is simulated by squashing the width with `|cos(θ)|`. This avoids missing-asset issues and does not require registering new render pipelines.
 
-## Ajustes rápidos
+## Quick tweaks
 
-En `CoinFlipOverlay.java`:
+In `CoinFlipOverlay.java`:
 
 ```java
-private static final float SPIN_SECONDS  = 2.00f; // duración del giro
-private static final float TOTAL_SECONDS = 5.40f; // duración total en pantalla
-private static final float RADIUS        = 34.0f; // tamaño de la moneda
-private static final float TURNS         = 6.0f;  // vueltas antes de aterrizar
+private static final float SPIN_SECONDS  = 3.00f; // normal spin duration
+private static final float TOTAL_SECONDS = 6.40f; // normal total time on screen
+private static final float RADIUS        = 34.0f; // coin size
+private static final float TURNS         = 6.0f;  // turns before landing
 ```
 
-En `Sfx.java` puedes cambiar los sonidos (por ejemplo `NOTE_BLOCK_PLING`, `PLAYER_LEVELUP`, `VILLAGER_NO`).
+(Dye items use longer dedicated values.)
 
-Si Hypixel cambia el texto de los mensajes, solo hay que tocar los marcadores en `ChatFilter.java`:
+In `Sfx.java` you can change the sounds (for example `NOTE_BLOCK_PLING`, `PLAYER_LEVELUP`, `VILLAGER_NO`).
+
+If Hypixel changes the message text, you only need to update the markers in `ChatFilter.java`:
 
 ```java
 private static final String LOSS_MARKER = "WOMP WOMP!";
 private static final String WIN_MARKER  = "JACKPOT!";
 ```
 
-## Probar sin Hypixel
+## Testing without Hypixel
 
-En un mundo con trucos, los mensajes se pueden simular con comandos de sistema
-(los mismos que usa Hypixel, no chat de jugador):
+In a world with cheats enabled, you can simulate the messages with system commands
+(the same kind Hypixel uses, not player chat):
 
-```
+```mcfunction
 /tellraw @a {"text":"JACKPOT! You just DOUBLED a Necron's Handle"}
 /tellraw @a {"text":"WOMP WOMP! You just DELETED a Necron's Handle"}
 ```
 
-El mensaje debe desaparecer del chat, aparecer la moneda y, cuando aterrice, el mensaje vuelve al chat.
+The message should disappear from chat, the coin should appear, and when it lands the message should return to chat.
 
-## Precios
+## Prices
 
-Cuando Hypixel manda **varios resultados a la vez** (varios items en la misma
-ráfaga), el mod oculta todos los mensajes, los pone en fila y muestra **una
-moneda por cada uno**, uno detrás de otro. El orden de la fila es del más caro
-al más barato.
+When Hypixel sends **multiple results at once** (several items in the same burst),
+the mod hides all of them, queues them, and shows **one coin per result**, one
+after another. The queue order is most expensive to least expensive.
 
-Al aterrizar cada moneda, su mensaje original vuelve al chat (en el mismo
-momento en que se ve el resultado).
+When each coin lands, its original message is posted back to chat (at the same
+moment the result is shown).
 
-El orden se define en `config/cointoss/prices.txt`, que se crea solo la primera
-vez que abres el juego con el mod. Se puede editar **con el juego abierto**: se
-recarga en el siguiente 50/50. El archivo incluido trae la lista aproximada
-aportada por el usuario (366 entradas).
+The order is defined in `config/cointoss/prices.txt`, which is created automatically
+the first time you launch the game with the mod. It can be edited **while the game is open**:
+it reloads on the next 50/50. The bundled file includes the user-provided approximate list.
 
-```
-# Nombre del item = precio
+```txt
+# Item name = price
 Divan's Alloy = 1650000000
 Necron's Handle = 429000000
 Wither Shield = 187000000
 ```
 
-- Solo importa el **orden**; los números pueden ser los que quieras.
-- Si una línea **no** lleva `=`, se usa el orden del archivo (arriba = más caro).
-- No distingue mayúsculas e ignora apóstrofes, guiones, estrellas y prefijos de
-  reforge: `⚚ Heroic Necron's Handle ✪✪✪✪✪` también encuentra `Necron's Handle`.
-- Los items que no están en la lista valen 0; si en la ráfaga hay varios
-  desconocidos, se muestra el doblado antes que el borrado.
-- Nombres con niveles aceptan número o romano (`Chimera 1` / `Chimera I`).
-- `Hyperion` y `Terminator` no venían en la lista: agrégalos con un valor
-  aproximado si los vas a usar.
+- Only the **order** matters; the numbers can be whatever you want.
+- If a line does **not** include `=`, the file order is used (top = most expensive).
+- Matching is case-insensitive and ignores apostrophes, hyphens, stars, and reforge
+  prefixes: `⚚ Heroic Necron's Handle ✪✪✪✪✪` also matches `Necron's Handle`.
+- Items not in the list are worth 0; if a burst contains multiple unknowns, wins are shown before losses.
+- Names with levels accept numbers or Roman numerals (`Chimera 1` / `Chimera I`).
+- `Hyperion` and `Terminator` were not included in the original list: add them with an
+  approximate value if you use them.
 
-Reglas de la ráfaga:
+Burst rules:
 
-1. Se agrupan los mensajes que llegan en **350 ms**.
-2. Se ordenan de **más caro a más barato** y se animan en fila.
-3. Al aterrizar cada moneda, su mensaje original aparece en el chat.
-4. Si hay más en cola, se muestra un contador `+N more` sobre la moneda.
+1. Messages arriving within **2 seconds** (from the first detected message) are grouped.
+2. They are sorted from **most expensive to least expensive** and animated in a queue.
+3. When each coin lands, its original message appears in chat.
+4. If there are more items in the queue, the overlay shows the next item(s) on the side.
 
-## Compilar
+## Build
 
-Necesitas **JDK 25 o superior** (el build apunta a Java 25).
+You need **JDK 25 or higher** (the build targets Java 25).
 
 ```bat
 gradlew.bat build
 ```
 
-El jar sale en `build/libs/cointoss-1.0.0.jar`.
+The jar is generated at `build/libs/ManaosAddons-1.0.0.jar`.
 
-Para una vista previa automática (lanza el cliente, entra a un mundo y simula
-una ráfaga de 3 resultados cada 20 segundos, sin enviar nada al servidor):
+For an automatic preview (launches the client, enters a world, and simulates a
+3-result burst every 20 seconds, without sending anything to the server):
 
 ```bat
-gradlew.bat runClient -Pdemo -PquickWorld=nombreDelMundo
+gradlew.bat runClient -Pdemo -PquickWorld=worldName
 ```
 
-> Nota: el proyecto usa Loom `1.19-SNAPSHOT` + Gradle 9.8.2, que es la combinación del template oficial de Fabric para 26.2. La primera compilación descarga Minecraft y las mappings (puede tardar unos minutos).
+> Note: the project uses Loom `1.19-SNAPSHOT` + Gradle 9.4.1 (Fabric template setup for 26.2). The first build downloads Minecraft and mappings (it can take a few minutes).
 
-## Aviso
+## Notice
 
-Es un mod client-side de calidad de vida (igual que los filtros de chat de Skytils/NEU). No modifica el juego del servidor, no envía paquetes y no automatiza ninguna acción.
+This is a client-side quality-of-life mod (similar to Skytils/NEU chat filters). It does not modify server gameplay, does not send packets by itself, and does not automate any action. The only optional server commands are `/pc` and `/gc` result announcements when you enable them in the menu.
