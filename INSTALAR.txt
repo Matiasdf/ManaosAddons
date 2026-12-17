@@ -1,0 +1,128 @@
+COIN TOSS OVERLAY - COMO PROBARLO
+=================================
+
+YA ESTA TODO INSTALADO EN TU PC. No hace falta descargar ni copiar nada mas.
+
+  * Fabric Loader 0.20.1 para Minecraft 26.2  -> instalado
+  * Perfil en el launcher: "fabric-loader-26.2"
+  * %APPDATA%\.minecraft\mods\cointoss-1.0.0.jar
+  * %APPDATA%\.minecraft\mods\fabric-api-0.161.1+26.2.jar
+
+
+PASO 1 - Abrir el juego con Fabric
+----------------------------------
+  a) Abre el launcher de Minecraft.
+  b) En el desplegable de abajo a la izquierda elige:
+         fabric-loader-26.2
+  c) Dale a Jugar.
+
+
+PASO 2 - Probar SIN Hypixel (recomendado para verlo ya)
+-------------------------------------------------------
+  Necesitas un mundo con trucos (cheats) activados. Si no tienes uno,
+  crea uno nuevo y activa "Allow Cheats: ON" (o abre tu mundo y usa
+  "Open to LAN" marcando "Allow Cheats").
+
+  Dentro del mundo, abre el chat con T y pega (Ctrl+V) estos comandos,
+  uno cada vez:
+
+     /tellraw @a {"text":"JACKPOT! You just DOUBLED a Necron's Handle"}
+
+     /tellraw @a {"text":"WOMP WOMP! You just DELETED a Necron's Handle"}
+
+  Que deberia pasar:
+     - El texto NO aparece en el chat al principio.
+     - Sale una moneda en el centro-arriba de la pantalla girando.
+     - Mientras gira se ven las DOS caras: verde ($) y roja (X).
+     - JACKPOT  -> aterriza en la cara VERDE con $ y texto "JACKPOT!" + "DOUBLED"
+     - WOMP     -> aterriza en la cara ROJA con X y texto "WOMP WOMP!" + "DELETED"
+     - Suenan ticks de tragamonedas y un jingle al aterrizar.
+     - Cuando la moneda aterriza, el mensaje ORIGINAL vuelve a aparecer en el chat.
+     - Dura unos 5,4 segundos en total (2 s de giro).
+
+
+PASO 2b - Probar VARIOS items a la vez
+-------------------------------------
+  Hypixel puede mandar varios resultados en el mismo instante. El mod los
+  oculta todos y los pone en FILA: se gira una moneda por cada uno, uno
+  detras de otro (primero el mas caro).
+
+  Para probarlo sin Hypixel, necesitas dos bloques de comandos seguidos:
+
+     1) /give @s command_block 2
+     2) Pon los dos bloques pegados (uno al lado del otro).
+     3) En el primero escribi:
+        /tellraw @a {"text":"JACKPOT! You just DOUBLED a Dirt"}
+     4) En el segundo escribi:
+        /tellraw @a {"text":"WOMP WOMP! You just DELETED a Necron's Handle"}
+        (si el segundo no quedo como bloque "Chain", cambialo a mano en su
+        interfaz con el boton "Chain")
+     5) Poné un boton o palanca en el primero y activalo.
+
+  Resultado esperado:
+     - Aparece "+1 more" arriba de la moneda (hay otro esperando).
+     - Primero sale la moneda del Necron's Handle (429M, mas caro).
+     - Cuando aterriza, el mensaje del Handle vuelve al chat.
+     - Despues sale la moneda del Dirt.
+     - Cuando aterriza, el mensaje del Dirt vuelve al chat.
+
+  Si ambos salen al mismo instante, veras los dos resultados en fila, no
+  superpuestos.
+
+
+
+PRECIOS Y ORDEN
+---------------
+  El archivo que decide cual es "el mas caro" es:
+
+     %APPDATA%\.minecraft\config\cointoss\prices.txt
+
+  Se crea solo la primera vez que abris el juego con este mod y se puede
+  editar con el juego abierto: se recarga en el siguiente 50/50.
+
+  Ya viene cargada con tu lista aproximada (366 items). Formato:
+
+     Divan's Alloy = 1650000000
+     Necron's Handle = 429000000
+     Shattered Locket = 632000000
+
+  - Solo importa el orden (mas numero = mas caro).
+  - Si una linea no lleva "=", se usa el orden del archivo.
+  - No distingue mayusculas e ignora apostrofes, guiones, estrellas y
+     prefijos de reforge ("Heroic Necron's Handle" encuentra el Handle).
+  - Los items que no estan en la lista valen 0.
+  - Hay una copia de referencia en esta misma carpeta (prices.txt).
+
+  OJO: tu lista no incluye Hyperion ni Terminator. Si los usas en el 50/50,
+  agregalos con un precio aproximado, por ejemplo:
+     Hyperion = 2000000000
+     Terminator = 1500000000
+
+  Nota: si escribes el texto como mensaje normal de chat (sin /tellraw),
+  NO se oculta, porque eso es chat de jugador normal. El mod solo filtra
+  los mensajes de sistema, que es como Hypixel manda el resultado del 50/50.
+
+
+PASO 3 - Usarlo en Hypixel
+--------------------------
+  Entra a Hypixel SkyBlock con el perfil de Fabric y usa el casco del 50/50
+  como siempre. Cuando salga el resultado, el mensaje se ocultara y vera
+  la animacion.
+
+
+SI ALGO NO SALE
+---------------
+  - Confirma que el perfil elegido es "fabric-loader-26.2" (esquina inferior
+    izquierda del launcher), no el perfil normal de 26.2.
+  - Comprueba que en %APPDATA%\.minecraft\mods estan los dos .jar:
+        cointoss-1.0.0.jar
+        fabric-api-0.161.1+26.2.jar
+  - Log del juego: %APPDATA%\.minecraft\logs\latest.log
+  - Si Hypixel cambia el texto, el mod dejara de detectarlo. En ese caso
+    hay que ajustar las frases "JACKPOT!" / "WOMP WOMP!" en ChatFilter.java.
+
+
+DESINSTALAR
+-----------
+  Borra cointoss-1.0.0.jar de %APPDATA%\.minecraft\mods y listo.
+  (Fabric puede quedarse; no molesta.)
