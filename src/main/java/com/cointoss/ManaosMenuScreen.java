@@ -1,0 +1,808 @@
+package com.cointoss;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+
+public final class ManaosMenuScreen extends Screen {
+	private final Screen parent;
+	private final List<Rect> clicks = new ArrayList<>();
+	private int tab = 0;
+	private int historyPage = 0;
+	private CoinHistory.Scope historyScope = CoinHistory.Scope.TOTAL;
+	private boolean confirmClearHistory = false;
+	private String pendingDeleteHistoryName = null;
+	private String pendingPlusDupName = null;
+	private String pendingMinusDupName = null;
+	private String pendingPlusDelName = null;
+	private String pendingMinusDelName = null;
+	private final java.util.List<String> historyRowNames = new java.util.ArrayList<>();
+	private String copyToast = "";
+	private long copyToastUntil = 0L;
+	private boolean draggingCoinVolume = false;
+	// Drops tab
+	private int dropsCat = 0;
+	private int dropsGroup = 0;
+	private int dropsScroll = 0;
+
+	private static final int MENU_W = 560;
+	private static final int MENU_H = 252;
+	private static final int SIDEBAR_W = 96;
+	private static final int PAD = 10;
+	private static final int ACCENT = 0xFFB06CFF;
+	private static final int BG = 0xF0141417;
+	private static final int BG2 = 0xFF101113;
+	private static final int PANEL = 0xFF1A1C20;
+	private static final int PANEL_SOFT = 0xFF17191D;
+	private static final int TEXT = 0xFFEAEAEA;
+	private static final int MUTED = 0xFF9A9A9A;
+
+	public ManaosMenuScreen(Screen parent) {
+		this(parent, Config.lastMenuTab);
+	}
+
+	public ManaosMenuScreen(Screen parent, int initialTab) {
+		super(Component.literal("Manaos Addons"));
+		this.parent = parent;
+		this.tab = Math.max(0, Math.min(5, initialTab));
+		this.dropsCat = Math.max(0, Config.lastDropsCat);
+		this.dropsGroup = Math.max(0, Config.lastDropsGroup);
+		this.dropsScroll = Math.max(0, Config.lastDropsScroll);
+		if (!ItemCatalog.categories().isEmpty()) {
+			this.dropsCat = Math.min(this.dropsCat, ItemCatalog.categories().size() - 1);
+			List<ItemCatalog.Group> gs = ItemCatalog.categories().get(this.dropsCat).groups();
+			if (!gs.isEmpty()) this.dropsGroup = Math.min(this.dropsGroup, gs.size() - 1);
+			else this.dropsGroup = 0;
+		}
+		this.historyScope = "SESSION".equalsIgnoreCase(Config.lastHistoryScope) ? CoinHistory.Scope.SESSION : CoinHistory.Scope.TOTAL;
+		this.historyPage = Math.max(0, Config.lastHistoryPage);
+	}
+
+	private void saveMenuState() {
+		Config.lastMenuTab = tab;
+		Config.lastDropsCat = dropsCat;
+		Config.lastDropsGroup = dropsGroup;
+		Config.lastDropsScroll = dropsScroll;
+		Config.lastHistoryScope = (historyScope == CoinHistory.Scope.SESSION) ? "SESSION" : "TOTAL";
+		Config.lastHistoryPage = historyPage;
+		Config.save();
+	}
+
+	@Override
+	public void removed() {
+		// Save no matter how the screen is closed (ESC, button, disconnect...).
+		saveMenuState();
+		super.removed();
+	}
+
+	private record Rect(int x, int y, int w, int h, int action) {}
+
+	private int mx() { return this.width / 2 - MENU_W / 2; }
+	private int my() { return this.height / 2 - MENU_H / 2; }
+
+	@Override
+	protected void init() {}
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+		int mx = (int) event.x();
+		int my = (int) event.y();
+		boolean modal = (pendingDeleteHistoryName != null) || pendingPlusDupName != null || pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null || confirmClearHistory;
+		for (Rect r : clicks) {
+			if (mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h) {
+				// When a modal is open, only allow its confirm/cancel buttons.
+				if (modal && !(r.action == 109 || r.action == 110 || r.action == 111 || r.action == 112
+						|| r.action == 145 || r.action == 146 || r.action == 155 || r.action == 156 || r.action == 165 || r.action == 166 || r.action == 175 || r.action == 176)) {
+					continue;
+				}
+				handleClick(r.action, mx);
+				return true;
+			}
+		}
+		// Click outside popup cancels it (no accidental action)
+		if (modal) {
+			pendingDeleteHistoryName = null;
+			pendingPlusDupName = null;
+			pendingMinusDelName = null;
+			confirmClearHistory = false;
+			return true;
+		}
+		return super.mouseClicked(event, doubled);
+	}
+
+	@Override
+	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+		if (draggingCoinVolume) { setCoinVolumeFromMouse((int) event.x()); return true; }
+		return super.mouseDragged(event, dx, dy);
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent event) {
+		draggingCoinVolume = false;
+		return super.mouseReleased(event);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+		if (tab == 2 && verticalAmount != 0) { // History
+			if (confirmClearHistory || pendingDeleteHistoryName != null || pendingPlusDupName != null || pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null) return true;
+			historyPage = Math.max(0, historyPage + (verticalAmount > 0 ? -1 : 1));
+			confirmClearHistory = false;
+			pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null;
+			saveMenuState();
+			return true;
+		}
+		if (tab == 1 && verticalAmount != 0) { // Drops
+			dropsScroll += verticalAmount > 0 ? -1 : 1;
+			if (dropsScroll < 0) dropsScroll = 0;
+			saveMenuState();
+			return true;
+		}
+		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+	}
+
+	private void handleClick(int action, int mouseX) {
+		switch (action) {
+			case 100 -> { tab = 0; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
+			case 116 -> { tab = 1; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Drops
+			case 103 -> { tab = 2; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // History
+			case 101 -> { tab = 3; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Boop
+			case 102 -> { tab = 4; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Info
+			case 115 -> { tab = 5; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Language
+			case 104 -> { historyPage = Math.max(0, historyPage - 1); confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
+			case 105 -> { historyPage++; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
+			case 200 -> { dropsCat = Math.max(0, dropsCat - 1); dropsGroup = 0; dropsScroll = 0; saveMenuState(); }
+			case 201 -> { dropsCat = Math.min(ItemCatalog.categories().size() - 1, dropsCat + 1); dropsGroup = 0; dropsScroll = 0; saveMenuState(); }
+			case 202 -> { dropsGroup = Math.max(0, dropsGroup - 1); dropsScroll = 0; saveMenuState(); }
+			case 203 -> { int maxG = Math.max(0, ItemCatalog.categories().get(Math.min(dropsCat, ItemCatalog.categories().size()-1)).groups().size()-1); dropsGroup = Math.min(maxG, dropsGroup + 1); dropsScroll = 0; saveMenuState(); }
+			case 204 -> { toggleAllDrops(true); }
+			case 205 -> { toggleAllDrops(false); }
+			case 106 -> { if (hasShiftDown()) { CoinHistory.clear(historyScope); historyPage = 0; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; } else { confirmClearHistory = true; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; } }
+			case 109 -> { CoinHistory.clear(historyScope); historyPage = 0; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; }
+			case 110 -> { confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; }
+			case 107 -> { historyScope = CoinHistory.Scope.SESSION; historyPage = 0; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
+			case 108 -> { historyScope = CoinHistory.Scope.TOTAL; historyPage = 0; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
+			case 113 -> { Config.language = "es"; Config.save(); }
+			case 114 -> { Config.language = "en"; Config.save(); }
+			case 120,121,122,123,124 -> {
+				int idx = action - 120;
+				if (idx >= 0 && idx < historyRowNames.size()) {
+					if (hasShiftDown()) {
+						CoinHistory.remove(historyScope, historyRowNames.get(idx));
+					} else {
+						pendingDeleteHistoryName = historyRowNames.get(idx);
+						confirmClearHistory = false; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null;
+					}
+				}
+			}
+			case 111 -> { // confirm delete one
+				if (pendingDeleteHistoryName != null) {
+					CoinHistory.remove(historyScope, pendingDeleteHistoryName);
+					pendingDeleteHistoryName = null;
+				}
+			}
+			case 112 -> pendingDeleteHistoryName = null;
+			// + duplicated (left side)
+			case 140,141,142,143,144 -> {
+				int idx = action - 140;
+				if (idx >= 0 && idx < historyRowNames.size()) {
+					if (hasShiftDown()) { CoinHistory.addOne(historyScope, historyRowNames.get(idx), true); }
+					else { pendingPlusDupName = historyRowNames.get(idx); confirmClearHistory=false; pendingDeleteHistoryName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; }
+				}
+			}
+			// - duplicated (left side)
+			case 150,151,152,153,154 -> {
+				int idx = action - 150;
+				if (idx >= 0 && idx < historyRowNames.size()) {
+					if (hasShiftDown()) { CoinHistory.removeOne(historyScope, historyRowNames.get(idx), true); }
+					else { pendingMinusDupName = historyRowNames.get(idx); confirmClearHistory=false; pendingDeleteHistoryName=null; pendingPlusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; }
+				}
+			}
+			// + deleted (right side)
+			case 160,161,162,163,164 -> {
+				int idx = action - 160;
+				if (idx >= 0 && idx < historyRowNames.size()) {
+					if (hasShiftDown()) { CoinHistory.addOne(historyScope, historyRowNames.get(idx), false); }
+					else { pendingPlusDelName = historyRowNames.get(idx); confirmClearHistory=false; pendingDeleteHistoryName=null; pendingPlusDupName=null; pendingMinusDupName=null; pendingMinusDelName=null; }
+				}
+			}
+			// - deleted (right side)
+			case 170,171,172,173,174 -> {
+				int idx = action - 170;
+				if (idx >= 0 && idx < historyRowNames.size()) {
+					if (hasShiftDown()) { CoinHistory.removeOne(historyScope, historyRowNames.get(idx), false); }
+					else { pendingMinusDelName = historyRowNames.get(idx); confirmClearHistory=false; pendingDeleteHistoryName=null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; }
+				}
+			}
+			case 145 -> { if (pendingPlusDupName != null) { CoinHistory.addOne(historyScope, pendingPlusDupName, true); pendingPlusDupName = null; } }
+			case 146 -> pendingPlusDupName = null;
+			case 155 -> { if (pendingMinusDupName != null) { CoinHistory.removeOne(historyScope, pendingMinusDupName, true); pendingMinusDupName = null; } }
+			case 156 -> pendingMinusDupName = null;
+			case 165 -> { if (pendingPlusDelName != null) { CoinHistory.addOne(historyScope, pendingPlusDelName, false); pendingPlusDelName = null; } }
+			case 166 -> pendingPlusDelName = null;
+			case 175 -> { if (pendingMinusDelName != null) { CoinHistory.removeOne(historyScope, pendingMinusDelName, false); pendingMinusDelName = null; } }
+			case 176 -> pendingMinusDelName = null;
+			case 130,131,132,133,134 -> copyHistoryEntry(action - 130);
+			case 1 -> { Config.enabled = !Config.enabled; if (!Config.enabled) { ChatFilter.clearPending(); CoinFlipOverlay.INSTANCE.stopAll(); } Config.save(); }
+			case 2 -> { Config.partyAnnounce = !Config.partyAnnounce; Config.save(); }
+			case 8 -> { Config.guildAnnounce = !Config.guildAnnounce; Config.save(); }
+			case 3, 4 -> { /* removed: sounds/effects are always on */ }
+			case 5 -> { draggingCoinVolume = true; setCoinVolumeFromMouse(mouseX); }
+			case 6 -> { Config.boopEnabled = !Config.boopEnabled; Config.save(); }
+			case 11 -> onClose();
+			default -> {
+				if (action >= 400 && action < 1000) {
+					toggleDropByIndex(action - 400);
+				}
+			}
+		}
+	}
+
+	private void setCoinVolumeFromMouse(int mouseX) {
+		Config.coinVolumePercent = sliderValueFromMouse(mouseX);
+		Config.save();
+	}
+
+	private int sliderValueFromMouse(int mouseX) {
+		int x = mx() + SIDEBAR_W + PAD;
+		int w = MENU_W - SIDEBAR_W - PAD * 2;
+		int trackX = x + 12;
+		int trackW = w - 24;
+		float t = (mouseX - trackX) / (float) trackW;
+		t = Math.max(0f, Math.min(1f, t));
+		int v = Math.round(t * 100f);
+		v = Math.round(v / 5f) * 5;
+		return Math.max(0, Math.min(100, v));
+	}
+
+	@Override
+	public void onClose() {
+		saveMenuState();
+		if (this.minecraft != null) {
+			this.minecraft.setScreenAndShow(this.parent);
+		}
+	}
+
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+		clicks.clear();
+		int x = mx();
+		int y = my();
+
+		graphics.fill(0, 0, this.width, this.height, 0x90101010);
+		drawRound(graphics, x - 2, y - 2, MENU_W + 4, MENU_H + 4, 0xFF090909);
+		drawRound(graphics, x, y, MENU_W, MENU_H, BG);
+		drawOutline(graphics, x, y, MENU_W, MENU_H, 0xFF2B2B2B);
+
+		// Sidebar
+		drawRound(graphics, x, y, SIDEBAR_W, MENU_H, BG2);
+		// Fill full sidebar edge (no gray gaps)
+		graphics.fill(x + 1, y + 1, x + SIDEBAR_W, y + MENU_H - 1, BG2);
+		graphics.fill(x + SIDEBAR_W - 1, y + 1, x + SIDEBAR_W, y + MENU_H - 1, 0xFF2A2A2A);
+		Paint.text(graphics, this.font, "Manaos", x + 12, y + 12, ACCENT, true, 0xAA000000);
+		Paint.text(graphics, this.font, "Addons", x + 12, y + 22, 0xFFBFC7C1, false, 0);
+		graphics.fill(x + 12, y + 36, x + SIDEBAR_W - 12, y + 37, 0xFF3A2D45);
+
+		drawTab(graphics, x + 8, y + 48, SIDEBAR_W - 16, 20, I18n.tabCoin(), tab == 0, 100);
+		drawTab(graphics, x + 8, y + 72, SIDEBAR_W - 16, 20, I18n.tabItems(), tab == 1, 116);
+		drawTab(graphics, x + 8, y + 96, SIDEBAR_W - 16, 20, I18n.tabHistory(), tab == 2, 103);
+		drawTab(graphics, x + 8, y + 120, SIDEBAR_W - 16, 20, I18n.tabBoop(), tab == 3, 101);
+		// Info abajo, separado
+		drawTab(graphics, x + 8, y + 192, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 4, 102);
+		// Idioma/Language justo debajo de Info
+		drawTab(graphics, x + 8, y + 216, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 5, 115);
+		Paint.text(graphics, this.font, "v1.1.2", x + 12, y + MENU_H - 12, MUTED, false, 0);
+
+		// Header/content area
+		int cx = x + SIDEBAR_W + PAD;
+		int cy = y + PAD;
+		int cw = MENU_W - SIDEBAR_W - PAD * 2;
+		Paint.fittedText(graphics, this.font, titleForTab(), cx, cy + 2, cw, TEXT, true, 0xAA000000);
+		Paint.fittedText(graphics, this.font, subtitleForTab(), cx, cy + 14, cw, MUTED, false, 0);
+		graphics.fill(cx, cy + 28, cx + cw, cy + 29, 0xFF2A2A2A);
+
+		int rowY = cy + 36;
+		// Content panel (keeps "Cerrar" from overlapping rows)
+		int contentBottom = y + MENU_H - 34;
+		drawRound(graphics, cx - 2, rowY - 2, cw + 4, (contentBottom - rowY) + 4, 0xFF15171A);
+		drawOutline(graphics, cx - 2, rowY - 2, cw + 4, (contentBottom - rowY) + 4, 0xFF2A2A2A);
+
+		if (tab == 0) {
+			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.modEnabled(), I18n.modEnabledDesc(), Config.enabled, 1);
+			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.partyAnnounce(), I18n.partyAnnounceDesc(), Config.partyAnnounce, 2);
+			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.guildAnnounce(), I18n.guildAnnounceDesc(), Config.guildAnnounce, 8);
+			rowY = drawSliderRow(graphics, cx, rowY, cw, I18n.coinVolume(), I18n.coinVolumeDesc(), Config.coinVolumePercent, 100, "%", 5);
+		} else if (tab == 1) {
+			drawDrops(graphics, cx, rowY, cw);
+		} else if (tab == 2) {
+			drawHistory(graphics, cx, rowY, cw);
+		} else if (tab == 3) {
+			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.boopNotifier(), I18n.boopNotifierDesc(), Config.boopEnabled, 6);
+		} else if (tab == 4) {
+			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoMenu(), "/ma o /manaosaddons");
+			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoStop(), "/coinstop");
+			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoHistory(), "/coinhistorial");
+			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoConfig(), "config/cointoss/config.txt");
+			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoList(), "config/cointoss/prices.txt");
+		} else {
+			Paint.fittedText(graphics, this.font, I18n.currentLanguage() + ": " + I18n.languageName(), cx + 8, rowY + 8, Math.max(10, cw - 16), TEXT, false, 0);
+			Paint.fittedText(graphics, this.font, I18n.languageHint(), cx + 8, rowY + 20, Math.max(10, cw - 16), MUTED, false, 0);
+			int langY = rowY + 34;
+			int half = (cw - 8) / 2;
+			drawLanguageButton(graphics, cx, langY, half, 28, I18n.spanish(), I18n.es(), 113);
+			drawLanguageButton(graphics, cx + half + 8, langY, half, 28, I18n.english(), !I18n.es(), 114);
+		}
+
+		int btnW = Math.max(68, this.font.width(I18n.close()) + 16);
+		int btnH = 18;
+		int btnX = x + MENU_W - btnW - 10;
+		int btnY = y + MENU_H - btnH - 10;
+		drawButton(graphics, btnX, btnY, btnW, btnH, I18n.close(), false, 11);
+
+		super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+	}
+
+	private static String historyCopyLine(CoinHistory.Entry e) {
+		return "x" + e.total() + " " + e.name()
+				+ " | " + I18n.duplicated() + " (" + e.duplicated() + ") " + e.duplicatePercent() + "%"
+				+ " | " + I18n.deleted() + " (" + e.deleted() + ") " + e.deletePercent() + "%";
+	}
+
+	private void copyHistoryEntry(int visibleIndex) {
+		List<CoinHistory.Entry> entries = CoinHistory.list(historyScope);
+		int idx = Math.max(0, historyPage) + visibleIndex; // historyPage = scroll offset
+		if (idx < 0 || idx >= entries.size()) return;
+		CoinHistory.Entry e = entries.get(idx);
+		String line = historyCopyLine(e);
+		if (this.minecraft != null) {
+			this.minecraft.keyboardHandler.setClipboard(line);
+		}
+		copyToast = I18n.copied();
+		copyToastUntil = System.currentTimeMillis() + 1500L;
+	}
+
+	private String titleForTab() {
+		return switch (tab) {
+			case 1 -> I18n.titleItems();
+			case 2 -> I18n.titleHistory();
+			case 3 -> I18n.titleBoop();
+			case 4 -> I18n.titleInfo();
+			case 5 -> I18n.titleLanguage();
+			default -> I18n.titleCoin();
+		};
+	}
+
+	private String subtitleForTab() {
+		return switch (tab) {
+			case 1 -> I18n.subItems();
+			case 2 -> I18n.subHistory();
+			case 3 -> I18n.subBoop();
+			case 4 -> I18n.subInfo();
+			case 5 -> I18n.subLanguage();
+			default -> I18n.subCoin();
+		};
+	}
+
+	/** History list. Duplicated controls on left, deleted controls on right. + then -. Scrollable (no pages). */
+	private void drawHistory(GuiGraphicsExtractor g, int x, int y, int w) {
+		historyRowNames.clear();
+		// Scope toggle (Sesion / Total)
+		boolean session = historyScope == CoinHistory.Scope.SESSION;
+		 
+int sessionW = Math.max(64, this.font.width(I18n.session()) + 14);
+int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
+		drawScopeButton(g, x, y, sessionW, 16, I18n.session(), session, 107);
+		drawScopeButton(g, x + sessionW + 4, y, totalW, 16, I18n.total(), !session, 108);
+		String scopeHint = session ? I18n.sinceOpened() : I18n.allSaved();
+		int hintX = x + sessionW + 4 + totalW + 8;
+		Paint.fittedText(g, this.font, scopeHint, hintX, y + 4, Math.max(1, w - (hintX - x)), MUTED, false, 0);
+		String copyHint = I18n.clickToCopy();
+		Paint.fittedText(g, this.font, copyHint, x + 2, y + 20, Math.max(1, w - 4), 0xFFBDBDBD, false, 0);
+
+		int listY = y + 30;
+
+		List<CoinHistory.Entry> entries = CoinHistory.list(historyScope);
+		boolean showControls = (historyScope == CoinHistory.Scope.TOTAL);
+		int rowH = showControls ? 26 : 25;
+		int rowStep = showControls ? 28 : 27;
+		int listBottom = my() + MENU_H - 34;
+		int visibleH = Math.max(0, listBottom - listY);
+		// Up to 5 items visible at the same time.
+		int maxVisible = Math.min(5, Math.max(1, visibleH / rowStep));
+		int maxScroll = Math.max(0, entries.size() - maxVisible);
+		historyPage = Math.max(0, Math.min(historyPage, maxScroll)); // reused as scroll offset
+		int from = historyPage;
+		int to = Math.min(entries.size(), from + maxVisible);
+
+		if (entries.isEmpty()) {
+			Paint.fittedText(g, this.font, session ? I18n.noResultsSession() : I18n.noResultsTotal(), x + 2, listY + 8, Math.max(10, w - 4), MUTED, false, 0);
+			Paint.fittedText(g, this.font, I18n.savedAutomatically(), x + 2, listY + 22, Math.max(10, w - 4), 0xFF888888, false, 0);
+		} else {
+			for (int i = from; i < to; i++) {
+				CoinHistory.Entry e = entries.get(i);
+				int rowIndex = i - from;
+				int ry = listY + rowIndex * rowStep;
+				drawRound(g, x, ry, w, rowH, PANEL);
+				drawOutline(g, x, ry, w, rowH, 0xFF2A2D31);
+
+				Paint.text(g, this.font, "x" + e.total(), x + 7, ry + 3, 0xFFFFFFFF, true, 0xAA000000);
+				int nameX = x + 38;
+				int nameMax = w - (showControls ? 56 : 46);
+				Paint.fittedText(g, this.font, e.name(), nameX, ry + 3, Math.max(10, nameMax), e.color(), false, 0);
+
+				String dup = I18n.duplicated() + " (" + e.duplicated() + ") " + e.duplicatePercent() + "%";
+				String del = I18n.deleted() + " (" + e.deleted() + ") " + e.deletePercent() + "%";
+
+				if (showControls) {
+					historyRowNames.add(e.name());
+					int idxRow = historyRowNames.size() - 1;
+					int by = ry + 13;
+					int bW = 10;
+					int bH = 10;
+					int gap = 2;
+
+					boolean pendMinusDup = e.name().equals(pendingMinusDupName);
+					boolean pendPlusDup = e.name().equals(pendingPlusDupName);
+					boolean pendMinusDel = e.name().equals(pendingMinusDelName);
+					boolean pendPlusDel = e.name().equals(pendingPlusDelName);
+					boolean pendDel = e.name().equals(pendingDeleteHistoryName);
+
+					// Left: duplicated (+ then -)
+					int leftPlusX = x + 38;
+					int leftMinusX = leftPlusX + bW + gap;
+					drawMiniButton(g, leftPlusX, by, bW, bH, "+", pendPlusDup, true);
+					drawMiniButton(g, leftMinusX, by, bW, bH, "-", pendMinusDup, false);
+					clicks.add(new Rect(leftPlusX, by, bW, bH, 140 + idxRow));  // + duplicated
+					clicks.add(new Rect(leftMinusX, by, bW, bH, 150 + idxRow)); // - duplicated
+					int dupTextX = leftMinusX + bW + 4;
+
+					// Right side: reserve space for deleted group
+					int rightAreaW = (w / 2) - 10;
+					int rightPlusX = x + w - rightAreaW;
+					int rightMinusX = rightPlusX + bW + gap;
+					int delTextX = rightMinusX + bW + 4;
+					int delMax = Math.max(20, x + w - delTextX - 18);
+					int dupMax = Math.max(20, rightPlusX - 8 - dupTextX);
+
+					Paint.fittedText(g, this.font, dup, dupTextX, ry + 14, dupMax, 0xFF66DD77, false, 0);
+					Paint.fittedText(g, this.font, del, delTextX, ry + 14, delMax, 0xFFDD6666, false, 0);
+					drawMiniButton(g, rightPlusX, by, bW, bH, "+", pendPlusDel, true);
+					drawMiniButton(g, rightMinusX, by, bW, bH, "-", pendMinusDel, false);
+					clicks.add(new Rect(rightPlusX, by, bW, bH, 160 + idxRow));  // + deleted
+					clicks.add(new Rect(rightMinusX, by, bW, bH, 170 + idxRow)); // - deleted
+
+					// Copy row: add first, buttons added after so buttons win (reverse hit-test).
+					clicks.add(new Rect(x, ry, w - 16, rowH, 130 + rowIndex));
+
+					// delete whole item
+					int bxX = x + w - 14;
+					drawMiniButton(g, bxX, ry + 2, 11, 10, "x", pendDel, false);
+					clicks.add(new Rect(bxX, ry + 2, 11, 10, 120 + idxRow));
+				} else {
+					int leftMax = Math.max(20, (w - 50) / 2);
+					Paint.fittedText(g, this.font, dup, x + 38, ry + 14, leftMax, 0xFF66DD77, false, 0);
+					int leftW = Math.min(this.font.width(dup), leftMax);
+					int delX = x + 38 + leftW + 10;
+					int delMax = Math.max(20, x + w - delX - 8);
+					Paint.fittedText(g, this.font, del, delX, ry + 14, delMax, 0xFFDD6666, false, 0);
+					clicks.add(new Rect(x, ry, w, rowH, 130 + rowIndex));
+				}
+			}
+		}
+
+		// Bottom (scrollable, no page arrows)
+		int navY = my() + MENU_H - 18 - 10;
+		if (maxScroll > 0) {
+			String scrollInfo = (from + 1) + "-" + to + "/" + entries.size();
+			Paint.text(g, this.font, scrollInfo, x, navY + 4, MUTED, false, 0);
+		}
+		int clearX = x + (maxScroll > 0 ? this.font.width((from + 1) + "-" + to + "/" + entries.size()) + 10 : 0);
+		if (pendingDeleteHistoryName == null && pendingPlusDupName == null && pendingMinusDupName == null && pendingPlusDelName == null && pendingMinusDelName == null && !confirmClearHistory) {
+			String clearLabel = I18n.deleteAll();
+			int clearW = Math.max(84, this.font.width(clearLabel) + 14);
+			drawDangerButton(g, clearX, navY, clearW, 17, clearLabel, 106);
+		}
+
+		// Copy toast
+		if (copyToastUntil > System.currentTimeMillis() && copyToast != null && !copyToast.isEmpty()) {
+			int tw = this.font.width(copyToast);
+			Paint.text(g, this.font, copyToast, x + w - tw, navY - 12, 0xFFBFE8C2, false, 0);
+		}
+
+		// Confirmation popups
+		if (pendingDeleteHistoryName != null) {
+			drawConfirmPopup(g, I18n.deleteItem(), I18n.deleteItemBody(session), 111, 112);
+		} else if (pendingPlusDupName != null) {
+			drawConfirmPopup(g, I18n.addItem(), I18n.addDupBody(session), 145, 146);
+		} else if (pendingMinusDupName != null) {
+			drawConfirmPopup(g, I18n.removeOneItem(), I18n.removeDupBody(session), 155, 156);
+		} else if (pendingPlusDelName != null) {
+			drawConfirmPopup(g, I18n.addItem(), I18n.addDelBody(session), 165, 166);
+		} else if (pendingMinusDelName != null) {
+			drawConfirmPopup(g, I18n.removeOneItem(), I18n.removeDelBody(session), 175, 176);
+		} else if (confirmClearHistory) {
+			drawConfirmPopup(g, I18n.clearHistoryTitle(), I18n.clearHistoryBody(session), 109, 110);
+		}
+	}	private static boolean hasShiftDown() {
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		return mc != null && mc.hasShiftDown();
+	}
+
+	private void drawConfirmPopup(GuiGraphicsExtractor g, String title, String body, int yesAction, int noAction) {
+		String hint = I18n.holdShiftIgnoreWarning();
+		int pw = Math.max(300, Math.min(420, Math.max(this.font.width(title), Math.max(this.font.width(body), this.font.width(hint))) + 28));
+		int ph = 74;
+		int px = mx() + SIDEBAR_W + PAD + ((MENU_W - SIDEBAR_W - PAD * 2) - pw) / 2;
+		int py = my() + 92;
+		// dim content area behind popup
+		g.fill(mx() + SIDEBAR_W + 1, my() + 36, mx() + MENU_W - 1, my() + MENU_H - 30, 0x88000000);
+		drawRound(g, px, py, pw, ph, 0xFF1D1F24);
+		drawOutline(g, px, py, pw, ph, 0xFFB06CFF);
+		Paint.fittedText(g, this.font, title, px + 10, py + 8, pw - 20, 0xFFFFE6A8, true, 0xAA000000);
+		Paint.fittedText(g, this.font, body, px + 10, py + 22, pw - 20, MUTED, false, 0);
+		Paint.fittedText(g, this.font, hint, px + 10, py + 36, pw - 20, 0xFF9A9A9A, false, 0);
+		int yesW = Math.max(34, this.font.width(I18n.yes()) + 10);
+		int noW = Math.max(34, this.font.width(I18n.no()) + 10);
+		drawButton(g, px + pw - yesW - noW - 14, py + ph - 22, yesW, 16, I18n.yes(), true, yesAction);
+		drawButton(g, px + pw - noW - 8, py + ph - 22, noW, 16, I18n.no(), false, noAction);
+	}
+	private void drawScopeButton(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, boolean selected, int action) {
+		drawRound(g, x, y, w, h, selected ? 0xFF5A2F7A : 0xFF202226);
+		drawOutline(g, x, y, w, h, selected ? ACCENT : 0xFF3A3A3A);
+		Paint.centeredFittedText(g, this.font, label, x + w / 2, y + 4, Math.max(8, w - 4),
+				selected ? 0xFFF5E9FF : 0xFFBDBDBD, false, 0);
+		clicks.add(new Rect(x, y, w, h, action));
+	}
+
+	private void drawTab(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, boolean selected, int action) {
+		int bg = selected ? 0xFF2A1F33 : 0xFF151719;
+		int border = selected ? 0xFF7A45A8 : 0xFF2A2A2A;
+		drawRound(g, x, y, w, h, bg);
+		drawOutline(g, x, y, w, h, border);
+		if (selected) g.fill(x + 1, y + 2, x + 3, y + h - 2, ACCENT);
+		Paint.centeredFittedText(g, this.font, label, x + w / 2 + 1, y + 6, Math.max(8, w - 18),
+				selected ? TEXT : 0xFFCFCFCF, false, 0);
+		clicks.add(new Rect(x, y, w, h, action));
+	}
+
+	private void drawDrops(GuiGraphicsExtractor g, int x, int y, int w) {
+		java.util.List<ItemCatalog.Category> cats = ItemCatalog.categories();
+		if (cats.isEmpty()) return;
+		dropsCat = Math.max(0, Math.min(dropsCat, cats.size() - 1));
+		ItemCatalog.Category cat = cats.get(dropsCat);
+		java.util.List<ItemCatalog.Group> groups = cat.groups();
+		if (groups.isEmpty()) return;
+		dropsGroup = Math.max(0, Math.min(dropsGroup, groups.size() - 1));
+		ItemCatalog.Group group = groups.get(dropsGroup);
+		java.util.List<ItemCatalog.Item> items = group.items();
+
+		// Top controls: category/group selectors + enable/disable all
+		boolean showGroupNav = groups.size() > 1;
+		int rowY = y;
+		drawSmallNav(g, x, rowY, w, cat.name(), 200, 201);
+		rowY += 20;
+		if (showGroupNav) {
+			drawSmallNav(g, x, rowY, w, group.name(), 202, 203);
+			rowY += 22;
+		}
+
+		int enabled = 0;
+		for (ItemCatalog.Item it : items) if (Config.isItemEnabled(it.name())) enabled++;
+		String count = I18n.enabledCount(enabled, items.size());
+		// right side buttons
+		int allW2 = Math.max(80, this.font.width(I18n.selectAll()) + 12);
+		int noneW2 = Math.max(90, this.font.width(I18n.deselectAll()) + 12);
+		int bxNone = x + w - noneW2;
+		int bxAll = bxNone - 4 - allW2;
+		Paint.fittedText(g, this.font, count, x + 2, rowY + 4, Math.max(20, bxAll - 6 - (x + 2)), MUTED, false, 0);
+		drawMiniActionButton(g, bxAll, rowY, allW2, 16, I18n.selectAll(), true, 204);
+		drawMiniActionButton(g, bxNone, rowY, noneW2, 16, I18n.deselectAll(), false, 205);
+		rowY += 20;
+
+		// Scrollable list (no page arrows)
+		int rowH = 18;
+		int rowStep = 20;
+		int listBottom = my() + MENU_H - 34;
+		int visibleH = Math.max(0, listBottom - rowY);
+		int maxVisible = Math.max(1, visibleH / rowStep);
+		int maxScroll = Math.max(0, items.size() - maxVisible);
+		dropsScroll = Math.max(0, Math.min(dropsScroll, maxScroll));
+		int from = dropsScroll;
+		int to = Math.min(items.size(), from + maxVisible);
+
+		for (int i = from; i < to; i++) {
+			ItemCatalog.Item it = items.get(i);
+			int idxVisible = i - from;
+			int ry = rowY + idxVisible * rowStep;
+			boolean on = Config.isItemEnabled(it.name());
+			String src = (it.source() == null || it.source().isEmpty()) ? group.source() : it.source(); drawDropRow(g, x, ry, w, rowH, it.name(), src, on, 400 + i);
+		}
+
+		// Bottom info (hidden for single-group categories)
+		if (showGroupNav) {
+			int navY = my() + MENU_H - 18 - 10;
+			String info = (items.isEmpty() ? "0/0" : (from + 1) + "-" + to + "/" + items.size());
+			Paint.text(g, this.font, info, x, navY + 4, MUTED, false, 0);
+			int hintX = x + this.font.width(info) + 10;
+			Paint.fittedText(g, this.font, I18n.clickToToggle(), hintX, navY + 4, Math.max(10, x + w - hintX), 0xFF888888, false, 0);
+		}
+	}	private void drawSmallNav(GuiGraphicsExtractor g, int x, int y, int w, String label, int prevAction, int nextAction) {
+		drawButton(g, x, y, 20, 16, "<", false, prevAction);
+		drawButton(g, x + w - 20, y, 20, 16, ">", false, nextAction);
+		Paint.centeredFittedText(g, this.font, label, x + w / 2, y + 4, Math.max(10, w - 52), TEXT, false, 0);
+	}
+
+	private void drawMiniActionButton(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, boolean positive, int action) {
+		drawRound(g, x, y, w, h, positive ? 0xFF1E3320 : 0xFF331E1E);
+		drawOutline(g, x, y, w, h, positive ? 0xFF3E6A42 : 0xFF6A3E3E);
+		Paint.centeredFittedText(g, this.font, label, x + w / 2, y + 4, Math.max(8, w - 8),
+				positive ? 0xFF9FE09F : 0xFFE09F9F, false, 0);
+		clicks.add(new Rect(x, y, w, h, action));
+	}
+
+		private void drawDropRow(GuiGraphicsExtractor g, int x, int y, int w, int h, String name, String source, boolean on, int action) {
+		drawRound(g, x, y, w, h, on ? 0xFF1C241D : PANEL);
+		drawOutline(g, x, y, w, h, on ? 0xFF3C6A42 : 0xFF2A2D31);
+		// checkbox
+		int cb = 10;
+		int cx = x + 6;
+		int cy = y + (h - cb) / 2;
+		drawRound(g, cx, cy, cb, cb, on ? 0xFF2E6A36 : 0xFF202226);
+		drawOutline(g, cx, cy, cb, cb, on ? 0xFF7FE07F : 0xFF555555);
+		if (on) {
+			// Small checkmark-like mark (verified style)
+			Paint.text(g, this.font, "✔", cx + 1, cy + 0, 0xFFDFFFE0, false, 0);
+		}
+		int nameX = cx + cb + 8;
+		String src = (source == null) ? "" : source;
+		int srcMax = Math.max(40, w / 3);
+		int srcRealW = src.isEmpty() ? 0 : Math.min(srcMax, this.font.width(src));
+		int srcX = x + w - srcRealW - 6;
+		int nameMax = Math.max(20, (src.isEmpty() ? (x + w - 8) : (srcX - 8)) - nameX);
+		int color = Rarity.argb(name, 1f);
+		Paint.fittedText(g, this.font, name, nameX, y + 5, nameMax, color, false, 0);
+		if (!src.isEmpty()) Paint.fittedText(g, this.font, src, srcX, y + 5, srcMax, 0xFF8A8A8A, false, 0);
+		clicks.add(new Rect(x, y, w, h, action));
+	}
+
+	private void toggleDropByIndex(int itemIndex) {
+		java.util.List<ItemCatalog.Category> cats = ItemCatalog.categories();
+		if (cats.isEmpty()) return;
+		dropsCat = Math.max(0, Math.min(dropsCat, cats.size() - 1));
+		ItemCatalog.Category cat = cats.get(dropsCat);
+		if (cat.groups().isEmpty()) return;
+		dropsGroup = Math.max(0, Math.min(dropsGroup, cat.groups().size() - 1));
+		ItemCatalog.Group group = cat.groups().get(dropsGroup);
+		if (itemIndex < 0 || itemIndex >= group.items().size()) return;
+		String name = group.items().get(itemIndex).name();
+		Config.toggleItem(name);
+		Config.save();
+	}
+
+	private void toggleAllDrops(boolean enable) {
+		java.util.List<ItemCatalog.Category> cats = ItemCatalog.categories();
+		if (cats.isEmpty()) return;
+		dropsCat = Math.max(0, Math.min(dropsCat, cats.size() - 1));
+		ItemCatalog.Category cat = cats.get(dropsCat);
+		if (cat.groups().isEmpty()) return;
+		dropsGroup = Math.max(0, Math.min(dropsGroup, cat.groups().size() - 1));
+		ItemCatalog.Group group = cat.groups().get(dropsGroup);
+		for (ItemCatalog.Item it : group.items()) {
+			Config.setItemEnabled(it.name(), enable);
+		}
+		Config.save();
+	}
+
+	private int drawToggleRow(GuiGraphicsExtractor g, int x, int y, int w, String label, String desc, boolean on, int action) {
+		int h = 30;
+		drawRound(g, x, y, w, h, PANEL);
+		drawOutline(g, x, y, w, h, 0xFF2A2D31);
+		Paint.fittedText(g, this.font, label, x + 8, y + 5, Math.max(10, w - 64), TEXT, false, 0);
+		Paint.fittedText(g, this.font, desc, x + 8, y + 17, Math.max(10, w - 16), MUTED, false, 0);
+
+		int pillW = 42;
+		int pillH = 14;
+		int px = x + w - pillW - 10;
+		int py = y + 8;
+		drawRound(g, px, py, pillW, pillH, on ? 0xFF5A2F7A : 0xFF3A3A3A);
+		drawOutline(g, px, py, pillW, pillH, on ? 0xFFB06CFF : 0xFF555555);
+		String state = on ? I18n.on() : I18n.off();
+		int tw = this.font.width(state);
+		Paint.text(g, this.font, state, px + (pillW - tw) / 2, py + 3, on ? 0xFFF5E9FF : 0xFFD0D0D0, false, 0);
+		clicks.add(new Rect(x, y, w, h, action));
+		return y + h + 4;
+	}
+
+	private int drawSliderRow(GuiGraphicsExtractor g, int x, int y, int w, String label, String desc, int value, int max, String suffix, int action) {
+		int h = 38;
+		drawRound(g, x, y, w, h, PANEL);
+		drawOutline(g, x, y, w, h, 0xFF2A2D31);
+		String vv = value + suffix;
+		int valueW = this.font.width(vv);
+		Paint.fittedText(g, this.font, label, x + 8, y + 5, Math.max(10, w - valueW - 24), TEXT, false, 0);
+		Paint.text(g, this.font, vv, x + w - valueW - 8, y + 5, 0xFFEBD7FF, false, 0);
+		Paint.fittedText(g, this.font, desc, x + 8, y + 16, Math.max(10, w - 16), MUTED, false, 0);
+
+		int trackX = x + 10;
+		int trackY = y + 29;
+		int trackW = w - 20;
+		int trackH = 4;
+		g.fill(trackX, trackY, trackX + trackW, trackY + trackH, 0xFF2E2F33);
+		float pct = max <= 0 ? 0f : (Math.max(0, Math.min(max, value)) / (float) max);
+		int fillW = Math.round(trackW * pct);
+		g.fill(trackX, trackY, trackX + fillW, trackY + trackH, ACCENT);
+		int knobX = trackX + fillW - 2;
+		g.fill(knobX, trackY - 2, knobX + 4, trackY + trackH + 2, 0xFFF6EEFF);
+		drawOutline(g, knobX, trackY - 2, 4, trackH + 4, 0xFF7A45A8);
+
+		clicks.add(new Rect(x, y, w, h, action));
+		return y + h + 4;
+	}
+
+	private int drawInfoRow(GuiGraphicsExtractor g, int x, int y, int w, String label, String value) {
+		int h = 24;
+		drawRound(g, x, y, w, h, PANEL_SOFT);
+		drawOutline(g, x, y, w, h, 0xFF25282C);
+		int labelMax = Math.max(10, (w - 24) / 2);
+		Paint.fittedText(g, this.font, label, x + 8, y + 8, labelMax, 0xFFDADADA, false, 0);
+		int valueMax = Math.max(10, w - 24 - labelMax);
+		Paint.rightFittedText(g, this.font, value, x + w - 8, y + 8, valueMax, 0xFFD2B3FF, false, 0);
+		return y + h + 4;
+	}
+
+	private void drawMiniButton(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, boolean pending, boolean positive) {
+		int bg = pending ? (positive ? 0xFF2E5A2E : 0xFF6A2A2A) : (positive ? 0xFF1E3320 : 0xFF331E1E);
+		int border = pending ? (positive ? 0xFF7FE07F : 0xFFFF7777) : (positive ? 0xFF3E6A42 : 0xFF6A3E3E);
+		int fg = pending ? (positive ? 0xFFCCFFCC : 0xFFFFCCCC) : (positive ? 0xFF8FE08F : 0xFFE08F8F);
+		drawRound(g, x, y, w, h, bg);
+		drawOutline(g, x, y, w, h, border);
+		int tw = this.font.width(label);
+		int tx = x + (w - tw) / 2;
+		int ty = y + (h - 8) / 2;
+		Paint.text(g, this.font, label, tx, ty, fg, false, 0);
+	}
+
+	private void drawDangerButton(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, int action) {
+		drawRound(g, x, y, w, h, 0xFF5A1F1F);
+		drawOutline(g, x, y, w, h, 0xFFFF5B5B);
+		Paint.centeredFittedText(g, this.font, label, x + w / 2, y + 5, Math.max(10, w - 8), 0xFFFFD6D6, false, 0);
+		clicks.add(new Rect(x, y, w, h, action));
+	}
+
+	private void drawLanguageButton(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, boolean selected, int action) {
+		drawRound(g, x, y, w, h, selected ? 0xFF3A2350 : 0xFF202226);
+		drawOutline(g, x, y, w, h, selected ? ACCENT : 0xFF3A3A3A);
+		int tw = this.font.width(label);
+		Paint.text(g, this.font, label, x + (w - tw) / 2, y + 9, selected ? TEXT : 0xFFCFCFCF, false, 0);
+		clicks.add(new Rect(x, y, w, h, action));
+	}
+
+	private void drawButton(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, boolean primary, int action) {
+		drawRound(g, x, y, w, h, primary ? 0xFF5A2F7A : 0xFF202226);
+		drawOutline(g, x, y, w, h, primary ? ACCENT : 0xFF3A3A3A);
+		int tw = this.font.width(label);
+		Paint.text(g, this.font, label, x + (w - tw) / 2, y + 5, TEXT, false, 0);
+		clicks.add(new Rect(x, y, w, h, action));
+	}
+
+	private static void drawRound(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color) {
+		graphics.fill(x + 2, y, x + w - 2, y + h, color);
+		graphics.fill(x, y + 2, x + w, y + h - 2, color);
+		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, color);
+	}
+
+	private static void drawOutline(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color) {
+		graphics.fill(x + 2, y, x + w - 2, y + 1, color);
+		graphics.fill(x + 2, y + h - 1, x + w - 2, y + h, color);
+		graphics.fill(x, y + 2, x + 1, y + h - 2, color);
+		graphics.fill(x + w - 1, y + 2, x + w, y + h - 2, color);
+		graphics.fill(x + 1, y + 1, x + 2, y + 2, color);
+		graphics.fill(x + w - 2, y + 1, x + w - 1, y + 2, color);
+		graphics.fill(x + 1, y + h - 2, x + 2, y + h - 1, color);
+		graphics.fill(x + w - 2, y + h - 2, x + w - 1, y + h - 1, color);
+	}
+}

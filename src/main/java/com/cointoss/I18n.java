@@ -1,0 +1,146 @@
+package com.cointoss;
+
+/** Small ES/EN dictionary for every mod-owned text (menu, commands, toasts, copy format). */
+public final class I18n {
+	private I18n() {}
+
+	public static boolean es() {
+		return !"en".equalsIgnoreCase(Config.language);
+	}
+
+	public static String tr(String es, String en) {
+		return es() ? es : en;
+	}
+
+	// Sidebar / tabs
+	public static String tabCoin() { return tr("50/50", "50/50"); }
+	public static String tabItems() { return tr("Drops", "Drops"); }
+	public static String tabHistory() { return tr("Historial", "History"); }
+	public static String tabBoop() { return tr("Boop", "Boop"); }
+	public static String tabInfo() { return tr("Info", "Info"); }
+	public static String tabLanguage() { return tr("Idioma", "Language"); }
+
+	public static String titleCoin() { return tr("Moneda 50/50", "50/50 Coin"); }
+	public static String titleItems() { return tr("Drops del 50/50", "50/50 Drops"); }
+	public static String titleHistory() { return tr("Historial", "History"); }
+	public static String titleBoop() { return tr("Boop", "Boop"); }
+	public static String titleInfo() { return tr("Info", "Info"); }
+	public static String titleLanguage() { return tr("Idioma", "Language"); }
+
+	public static String subCoin() { return tr("Opciones de la moneda 50/50", "50/50 coin options"); }
+	public static String subItems() { return tr("Elige qué drops activan la animación", "Choose which drops trigger the animation"); }
+	public static String subHistory() { return tr("Duplicados y borrados por item", "Duplicated and deleted per item"); }
+	public static String subBoop() { return tr("Notificación visual de boop", "Visual boop notification"); }
+	public static String subInfo() { return tr("Comandos y archivos", "Commands and files"); }
+	public static String subLanguage() { return tr("Cambia el idioma de todo el mod", "Change the language of the whole mod"); }
+
+	// Coin tab
+	public static String modEnabled() { return tr("Mod activado", "Mod enabled"); }
+	public static String modEnabledDesc() { return tr("Activa o desactiva el mod", "Enable or disable the mod"); }
+	public static String partyAnnounce() { return tr("Anunciar en party", "Announce in party"); }
+	public static String partyAnnounceDesc() { return tr("Envía /pc con el resultado del 50/50", "Sends /pc with the 50/50 result"); }
+	public static String guildAnnounce() { return tr("Anunciar en guild", "Announce in guild"); }
+	public static String guildAnnounceDesc() { return tr("Envía /gc 1s después del /pc", "Sends /gc 1s after /pc"); }
+	public static String coinVolume() { return tr("Volumen Moneda", "Coin volume"); }
+	public static String coinVolumeDesc() { return tr("Volumen propio, separado de Minecraft", "Own volume, separate from Minecraft"); }
+
+	// Items/drops tab
+	public static String selectAll() { return tr("Activar todo", "Enable all"); }
+	public static String deselectAll() { return tr("Desactivar todo", "Disable all"); }
+	public static String enabledCount(int on, int total) { return tr("Activos: " + on + "/" + total, "Enabled: " + on + "/" + total); }
+	public static String clickToToggle() { return tr("Click para activar/desactivar", "Click to toggle"); }
+
+	// Boop
+	public static String boopNotifier() { return tr("Boop notifier", "Boop notifier"); }
+	public static String boopNotifierDesc() { return tr("Muestra imagen al recibir /boop", "Shows image when receiving /boop"); }
+
+	// Info
+	public static String infoMenu() { return tr("Menú", "Menu"); }
+	public static String infoStop() { return tr("Stop efectos", "Stop effects"); }
+	public static String infoHistory() { return tr("Historial", "History"); }
+	public static String infoConfig() { return tr("Config", "Config"); }
+	public static String infoList() { return tr("Lista items", "Item list"); }
+
+	// History
+	public static String session() { return tr("Sesión", "Session"); }
+	public static String total() { return tr("Total", "Total"); }
+	public static String pendingReview() { return tr("Revisar", "Review"); }
+	public static String dragonPendingTitle() { return tr("Ender Dragon detectado", "Ender Dragon detected"); }
+	public static String dragonPendingBody() { return tr("El mod no puede adivinar la rareza de el Ender Dragon, por favor, selecciona su rareza para que se guarde correctamente en la parte de Total.", "The mod can't detect Ender Dragon rarity. Please select its rarity so it is saved correctly in Total."); }
+	public static String dragonRarityEpic() { return tr("EPICO", "EPIC"); }
+	public static String dragonRarityLegendary() { return tr("LEGENDARIO", "LEGENDARY"); }
+	public static String confirm() { return tr("Confirmar", "Confirm"); }
+	public static String pendingCount(int n) { return tr("Pendientes: " + n, "Pending: " + n); }
+	public static String dragonHow() { return tr("Elige rareza y confirma. Se guardará en Total.", "Choose rarity and confirm. It will be saved in Total."); }
+	public static String sinceOpened() { return tr("Desde que abriste el juego", "Since you opened the game"); }
+	public static String allSaved() { return tr("Todos los gambleos guardados", "All saved gambles"); }
+	public static String noResultsSession() { return tr("Sin resultados en esta sesión", "No results in this session"); }
+	public static String noResultsTotal() { return tr("Sin resultados todavía", "No results yet"); }
+	public static String clickToCopy() { return tr("Click para copiar!", "Click to copy!"); }
+	public static String savedAutomatically() { return tr("Los 50/50 se guardan aquí solos", "50/50 results are saved automatically"); }
+	public static String duplicated() { return tr("Duplicado", "Duplicated"); }
+	public static String deleted() { return tr("Borrado", "Deleted"); }
+	public static String deleteAll() { return tr("BORRAR TODO", "DELETE ALL"); }
+	public static String sure() { return tr("Seguro?", "Sure?"); }
+	public static String yes() { return tr("Sí", "Yes"); }
+	public static String no() { return tr("No", "No"); }
+	public static String holdShiftIgnoreWarning() { return es() ? "Mantén Shift para ignorar la advertencia" : "Hold Shift to ignore the warning"; }
+	public static String deleteItem() { return tr("Borrar este item?", "Delete this item?"); }
+	public static String deleteItemBody(boolean sessionScope) {
+		return sessionScope
+				? tr("Se eliminará del historial de sesión.", "It will be removed from session history.")
+				: tr("Se eliminará del historial total.", "It will be removed from total history.");
+	}
+	public static String clearHistoryTitle() { return tr("Limpiar historial?", "Clear history?"); }
+	public static String clearHistoryBody(boolean sessionScope) {
+		return sessionScope
+				? tr("Se borrarán los items de esta sesión.", "Items from this session will be deleted.")
+				: tr("Se borrarán los items de total.", "Items from total history will be deleted.");
+	}
+	public static String copied() { return tr("Copiado", "Copied"); }
+		public static String addItem() { return tr("Añadir un item?", "Add one item?"); }
+	public static String addDupBody(boolean sessionScope) {
+		return sessionScope
+				? tr("CUIDADO, esto va a añadir 1 DUPLICADO en la sesión.", "WARNING, this will add 1 DUPLICATED in session history.")
+				: tr("CUIDADO, esto va a añadir 1 DUPLICADO al total.", "WARNING, this will add 1 DUPLICATED to total history.");
+	}
+	public static String addDelBody(boolean sessionScope) {
+		return sessionScope
+				? tr("CUIDADO, esto va a añadir 1 BORRADO en la sesión.", "WARNING, this will add 1 DELETED in session history.")
+				: tr("CUIDADO, esto va a añadir 1 BORRADO al total.", "WARNING, this will add 1 DELETED to total history.");
+	}
+	public static String removeOneItem() { return tr("Quitar un item?", "Remove one item?"); }
+	public static String removeDupBody(boolean sessionScope) {
+		return sessionScope
+				? tr("CUIDADO, esto va a quitar 1 DUPLICADO de la sesión.", "WARNING, this will remove 1 DUPLICATED from session history.")
+				: tr("CUIDADO, esto va a quitar 1 DUPLICADO del total.", "WARNING, this will remove 1 DUPLICATED from total history.");
+	}
+	public static String removeDelBody(boolean sessionScope) {
+		return sessionScope
+				? tr("CUIDADO, esto va a quitar 1 BORRADO de la sesión.", "WARNING, this will remove 1 DELETED from session history.")
+				: tr("CUIDADO, esto va a quitar 1 BORRADO del total.", "WARNING, this will remove 1 DELETED from total history.");
+	}
+// Language page
+	public static String currentLanguage() { return tr("Idioma actual", "Current language"); }
+	public static String languageHint() { return tr("Elige Español o English", "Choose Español or English"); }
+	public static String spanish() { return "Español"; }
+	public static String english() { return "English"; }
+	public static String languageName() { return es() ? spanish() : english(); }
+
+	// Overlay result words (the JACKPOT!/WOMP WOMP! markers stay as Hypixel sends them)
+	public static String overlayWin() { return tr("DUPLICADO", "DOUBLED"); }
+	public static String overlayLoss() { return tr("BORRADO", "DELETED"); }
+	public static String itemFallback() { return tr("objeto", "item"); }
+	public static String nextLabel() { return tr("Siguiente:", "Next:"); }
+
+	// Common
+	public static String close() { return tr("Cerrar", "Close"); }
+	public static String on() { return tr("ON", "ON"); }
+	public static String off() { return tr("OFF", "OFF"); }
+
+	// Command feedback
+	public static String stopped() {
+		return tr("ManaosAddons: efectos detenidos (el mod sigue activo).",
+				"ManaosAddons: effects stopped (mod still active).");
+	}
+}

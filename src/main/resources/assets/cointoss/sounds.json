@@ -1,0 +1,10 @@
+{
+  "ohyes": {
+    "sounds": [
+      {
+        "name": "cointoss:ohyes",
+        "stream": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,325 @@
+package com.cointoss;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Offline checks for catalog/rarity/price rules, enchanted-book normalization,
+ * boop message detection and config/menu-state persistence.
+ * Run via: {@code .\gradlew.bat runModTests}
+ */
+public final class CatalogPersistenceTest {
+	private static int passed;
+	private static int failed;
+
+	private CatalogPersistenceTest() {}
+
+	public static void main(String[] args) throws Exception {
+		loadDefaultPrices();
+		testRemovedItems();
+		testFishingAndScathaPlacement();
+		testRarityRules();
+		testRenamesAndEnchantedBooks();
+		testBoopMessagesAndTexture();
+		testCrossVersionRenderCompat();
+		testConfigRoundTrip();
+
+		System.out.printf("%nCatalogPersistenceTest: %d passed, %d failed%n", passed, failed);
+		if (failed > 0) System.exit(1);
+	}
+
+	private static void loadDefaultPrices() throws Exception {
+		Field f = Prices.class.getDeclaredField("DEFAULT_FILE");
+		f.setAccessible(true);
+		String def = (String) f.get(null);
+		Method parse = Prices.class.getDeclaredMethod("parse", List.class);
+		parse.setAccessible(true);
+		parse.invoke(null, Arrays.asList(def.split("\\R")));
+	}
+
+	private static final String[] REMOVED = {
+			"Bingo Blue Dye", "Chocolate Dye", "Emerald Dye", "Jade Dye", "Pure Black Dye",
+			"Pure Blue Dye", "Pure White Dye", "Pure Yellow Dye", "Sangria Dye",
+			"Coven Seal", "Enchanted Book Bundle (Quantum III)", "Soultwist Rune", "Bubba Blister",
+			"Fang-tastic Chocolate Chip", "Fang-Tastic Chocolate Chip Cookie", "Guardian Lucky Block",
+			"McGrubber's Burger", "Mcgrubbers Burger", "Unfanged Vampire Part",
+			"Enchanted Book Bundle (The One)", "Ananke Feathers", "Ananke's Feather",
+			"Shard of the Shredded", "Grizzly Salmon", "Magmarizer VI", "Bottle of Jyrre",
+			"Blood God Crest", "Skill XP Boost I Potion", "Skill XP Boost II Potion",
+			"Skill XP Boost III Potion", "Ice Rune", "Battle Disc", "Winter Disc", "Snow Minion I",
+			"Grinch Minion Skin", "Gingerbread Man Minion Skin", "Santa Minion Skin",
+			"Nutcracker (Furniture)", "Present Stack", "Tall Holiday Tree", "Gift the Fish",
+			"Snow Suit Helmet", "Snow Suit Chestplate", "Snow Suit Leggings", "Snow Suit Boots",
+			"Golden Gift", "Winter Sack", "Krampus Helmet", "Fragmented Cryopowder", "Winter Island",
+			"Snowman Pet"
+	};
+
+	private static void testRemovedItems() throws Exception {
+		Set<String> prices = new HashSet<>(Prices.names());
+		List<String> catalogNames = allCatalogNames();
+		for (String name : REMOVED) {
+			assertEq("removed from catalog/" + name, false, catalogNames.contains(name));
+			if (!"Magmarizer VI".equals(name)) {
+				assertEq("price rejected/" + name, 0L, Prices.of(name));
+				assertEq("not in prices/" + name, false, prices.contains(Prices.PricesKey.normalize(name)));
+			}
+			assertEq("not in rarity map/" + name, false, explicitRarityContains(name));
+		}
+		// Scatha keeps only the plain Common name.
+		for (String n : new String[]{"Scatha Pet", "Legendary Scatha", "Epic Scatha", "Rare Scatha", "Uncommon Scatha"}) {
+			assertEq("Scatha obsolete rarity not in catalog/" + n, false, catalogNames.contains(n));
+			assertEq("Scatha obsolete rarity not in rarity map/" + n, false, explicitRarityContains(n));
+		}
+		assertEq("Legendary Scatha price rejected", 0L, Prices.of("Legendary Scatha"));
+		assertEq("Scatha price exists", true, Prices.of("Scatha") > 0L);
+		assertEq("Shredded Sinew still present", true, catalogNames.contains("Shredded Sinew"));
+		assertEq("Ananke Feather still present", true, catalogNames.contains("Ananke Feather"));
+	}
+
+	private static void testFishingAndScathaPlacement() {
+		ItemCatalog.Category fishing = null;
+		ItemCatalog.Group fishingGroup = null;
+		ItemCatalog.Category corpses = null;
+		for (ItemCatalog.Category c : ItemCatalog.categories()) {
+			if ("Fishing".equals(c.nameEn())) {
+				fishing = c;
+				if (!c.groups().isEmpty()) fishingGroup = c.groups().get(0);
+			}
+			if ("Mineshaft / Frozen Corpses".equals(c.nameEn())) corpses = c;
+		}
+		assertEq("Fishing category exists", true, fishing != null && fishingGroup != null);
+		if (fishingGroup != null) {
+			List<ItemCatalog.Item> items = fishingGroup.items();
+			Set<String> names = new HashSet<>();
+			for (ItemCatalog.Item it : items) names.add(it.name());
+			for (String req : new String[]{"Magma Core", "Baby Yeti", "Carmine Dye", "Aquamarine Dye",
+					"Iceberg Dye", "Bobbin Scriptures", "Burnt Texts", "Scuttler Shell", "Severed Pincer",
+					"Brimstone Handle", "Broken Radar", "Pyroclasm VI", "Purple Candy", "Green Candy"}) {
+				assertEq("Fishing contains " + req, true, names.contains(req));
+			}
+			boolean sorted = true;
+			for (int i = 1; i < items.size(); i++) {
+				if (Rarity.rank(items.get(i - 1).name()) < Rarity.rank(items.get(i).name())) sorted = false;
+			}
+			assertEq("Fishing sorted by rarity descending", true, sorted);
+		}
+		assertEq("Mineshaft / Frozen Corpses category exists", true, corpses != null);
+		if (corpses != null) {
+			Set<String> names = new HashSet<>();
+			for (ItemCatalog.Group g : corpses.groups()) for (ItemCatalog.Item it : g.items()) names.add(it.name());
+			assertEq("Scatha in corpses category", true, names.contains("Scatha"));
+		}
+		List<String> all = allCatalogNames();
+		List<String> curated = curatedCatalogNames();
+		assertEq("Curated catalog has only one Scatha entry", 1, java.util.Collections.frequency(curated, "Scatha"));
+		assertEq("Catalog has no Enchanted Book wrapper", false, all.stream().anyMatch(n -> n.startsWith("Enchanted Book")));
+	}
+
+	private static void testRarityRules() {
+		Object[][] rules = {
+				{"Arachne's Belt", ChatFormatting.BLUE}, {"Arachne's Cloak", ChatFormatting.BLUE},
+				{"Arachne's Gloves", ChatFormatting.BLUE}, {"Arachne's Necklace", ChatFormatting.BLUE},
+				{"Arachne's Fang", ChatFormatting.GREEN}, {"Aurora Staff", ChatFormatting.GOLD},
+				{"Baby Yeti", ChatFormatting.WHITE}, {"Beady Eyes", ChatFormatting.BLUE},
+				{"Bookworm's Favorite Book", ChatFormatting.BLUE}, {"Brimstone Handle", ChatFormatting.DARK_PURPLE},
+				{"Broken Radar", ChatFormatting.BLUE}, {"Burnt Texts", ChatFormatting.GOLD},
+				{"Ice Cold I", ChatFormatting.WHITE}, {"Tarantula Catalyst", ChatFormatting.BLUE},
+				{"Tarantula Web", ChatFormatting.GREEN}, {"Fateful Stinger", ChatFormatting.GOLD},
+				{"Bobbin Scriptures", ChatFormatting.BLUE}, {"Scuttler Shell", ChatFormatting.LIGHT_PURPLE},
+				{"Severed Pincer", ChatFormatting.GOLD}, {"Magma Core", ChatFormatting.BLUE},
+				{"Revenant Flesh", ChatFormatting.GREEN}, {"Purple Candy", ChatFormatting.DARK_PURPLE},
+				{"Green Candy", ChatFormatting.GREEN}, {"Experiment the Fish", ChatFormatting.RED},
+				{"Guardian Pet", ChatFormatting.GOLD}, {"Pyroclasm VI", ChatFormatting.BLUE},
+				{"Scatha", ChatFormatting.WHITE}, {"Recombobulator 3000", ChatFormatting.GOLD}
+		};
+		for (Object[] r : rules) {
+			assertEq("Rarity " + r[0], r[1], Rarity.color((String) r[0]));
+		}
+	}
+
+	private static void testRenamesAndEnchantedBooks() {
+		assertEq("Recombobulator alias price", Prices.of("Recombobulator 3000"), Prices.of("Recombobulator"));
+		assertEq("Magmarizer VI alias price", Prices.of("Pyroclasm VI"), Prices.of("Magmarizer VI"));
+		assertEq("Display unwrap Enchanted Book", "Bane of Arthropods VI",
+				ChatFilter.displayItemName("Enchanted Book (Bane of Arthropods VI)"));
+		assertEq("Rarity unwrap Enchanted Book", ChatFormatting.BLUE,
+				Rarity.color("Enchanted Book (Bane of Arthropods VI)"));
+		assertEq("Price unwrap Enchanted Book", Prices.of("Bane of Arthropods VI"),
+				Prices.of("Enchanted Book (Bane of Arthropods VI)"));
+		assertEq("Price unwrap plain",
+				true, Prices.of("Enchanted Book (Bane of Arthropods VI)") > 0L);
+		assertEq("Config norm unwrap Enchanted Book", "bane of arthropods vi",
+				Config.normItem("Enchanted Book (Bane of Arthropods VI)"));
+		String raw = "JACKPOT! You just DOUBLED an Enchanted Book (Sharpness VII)";
+		assertEq("Extract unwrap Enchanted Book", "Sharpness VII",
+				ChatFilter.extractItemName(raw, "JACKPOT!", Component.literal(raw)));
+		assertEq("Catalog contains plain enchant", true, ItemCatalog.contains("Bane of Arthropods VI"));
+		assertEq("Catalog contains Pyroclasm VI", true, ItemCatalog.contains("Pyroclasm VI"));
+		assertEq("Catalog contains Magma Core", true, ItemCatalog.contains("Magma Core"));
+	}
+
+	private static void testBoopMessagesAndTexture() throws Exception {
+		Method m = BoopNotifier.class.getDeclaredMethod("isBoopMessage", String.class);
+		m.setAccessible(true);
+		assertEq("Boop plain from", true, m.invoke(null, "From Steve: Boop!"));
+		assertEq("Boop ranked from", true, m.invoke(null, "From [MVP+] Steve: Boop!"));
+		assertEq("Boop malformed from", true, m.invoke(null, "From Steve: Boop"));
+		assertEq("Boop not a message", false, m.invoke(null, "Steve: hello"));
+		assertEq("Boop normal chat", false, m.invoke(null, "[123] Steve: Boop!"));
+		assertEq("boop.png resource exists", true,
+				CatalogPersistenceTest.class.getResource("/assets/cointoss/textures/gui/boop.png") != null);
+	}
+
+	@SuppressWarnings("unchecked")
+	private static void testCrossVersionRenderCompat() {
+		assertEq("GUI_TEXTURED blit resolved on this Minecraft version", true, RenderCompat.available());
+	}
+
+	@SuppressWarnings("unchecked")
+	private static void testConfigRoundTrip() throws Exception {
+		Field fileField = Config.class.getDeclaredField("file");
+		fileField.setAccessible(true);
+		Object oldFile = fileField.get(null);
+		boolean oldEnabled = Config.enabled, oldParty = Config.partyAnnounce, oldGuild = Config.guildAnnounce;
+		boolean oldBoop = Config.boopEnabled;
+		int oldCoinVol = Config.coinVolumePercent, oldTab = Config.lastMenuTab, oldDropsCat = Config.lastDropsCat;
+		int oldDropsGroup = Config.lastDropsGroup, oldDropsScroll = Config.lastDropsScroll, oldHistoryPage = Config.lastHistoryPage;
+		String oldLang = Config.language, oldScope = Config.lastHistoryScope;
+		Set<String> oldDisabled = new HashSet<>(Config.disabledItems);
+
+		Path tmp = Files.createTempFile("manaos-config-test", ".txt");
+		try {
+			fileField.set(null, tmp);
+			Config.enabled = false;
+			Config.partyAnnounce = false;
+			Config.guildAnnounce = true;
+			Config.boopEnabled = false;
+			Config.coinVolumePercent = 35;
+			Config.language = "en";
+			Config.disabledItems.clear();
+			Config.setItemEnabled("Magma Core", false);
+			Config.setItemEnabled("Enchanted Book (Bane of Arthropods VI)", false);
+			Config.setItemEnabled("Pyroclasm VI", false);
+			Config.lastMenuTab = 3;
+			Config.lastDropsCat = 4;
+			Config.lastDropsGroup = 2;
+			Config.lastDropsScroll = 7;
+			Config.lastHistoryScope = "SESSION";
+			Config.lastHistoryPage = 5;
+			Config.save();
+
+			String saved = Files.readString(tmp, StandardCharsets.UTF_8);
+			assertEq("saved has disabledItems", true, saved.contains("disabledItems=bane~of~arthropods~vi|magma~core|pyroclasm~vi"));
+			assertEq("saved has lastMenuTab", true, saved.contains("lastMenuTab=3"));
+			assertEq("saved has lastDropsCat", true, saved.contains("lastDropsCat=4"));
+			assertEq("saved has lastDropsGroup", true, saved.contains("lastDropsGroup=2"));
+			assertEq("saved has lastDropsScroll", true, saved.contains("lastDropsScroll=7"));
+			assertEq("saved has lastHistoryScope", true, saved.contains("lastHistoryScope=SESSION"));
+			assertEq("saved has lastHistoryPage", true, saved.contains("lastHistoryPage=5"));
+			assertEq("saved removed boop volume", false, saved.toLowerCase().contains("boopvolume"));
+
+			Config.enabled = true;
+			Config.partyAnnounce = true;
+			Config.guildAnnounce = false;
+			Config.boopEnabled = true;
+			Config.coinVolumePercent = 50;
+			Config.language = "es";
+			Config.disabledItems.clear();
+			Config.lastMenuTab = 0;
+			Config.lastDropsCat = 0;
+			Config.lastDropsGroup = 0;
+			Config.lastDropsScroll = 0;
+			Config.lastHistoryScope = "TOTAL";
+			Config.lastHistoryPage = 0;
+			Config.load();
+
+			assertEq("loaded enabled", false, Config.enabled);
+			assertEq("loaded party", false, Config.partyAnnounce);
+			assertEq("loaded guild", true, Config.guildAnnounce);
+			assertEq("loaded boop", false, Config.boopEnabled);
+			assertEq("loaded coin volume", 35, Config.coinVolumePercent);
+			assertEq("loaded language", "en", Config.language);
+			assertEq("loaded disabled count", 3, Config.disabledItems.size());
+			assertEq("loaded item disabled (Magma Core)", false, Config.isItemEnabled("Magma Core"));
+			assertEq("loaded item disabled (book unwrap)", false,
+					Config.isItemEnabled("Enchanted Book (Bane of Arthropods VI)"));
+			assertEq("loaded item enabled (other)", true, Config.isItemEnabled("Recombobulator 3000"));
+			assertEq("loaded lastMenuTab", 3, Config.lastMenuTab);
+			assertEq("loaded lastDropsCat", 4, Config.lastDropsCat);
+			assertEq("loaded lastDropsGroup", 2, Config.lastDropsGroup);
+			assertEq("loaded lastDropsScroll", 7, Config.lastDropsScroll);
+			assertEq("loaded lastHistoryScope", "SESSION", Config.lastHistoryScope);
+			assertEq("loaded lastHistoryPage", 5, Config.lastHistoryPage);
+		} finally {
+			fileField.set(null, oldFile);
+			Config.enabled = oldEnabled;
+			Config.partyAnnounce = oldParty;
+			Config.guildAnnounce = oldGuild;
+			Config.boopEnabled = oldBoop;
+			Config.coinVolumePercent = oldCoinVol;
+			Config.language = oldLang;
+			Config.disabledItems.clear();
+			Config.disabledItems.addAll(oldDisabled);
+			Config.lastMenuTab = oldTab;
+			Config.lastDropsCat = oldDropsCat;
+			Config.lastDropsGroup = oldDropsGroup;
+			Config.lastDropsScroll = oldDropsScroll;
+			Config.lastHistoryScope = oldScope;
+			Config.lastHistoryPage = oldHistoryPage;
+			try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private static boolean explicitRarityContains(String name) throws Exception {
+		Field f = Rarity.class.getDeclaredField("EXPLICIT");
+		f.setAccessible(true);
+		Map<String, ChatFormatting> map = (Map<String, ChatFormatting>) f.get(null);
+		String key = Prices.unwrapEnchantedBook(name).toLowerCase(java.util.Locale.ROOT)
+				.replaceAll("[^a-z0-9]+", " ").trim();
+		return map.containsKey(key);
+	}
+
+	private static List<String> allCatalogNames() {
+		List<String> names = new ArrayList<>();
+		for (ItemCatalog.Category c : ItemCatalog.categories()) {
+			for (ItemCatalog.Group g : c.groups()) {
+				for (ItemCatalog.Item it : g.items()) names.add(it.name());
+			}
+		}
+		return names;
+	}
+
+	private static List<String> curatedCatalogNames() {
+		List<String> names = new ArrayList<>();
+		for (ItemCatalog.Category c : ItemCatalog.categories()) {
+			if ("All (prices.txt)".equals(c.nameEn())) continue;
+			for (ItemCatalog.Group g : c.groups()) {
+				for (ItemCatalog.Item it : g.items()) names.add(it.name());
+			}
+		}
+		return names;
+	}
+
+	private static void assertEq(String name, Object expected, Object actual) {
+		if (Objects.equals(expected, actual)) {
+			passed++;
+		} else {
+			failed++;
+			System.out.println("FAIL: " + name + " (expected=" + expected + ", actual=" + actual + ")");
+		}
+	}
+}

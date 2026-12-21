@@ -1,6 +1,6 @@
 # ManaosAddons
 
-**Client-side** mod for Hypixel SkyBlock (Minecraft **26.2 / Fabric**) that replaces the 50/50 gambler chat result with an on-screen coin flip animation.
+**Client-side** mod for Hypixel SkyBlock (Minecraft **26.2 / 26.3 / Fabric**) that replaces the 50/50 gambler chat result with an on-screen coin flip animation.
 
 - `WOMP WOMP! You just DELETED a ...` → the coin spins and lands on a red **X**.
 - `JACKPOT! You just DOUBLED a ...` → the coin spins and lands on a green **$**.
@@ -11,25 +11,26 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 
 ## Requirements
 
-- Minecraft **26.2**
+- Minecraft **26.2** or **26.3**
 - **Fabric Loader 0.20.1 or higher**
-- **Fabric API 0.161.1+26.2** (or newer for 26.2)
+- **Fabric API**: `0.161.1+26.2` for Minecraft 26.2, or `0.161.0+26.3` for Minecraft 26.3
 
 ## Installation
 
-1. Install Fabric for 26.2 from the launcher.
-2. Copy `ManaosAddons-1.0.0.jar` and the Fabric API jar into `%APPDATA%\.minecraft\mods`.
-3. Launch the game with the Fabric 26.2 profile.
+1. Install Fabric for your Minecraft version (26.2 or 26.3) from the launcher.
+2. Copy `ManaosAddons-1.1.2.jar` and the matching Fabric API jar into `%APPDATA%\.minecraft\mods`.
+3. Launch the game with the Fabric 26.2 or 26.3 profile.
 
 ## Features
 
 - Coin flip animation for your own 50/50 results.
 - Burst handling: results detected within a 2-second window are grouped and played in order.
-- Local result history (session/total), with copy-to-clipboard stats.
+- Local result history (session/total), showing up to 5 items at once and scrollable.
+- Selectable drops screen: choose which 50/50 items trigger the animation (saved across restarts).
 - Optional party/guild announce (`/pc`, and `/gc` 1 second after `/pc` when both are enabled).
-- Boop notifier (visual + sound).
-- In-game menu with Spanish/English language switch.
-- Coin and boop sounds use the mod's own volume sliders (independent from Minecraft volume sliders).
+- Boop notifier: shows the `boop.png` image with a `Boop!` caption when someone boops you (visual only; Hypixel already plays the sound).
+- In-game menu with Spanish/English language switch; remembers the last tab and menu location across restarts.
+- Coin volume slider separate from Minecraft's volume.
 
 ## Commands
 
@@ -104,9 +105,9 @@ it reloads on the next 50/50. The bundled file includes the user-provided approx
 
 ```txt
 # Item name = price
-Divan's Alloy = 1650000000
+Shattered Locket = 632000000
 Necron's Handle = 429000000
-Wither Shield = 187000000
+Shadow Warp = 201000000
 ```
 
 - Only the **order** matters; the numbers can be whatever you want.
@@ -133,7 +134,7 @@ You need **JDK 25 or higher** (the build targets Java 25).
 gradlew.bat build
 ```
 
-The jar is generated at `build/libs/ManaosAddons-1.0.0.jar`.
+The jar is generated at `build/libs/ManaosAddons-1.1.2.jar`.
 
 For an automatic preview (launches the client, enters a world, and simulates a
 3-result burst every 20 seconds, without sending anything to the server):

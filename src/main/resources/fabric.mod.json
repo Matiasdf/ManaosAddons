@@ -1,0 +1,24 @@
+{
+	"schemaVersion": 1,
+	"id": "cointoss",
+	"version": "${version}",
+	"name": "ManaosAddons",
+	"description": "Client-side coin flip animation for the 50/50 gambler item in Hypixel SkyBlock. Hides the chat result message and only shows a visual animation.",
+	"authors": [
+		"attaq"
+	],
+	"license": "MIT",
+	"icon": "assets/cointoss/textures/gui/boop.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.cointoss.CoinTossClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": ">=26.2 <=26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

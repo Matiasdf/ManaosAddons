@@ -47,3 +47,25 @@ tasks.matching { it.name == 'runClient' }.configureEach {
 		jvmArgs('-Dcointoss.demo=1')
 	}
 }
+
+tasks.register('runEdragTests', JavaExec) {
+	group = 'verification'
+	description = 'Runs offline unit tests for Ender Dragon Epic/Legendary detection.'
+	dependsOn testClasses
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.cointoss.EnderDragonDetectionTest'
+}
+
+tasks.register('runModTests', JavaExec) {
+	group = 'verification'
+	description = 'Runs offline catalog, rarity, boop and config persistence tests.'
+	dependsOn testClasses
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.cointoss.CatalogPersistenceTest'
+}
+
+tasks.named('test') {
+	failOnNoDiscoveredTests = false
+	dependsOn tasks.named('runEdragTests')
+	dependsOn tasks.named('runModTests')
+}

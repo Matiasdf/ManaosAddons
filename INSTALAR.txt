@@ -5,7 +5,7 @@ YA ESTA TODO INSTALADO EN TU PC. No hace falta descargar ni copiar nada mas.
 
   * Fabric Loader 0.20.1 para Minecraft 26.2  -> instalado
   * Perfil en el launcher: "fabric-loader-26.2"
-  * %APPDATA%\.minecraft\mods\cointoss-1.0.0.jar
+  * %APPDATA%\.minecraft\mods\ManaosAddons-1.1.2.jar
   * %APPDATA%\.minecraft\mods\fabric-api-0.161.1+26.2.jar
 
 
@@ -115,7 +115,7 @@ SI ALGO NO SALE
   - Confirma que el perfil elegido es "fabric-loader-26.2" (esquina inferior
     izquierda del launcher), no el perfil normal de 26.2.
   - Comprueba que en %APPDATA%\.minecraft\mods estan los dos .jar:
-        cointoss-1.0.0.jar
+        ManaosAddons-1.1.2.jar
         fabric-api-0.161.1+26.2.jar
   - Log del juego: %APPDATA%\.minecraft\logs\latest.log
   - Si Hypixel cambia el texto, el mod dejara de detectarlo. En ese caso
@@ -124,5 +124,5 @@ SI ALGO NO SALE
 
 DESINSTALAR
 -----------
-  Borra cointoss-1.0.0.jar de %APPDATA%\.minecraft\mods y listo.
+  Borra ManaosAddons-1.1.2.jar de %APPDATA%\.minecraft\mods y listo.
   (Fabric puede quedarse; no molesta.)
