@@ -22,6 +22,38 @@ public final class ItemCatalog {
 
 	private ItemCatalog() {}
 
+	/**
+	 * Searches the whole catalog by name (normalized, every whitespace-separated token
+	 * must match). Results are de-duplicated and sorted by rarity, highest first.
+	 * Each result carries its resolved source for display in the Drops menu.
+	 */
+	public static List<Item> search(String query) {
+		String normalized = Config.normItem(query);
+		if (normalized.isEmpty()) return new ArrayList<>();
+		String[] tokens = normalized.split(" ");
+		List<Item> out = new ArrayList<>();
+		java.util.Set<String> seen = new java.util.HashSet<>();
+		for (Category c : categories()) {
+			for (Group g : c.groups()) {
+				for (Item it : g.items()) {
+					String key = Config.normItem(it.name());
+					if (key.isEmpty() || seen.contains(key)) continue;
+					boolean ok = true;
+					for (String token : tokens) {
+						if (!token.isEmpty() && !key.contains(token)) { ok = false; break; }
+					}
+					if (!ok) continue;
+					seen.add(key);
+					String src = (it.source() == null || it.source().isEmpty()) ? g.source() : it.source();
+					out.add(new Item(it.name(), src == null ? "" : src));
+				}
+			}
+		}
+		out.sort(Comparator.comparingInt((Item it) -> Rarity.rank(it.name())).reversed()
+				.thenComparing(it -> it.name().toLowerCase(java.util.Locale.ROOT)));
+		return out;
+	}
+
 	public static synchronized List<Category> categories() {
 		if (CATS == null) CATS = build();
 		return CATS;
@@ -458,7 +490,6 @@ public final class ItemCatalog {
 		));
 out.add(c("Mineshaft / Cadáveres", "Mineshaft / Frozen Corpses",
 			go("Frozen Corpses / Glacite", "Frozen Corpses / Glacite", "Glacite Mineshafts / Frozen Corpses",
-				i("Scatha"),
 				i("Shattered Locket"),
 				i("Caged Wisp"),
 				i("Frozen Scute"),
@@ -499,7 +530,8 @@ out.add(c("Mineshaft / Cadáveres", "Mineshaft / Frozen Corpses",
 				i("Flawed Aquamarine Gemstone"),
 				i("Flawed Citrine Gemstone"),
 				i("Flawed Onyx Gemstone"),
-				i("Flawed Peridot Gemstone"))
+				i("Flawed Peridot Gemstone"),
+				i("Scatha"))
 		));
 
 		out.add(buildAllKnownCategory());

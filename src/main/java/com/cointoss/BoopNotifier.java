@@ -18,7 +18,7 @@ import java.util.Random;
 
 /**
  * Shows the Boop! image when another player sends a Hypixel /boop.
- * The mod does NOT play any sound here: Hypixel already sends its own boop sound.
+ * The mod also plays its own local boop sound, controlled by its own volume slider.
  */
 public final class BoopNotifier {
     private static final Identifier BOOP_IMAGE =
@@ -74,6 +74,7 @@ public final class BoopNotifier {
         synchronized (POPUPS) {
             POPUPS.add(new BoopPopup(now));
         }
+        Sfx.boop();
     }
 
     private static boolean isBoopMessage(String plain) {
@@ -156,7 +157,8 @@ public final class BoopNotifier {
                 Minecraft minecraft = Minecraft.getInstance();
                 if (minecraft != null && minecraft.font != null) {
                     int a = Math.round(Paint.clamp(alpha, 0f, 1f) * 255f);
-                    int textColor = (a << 24) | 0xFFFFFF;
+                    // Pink like Hypixel's normal "Boop!" (same pink in 26.2 and 26.3).
+                    int textColor = (a << 24) | 0xFF55FF;
                     int shadowColor = (Math.round(Paint.clamp(alpha * 0.75f, 0f, 1f) * 255f) << 24);
                     graphics.pose().pushMatrix();
                     graphics.pose().translate(popup.x + IMAGE_WIDTH / 2f, popup.y + IMAGE_HEIGHT - 24f);

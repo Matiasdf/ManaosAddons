@@ -113,7 +113,26 @@ public final class Paint {
 		return value == null ? "" : value;
 	}
 
-	/** Draws the complete text, scaling it horizontally only when it exceeds {@code maxWidth}. */
+	/**
+	 * Draws the text scaled down uniformly (same factor on X and Y) so it is
+	 * never stretched/distorted horizontally. Only used when the text is wider
+	 * than {@code maxWidth}.
+	 */
+	private static void scaledText(GuiGraphicsExtractor g, Font font, String value, float x, float y,
+			float scale, int color, boolean shadow, int shadowColor) {
+		// Keep the text vertically centered on its original line when it shrinks.
+		float yOffset = (font.lineHeight * (1f - scale)) / 2f;
+		g.pose().pushMatrix();
+		g.pose().translate(x, y + yOffset);
+		g.pose().scale(scale, scale);
+		if (shadow) {
+			g.text(font, value, 1, 1, shadowColor);
+		}
+		g.text(font, value, 0, 0, color);
+		g.pose().popMatrix();
+	}
+
+	/** Draws the complete text, scaling it down uniformly only when it exceeds {@code maxWidth}. */
 	public static void fittedText(GuiGraphicsExtractor g, Font font, String value, int x, int y, int maxWidth,
 			int color, boolean shadow, int shadowColor) {
 		if (value == null || value.isEmpty()) {
@@ -125,14 +144,7 @@ public final class Paint {
 			return;
 		}
 		float scale = maxWidth / (float) textW;
-		g.pose().pushMatrix();
-		g.pose().translate(x, y);
-		g.pose().scale(scale, 1f);
-		if (shadow) {
-			g.text(font, value, 1, 1, shadowColor);
-		}
-		g.text(font, value, 0, 0, color);
-		g.pose().popMatrix();
+		scaledText(g, font, value, x, y, scale, color, shadow, shadowColor);
 	}
 
 	/** Centered variant of {@link #fittedText}: always shows the full text. */
@@ -147,14 +159,7 @@ public final class Paint {
 			return;
 		}
 		float scale = maxWidth / (float) textW;
-		g.pose().pushMatrix();
-		g.pose().translate(centerX - maxWidth / 2f, y);
-		g.pose().scale(scale, 1f);
-		if (shadow) {
-			g.text(font, value, 1, 1, shadowColor);
-		}
-		g.text(font, value, 0, 0, color);
-		g.pose().popMatrix();
+		scaledText(g, font, value, centerX - maxWidth / 2f, y, scale, color, shadow, shadowColor);
 	}
 
 	/** Draws the complete text right-aligned at {@code rightX}, shrinking it only when needed. */

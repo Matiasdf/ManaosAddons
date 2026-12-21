@@ -26,11 +26,11 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 - Coin flip animation for your own 50/50 results.
 - Burst handling: results detected within a 2-second window are grouped and played in order.
 - Local result history (session/total), showing up to 5 items at once and scrollable.
-- Selectable drops screen: choose which 50/50 items trigger the animation (saved across restarts).
-- Optional party/guild announce (`/pc`, and `/gc` 1 second after `/pc` when both are enabled).
-- Boop notifier: shows the `boop.png` image with a `Boop!` caption when someone boops you (visual only; Hypixel already plays the sound).
+- Selectable drops screen: choose which 50/50 items trigger the animation (saved across restarts), with a search box to find any drop and toggle it.
+- Optional party/guild announce (`/pc`, and `/gc` 1 second after `/pc` when both are enabled). Ender Dragon announcements keep their rarity (`EPIC` / `LEGENDARY`).
+- Boop notifier: shows the `boop.png` image with a pink `Boop!` caption when someone boops you, and plays its own local boop sound.
 - In-game menu with Spanish/English language switch; remembers the last tab and menu location across restarts.
-- Coin volume slider separate from Minecraft's volume.
+- Coin and Boop volume sliders separate from Minecraft's volume.
 
 ## Commands
 

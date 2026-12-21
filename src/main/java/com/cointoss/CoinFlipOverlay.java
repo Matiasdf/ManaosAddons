@@ -813,17 +813,21 @@ public final class CoinFlipOverlay implements HudElement {
 			String nextDisplay = displayItemName(nextName);
 			int baseX = Math.round(cx + coinR + 18);
 			int baseY = Math.round(cy - 10);
+			// Queued drops are always shown in grey; only the item currently
+			// spinning shows its real rarity colour.
+			int queuedNextColor = Paint.argb(alpha * 0.85f, 170, 170, 170);
+			int queuedMoreColor = Paint.argb(alpha * 0.60f, 170, 170, 170);
 
 			graphics.pose().pushMatrix();
 			graphics.pose().translate(baseX, baseY);
 			graphics.pose().scale(textScale, textScale);
 			Paint.text(graphics, font, I18n.nextLabel(), 0, 0, Paint.argb(alpha * 0.75f, 200, 200, 200), true, shadow);
-			Paint.fittedText(graphics, font, nextDisplay, 0, 11, 140, rarityArgb(nextName, alpha * 0.85f), true, shadow);
+			Paint.fittedText(graphics, font, nextDisplay, 0, 11, 140, queuedNextColor, true, shadow);
 			int extra = Math.min(2, upcoming.size() - 1);
 			for (int i = 0; i < extra; i++) {
 				String n = upcoming.get(i + 1).item();
 				if (n == null) n = I18n.itemFallback();
-				Paint.fittedText(graphics, font, displayItemName(n), 0, 24 + i * 10, 140, rarityArgb(n, alpha * 0.60f), true, shadow);
+				Paint.fittedText(graphics, font, displayItemName(n), 0, 24 + i * 10, 140, queuedMoreColor, true, shadow);
 			}
 			graphics.pose().popMatrix();
 		}

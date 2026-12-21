@@ -25,6 +25,7 @@ public final class Config {
 	public static boolean showEffects = true;
 	public static boolean boopEnabled = true;
 	public static int coinVolumePercent = 50; // coin toss sounds
+	public static int boopVolumePercent = 50; // boop notification sound (separate slider)
 	public static String language = "es"; // es | en
 	// Item filter: empty => treat as "all enabled" (default). Stored as normalized names.
 	public static final Set<String> disabledItems = new HashSet<>();
@@ -73,6 +74,7 @@ public final class Config {
 			boopEnabled = getBool(map, "boopEnabled", boopEnabled);
 			int old = getInt(map, "volumePercent", coinVolumePercent);
 			coinVolumePercent = clampInt(getInt(map, "coinVolumePercent", old), 0, 100);
+			boopVolumePercent = clampInt(getInt(map, "boopVolumePercent", coinVolumePercent), 0, 100);
 			language = getString(map, "language", language);
 			if (!"en".equalsIgnoreCase(language)) language = "es";
 			loadDisabledItems(map.get("disableditems"));
@@ -100,6 +102,7 @@ public final class Config {
 					+ "showEffects=" + showEffects + "\n"
 					+ "boopEnabled=" + boopEnabled + "\n"
 					+ "coinVolumePercent=" + coinVolumePercent + "\n"
+					+ "boopVolumePercent=" + boopVolumePercent + "\n"
 					+ "language=" + language + "\n"
 					+ "disabledItems=" + saveDisabledItems() + "\n"
 					+ "lastMenuTab=" + lastMenuTab + "\n"

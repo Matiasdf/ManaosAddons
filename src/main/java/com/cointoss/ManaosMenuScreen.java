@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
@@ -24,10 +26,14 @@ public final class ManaosMenuScreen extends Screen {
 	private String copyToast = "";
 	private long copyToastUntil = 0L;
 	private boolean draggingCoinVolume = false;
+	private boolean draggingBoopVolume = false;
 	// Drops tab
 	private int dropsCat = 0;
 	private int dropsGroup = 0;
 	private int dropsScroll = 0;
+	private EditBox dropsSearchBox;
+	private String dropQuery = "";
+	private final List<ItemCatalog.Item> visibleDrops = new ArrayList<>();
 
 	private static final int MENU_W = 560;
 	private static final int MENU_H = 252;
@@ -85,12 +91,55 @@ public final class ManaosMenuScreen extends Screen {
 	private int my() { return this.height / 2 - MENU_H / 2; }
 
 	@Override
-	protected void init() {}
+	protected void init() {
+		dropsSearchBox = new EditBox(this.font, 0, 0, 156, 16, Component.literal(""));
+		dropsSearchBox.setMaxLength(50);
+		dropsSearchBox.setHint(Component.literal(I18n.searchHint()));
+		dropsSearchBox.setResponder(value -> {
+			dropQuery = value == null ? "" : value;
+			dropsScroll = 0;
+		});
+		dropsSearchBox.setValue(dropQuery);
+		dropsSearchBox.setVisible(false);
+		addRenderableWidget(dropsSearchBox);
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		if (tab == 1 && dropsSearchBox != null && dropsSearchBox.isFocused()) {
+			if (event.isEscape()) {
+				if (!dropQuery.isEmpty()) {
+					dropsSearchBox.setValue("");
+				} else {
+					this.setFocused(null);
+				}
+				return true;
+			}
+			if (dropsSearchBox.keyPressed(event)) return true;
+			return true;
+		}
+		return super.keyPressed(event);
+	}
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
 		int mx = (int) event.x();
 		int my = (int) event.y();
+		// Search field (Drops tab): click inside to focus and place the cursor.
+		if (tab == 1 && dropsSearchBox != null && dropsSearchBox.isVisible()) {
+			int sx = dropsSearchBox.getX();
+			int sy = dropsSearchBox.getY();
+			int sw = dropsSearchBox.getWidth();
+			int sh = dropsSearchBox.getHeight();
+			if (mx >= sx && mx < sx + sw && my >= sy && my < sy + sh) {
+				this.setFocused(dropsSearchBox);
+				dropsSearchBox.mouseClicked(event, doubled);
+				return true;
+			}
+		}
+		if (dropsSearchBox != null && dropsSearchBox.isFocused()) {
+			this.setFocused(null);
+		}
 		boolean modal = (pendingDeleteHistoryName != null) || pendingPlusDupName != null || pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null || confirmClearHistory;
 		for (Rect r : clicks) {
 			if (mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h) {
@@ -117,12 +166,14 @@ public final class ManaosMenuScreen extends Screen {
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
 		if (draggingCoinVolume) { setCoinVolumeFromMouse((int) event.x()); return true; }
+		if (draggingBoopVolume) { setBoopVolumeFromMouse((int) event.x()); return true; }
 		return super.mouseDragged(event, dx, dy);
 	}
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
 		draggingCoinVolume = false;
+		draggingBoopVolume = false;
 		return super.mouseReleased(event);
 	}
 
@@ -232,6 +283,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 8 -> { Config.guildAnnounce = !Config.guildAnnounce; Config.save(); }
 			case 3, 4 -> { /* removed: sounds/effects are always on */ }
 			case 5 -> { draggingCoinVolume = true; setCoinVolumeFromMouse(mouseX); }
+			case 7 -> { draggingBoopVolume = true; setBoopVolumeFromMouse(mouseX); }
 			case 6 -> { Config.boopEnabled = !Config.boopEnabled; Config.save(); }
 			case 11 -> onClose();
 			default -> {
@@ -244,6 +296,11 @@ public final class ManaosMenuScreen extends Screen {
 
 	private void setCoinVolumeFromMouse(int mouseX) {
 		Config.coinVolumePercent = sliderValueFromMouse(mouseX);
+		Config.save();
+	}
+
+	private void setBoopVolumeFromMouse(int mouseX) {
+		Config.boopVolumePercent = sliderValueFromMouse(mouseX);
 		Config.save();
 	}
 
@@ -270,6 +327,10 @@ public final class ManaosMenuScreen extends Screen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
 		clicks.clear();
+		if (dropsSearchBox != null) {
+			dropsSearchBox.setVisible(tab == 1);
+			if (tab != 1 && dropsSearchBox.isFocused()) this.setFocused(null);
+		}
 		int x = mx();
 		int y = my();
 
@@ -322,6 +383,7 @@ public final class ManaosMenuScreen extends Screen {
 			drawHistory(graphics, cx, rowY, cw);
 		} else if (tab == 3) {
 			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.boopNotifier(), I18n.boopNotifierDesc(), Config.boopEnabled, 6);
+			rowY = drawSliderRow(graphics, cx, rowY, cw, I18n.boopVolume(), I18n.boopVolumeDesc(), Config.boopVolumePercent, 100, "%", 7);
 		} else if (tab == 4) {
 			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoMenu(), "/ma o /manaosaddons");
 			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoStop(), "/coinstop");
@@ -571,14 +633,39 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 
 	private void drawDrops(GuiGraphicsExtractor g, int x, int y, int w) {
 		java.util.List<ItemCatalog.Category> cats = ItemCatalog.categories();
-		if (cats.isEmpty()) return;
+		int bottomRowY = my() + MENU_H - 18 - 10;
+		int searchX = x;
+		int searchBoxW = 156;
+		if (dropsSearchBox != null) {
+			dropsSearchBox.setX(searchX + 18);
+			dropsSearchBox.setY(bottomRowY + 1);
+			dropsSearchBox.setWidth(searchBoxW);
+			dropsSearchBox.setHeight(16);
+			dropsSearchBox.setVisible(true);
+		}
+		// Magnifier: centered with the search box (horizontally nudged right) and aligned with its text.
+		drawSearchIcon(g, searchX + 10, bottomRowY + 8, 0xFFD8C8FF);
+
+		if (cats.isEmpty()) { visibleDrops.clear(); return; }
 		dropsCat = Math.max(0, Math.min(dropsCat, cats.size() - 1));
 		ItemCatalog.Category cat = cats.get(dropsCat);
 		java.util.List<ItemCatalog.Group> groups = cat.groups();
-		if (groups.isEmpty()) return;
+		if (groups.isEmpty()) { visibleDrops.clear(); return; }
 		dropsGroup = Math.max(0, Math.min(dropsGroup, groups.size() - 1));
 		ItemCatalog.Group group = groups.get(dropsGroup);
-		java.util.List<ItemCatalog.Item> items = group.items();
+
+		boolean searching = !Config.normItem(dropQuery).isEmpty();
+		java.util.List<ItemCatalog.Item> items;
+		String groupSource;
+		if (searching) {
+			items = ItemCatalog.search(dropQuery);
+			groupSource = "";
+		} else {
+			items = group.items();
+			groupSource = group.source() == null ? "" : group.source();
+		}
+		visibleDrops.clear();
+		visibleDrops.addAll(items);
 
 		// Top controls: category/group selectors + enable/disable all
 		boolean showGroupNav = groups.size() > 1;
@@ -619,18 +706,42 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 			int idxVisible = i - from;
 			int ry = rowY + idxVisible * rowStep;
 			boolean on = Config.isItemEnabled(it.name());
-			String src = (it.source() == null || it.source().isEmpty()) ? group.source() : it.source(); drawDropRow(g, x, ry, w, rowH, it.name(), src, on, 400 + i);
+			String src = it.source() == null ? "" : it.source();
+			if (src.isEmpty()) src = groupSource;
+			drawDropRow(g, x, ry, w, rowH, it.name(), src, on, 400 + i);
 		}
 
-		// Bottom info (hidden for single-group categories)
-		if (showGroupNav) {
-			int navY = my() + MENU_H - 18 - 10;
-			String info = (items.isEmpty() ? "0/0" : (from + 1) + "-" + to + "/" + items.size());
-			Paint.text(g, this.font, info, x, navY + 4, MUTED, false, 0);
-			int hintX = x + this.font.width(info) + 10;
-			Paint.fittedText(g, this.font, I18n.clickToToggle(), hintX, navY + 4, Math.max(10, x + w - hintX), 0xFF888888, false, 0);
+		if (items.isEmpty() && searching) {
+			Paint.fittedText(g, this.font, I18n.noSearchResults(), x + 2, rowY + 8, Math.max(10, w - 4), MUTED, false, 0);
 		}
-	}	private void drawSmallNav(GuiGraphicsExtractor g, int x, int y, int w, String label, int prevAction, int nextAction) {
+
+		// Bottom info to the right of the search field (search stays bottom-left, aligned with Close).
+		String info = I18n.searchResults(from, to, items.size());
+		int infoX = searchX + 18 + searchBoxW + 10;
+		int closeW = Math.max(68, this.font.width(I18n.close()) + 16);
+		int infoRight = x + w - closeW - 8;
+		int infoMax = Math.max(10, infoRight - infoX);
+		int infoW = Math.min(infoMax, this.font.width(info));
+		Paint.fittedText(g, this.font, info, infoX, bottomRowY + 5, Math.max(10, infoW), MUTED, false, 0);
+		int hintX = infoX + infoW + 8;
+		int hintMax = infoRight - hintX;
+		if (hintMax > 40) {
+			Paint.fittedText(g, this.font, I18n.clickToToggle(), hintX, bottomRowY + 5, hintMax, 0xFF888888, false, 0);
+		}
+	}
+
+	private static void drawSearchIcon(GuiGraphicsExtractor g, float cx, float cy, int color) {
+		// Magnifying glass: ring + handle, centered on (cx, cy).
+		Paint.ellipse(g, cx, cy, 5.5f, 5.5f, color);
+		Paint.ellipse(g, cx, cy, 3.6f, 3.6f, BG);
+		for (int i = 0; i < 3; i++) {
+			int x1 = Math.round(cx + 3.5f + i);
+			int y1 = Math.round(cy + 3.5f + i);
+			g.fill(x1, y1, x1 + 2, y1 + 2, color);
+		}
+	}
+
+	private void drawSmallNav(GuiGraphicsExtractor g, int x, int y, int w, String label, int prevAction, int nextAction) {
 		drawButton(g, x, y, 20, 16, "<", false, prevAction);
 		drawButton(g, x + w - 20, y, 20, 16, ">", false, nextAction);
 		Paint.centeredFittedText(g, this.font, label, x + w / 2, y + 4, Math.max(10, w - 52), TEXT, false, 0);
@@ -670,28 +781,14 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 	}
 
 	private void toggleDropByIndex(int itemIndex) {
-		java.util.List<ItemCatalog.Category> cats = ItemCatalog.categories();
-		if (cats.isEmpty()) return;
-		dropsCat = Math.max(0, Math.min(dropsCat, cats.size() - 1));
-		ItemCatalog.Category cat = cats.get(dropsCat);
-		if (cat.groups().isEmpty()) return;
-		dropsGroup = Math.max(0, Math.min(dropsGroup, cat.groups().size() - 1));
-		ItemCatalog.Group group = cat.groups().get(dropsGroup);
-		if (itemIndex < 0 || itemIndex >= group.items().size()) return;
-		String name = group.items().get(itemIndex).name();
+		if (itemIndex < 0 || itemIndex >= visibleDrops.size()) return;
+		String name = visibleDrops.get(itemIndex).name();
 		Config.toggleItem(name);
 		Config.save();
 	}
 
 	private void toggleAllDrops(boolean enable) {
-		java.util.List<ItemCatalog.Category> cats = ItemCatalog.categories();
-		if (cats.isEmpty()) return;
-		dropsCat = Math.max(0, Math.min(dropsCat, cats.size() - 1));
-		ItemCatalog.Category cat = cats.get(dropsCat);
-		if (cat.groups().isEmpty()) return;
-		dropsGroup = Math.max(0, Math.min(dropsGroup, cat.groups().size() - 1));
-		ItemCatalog.Group group = cat.groups().get(dropsGroup);
-		for (ItemCatalog.Item it : group.items()) {
+		for (ItemCatalog.Item it : visibleDrops) {
 			Config.setItemEnabled(it.name(), enable);
 		}
 		Config.save();

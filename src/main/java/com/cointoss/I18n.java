@@ -30,7 +30,7 @@ public final class I18n {
 	public static String subCoin() { return tr("Opciones de la moneda 50/50", "50/50 coin options"); }
 	public static String subItems() { return tr("Elige qué drops activan la animación", "Choose which drops trigger the animation"); }
 	public static String subHistory() { return tr("Duplicados y borrados por item", "Duplicated and deleted per item"); }
-	public static String subBoop() { return tr("Notificación visual de boop", "Visual boop notification"); }
+	public static String subBoop() { return tr("Tarjeta y sonido de boop", "Boop card and sound"); }
 	public static String subInfo() { return tr("Comandos y archivos", "Commands and files"); }
 	public static String subLanguage() { return tr("Cambia el idioma de todo el mod", "Change the language of the whole mod"); }
 
@@ -49,10 +49,15 @@ public final class I18n {
 	public static String deselectAll() { return tr("Desactivar todo", "Disable all"); }
 	public static String enabledCount(int on, int total) { return tr("Activos: " + on + "/" + total, "Enabled: " + on + "/" + total); }
 	public static String clickToToggle() { return tr("Click para activar/desactivar", "Click to toggle"); }
+	public static String searchHint() { return tr("Buscar drop...", "Search drop..."); }
+	public static String searchResults(int from, int to, int total) { return (total <= 0 ? "0/0" : (from + 1) + "-" + to + "/" + total); }
+	public static String noSearchResults() { return tr("Sin resultados", "No results"); }
 
 	// Boop
 	public static String boopNotifier() { return tr("Boop notifier", "Boop notifier"); }
-	public static String boopNotifierDesc() { return tr("Muestra imagen al recibir /boop", "Shows image when receiving /boop"); }
+	public static String boopNotifierDesc() { return tr("Muestra imagen y sonido al recibir /boop", "Shows image and sound when receiving /boop"); }
+	public static String boopVolume() { return tr("Volumen Boop", "Boop volume"); }
+	public static String boopVolumeDesc() { return tr("Volumen propio del sonido de boop", "Own volume for the boop sound"); }
 
 	// Info
 	public static String infoMenu() { return tr("Menú", "Menu"); }

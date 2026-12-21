@@ -34,6 +34,7 @@ public final class CatalogPersistenceTest {
 		testRarityRules();
 		testRenamesAndEnchantedBooks();
 		testBoopMessagesAndTexture();
+		testFollowupsAnnouncementsAndSearch();
 		testCrossVersionRenderCompat();
 		testConfigRoundTrip();
 
@@ -119,7 +120,13 @@ public final class CatalogPersistenceTest {
 		assertEq("Mineshaft / Frozen Corpses category exists", true, corpses != null);
 		if (corpses != null) {
 			Set<String> names = new HashSet<>();
-			for (ItemCatalog.Group g : corpses.groups()) for (ItemCatalog.Item it : g.items()) names.add(it.name());
+			for (ItemCatalog.Group g : corpses.groups()) {
+				for (ItemCatalog.Item it : g.items()) names.add(it.name());
+				if (!g.items().isEmpty()) {
+					assertEq("Scatha is last in " + g.nameEn(),
+							"Scatha", g.items().get(g.items().size() - 1).name());
+				}
+			}
 			assertEq("Scatha in corpses category", true, names.contains("Scatha"));
 		}
 		List<String> all = allCatalogNames();
@@ -147,6 +154,15 @@ public final class CatalogPersistenceTest {
 		};
 		for (Object[] r : rules) {
 			assertEq("Rarity " + r[0], r[1], Rarity.color((String) r[0]));
+		}
+		// Every dragon fragment is Epic, even if the chat line used another colour.
+		for (String frag : new String[]{"Dragon Fragment", "Protector Dragon Fragment", "Old Dragon Fragment",
+				"Wise Dragon Fragment", "Unstable Dragon Fragment", "Young Dragon Fragment",
+				"Strong Dragon Fragment", "Superior Dragon Fragment"}) {
+			assertEq("Dragon fragment epic (rarity) " + frag, ChatFormatting.DARK_PURPLE, Rarity.color(frag));
+			Component goldText = Component.literal(frag).withStyle(ChatFormatting.GOLD);
+			assertEq("Dragon fragment epic (chat) " + frag, ChatFormatting.DARK_PURPLE,
+					ChatFilter.rarityColor(frag, goldText));
 		}
 	}
 
@@ -183,6 +199,28 @@ public final class CatalogPersistenceTest {
 				CatalogPersistenceTest.class.getResource("/assets/cointoss/textures/gui/boop.png") != null);
 	}
 
+	private static void testFollowupsAnnouncementsAndSearch() {
+		String miracle = "\u00A7d\u00A7lMiraculously\u00A7r\u00A7d, this item was \u00A76\u00A7lDOUBLED\u00A7r\u00A7d!";
+		String tragic = "\u00A7c\u00A7lTragically\u00A7r\u00A7c, this item was \u00A74\u00A7lDELETED\u00A7r\u00A7c!";
+		assertEq("miraculously followup detected", true, ChatFilter.isMiraculouslyDoubledFollowup(miracle));
+		assertEq("tragically followup detected", true, ChatFilter.isTragicallyDeletedFollowup(tragic));
+		assertEq("miraculously followup not tragic", false, ChatFilter.isTragicallyDeletedFollowup(miracle));
+		assertEq("tragically followup not miracle", false, ChatFilter.isMiraculouslyDoubledFollowup(tragic));
+		assertEq("plain coin message not followup", false, ChatFilter.isMiraculouslyDoubledFollowup("JACKPOT! You just DOUBLED a Hyperion"));
+
+		assertEq("announce legendary edrag", "LEGENDARY Ender Dragon", ChatFilter.announceItemName("Legendary Ender Dragon"));
+		assertEq("announce epic edrag", "EPIC Ender Dragon", ChatFilter.announceItemName("Epic Ender Dragon"));
+		assertEq("announce normal item", "Hyperion", ChatFilter.announceItemName("Hyperion"));
+
+		List<ItemCatalog.Item> results = ItemCatalog.search("ender dragon");
+		assertEq("search finds both Ender Dragons", 2, results.size());
+		List<ItemCatalog.Item> scatha = ItemCatalog.search("scatha");
+		assertEq("search finds Scatha", 1, scatha.size());
+		assertEq("search result carries source", true, !scatha.get(0).source().isEmpty());
+		assertEq("search is token based", true, !ItemCatalog.search("legendary dragon").isEmpty());
+		assertEq("blank search returns nothing", 0, ItemCatalog.search("   ").size());
+	}
+
 	@SuppressWarnings("unchecked")
 	private static void testCrossVersionRenderCompat() {
 		assertEq("GUI_TEXTURED blit resolved on this Minecraft version", true, RenderCompat.available());
@@ -195,7 +233,7 @@ public final class CatalogPersistenceTest {
 		Object oldFile = fileField.get(null);
 		boolean oldEnabled = Config.enabled, oldParty = Config.partyAnnounce, oldGuild = Config.guildAnnounce;
 		boolean oldBoop = Config.boopEnabled;
-		int oldCoinVol = Config.coinVolumePercent, oldTab = Config.lastMenuTab, oldDropsCat = Config.lastDropsCat;
+		int oldCoinVol = Config.coinVolumePercent, oldBoopVol = Config.boopVolumePercent, oldTab = Config.lastMenuTab, oldDropsCat = Config.lastDropsCat;
 		int oldDropsGroup = Config.lastDropsGroup, oldDropsScroll = Config.lastDropsScroll, oldHistoryPage = Config.lastHistoryPage;
 		String oldLang = Config.language, oldScope = Config.lastHistoryScope;
 		Set<String> oldDisabled = new HashSet<>(Config.disabledItems);
@@ -208,6 +246,7 @@ public final class CatalogPersistenceTest {
 			Config.guildAnnounce = true;
 			Config.boopEnabled = false;
 			Config.coinVolumePercent = 35;
+			Config.boopVolumePercent = 80;
 			Config.language = "en";
 			Config.disabledItems.clear();
 			Config.setItemEnabled("Magma Core", false);
@@ -229,13 +268,14 @@ public final class CatalogPersistenceTest {
 			assertEq("saved has lastDropsScroll", true, saved.contains("lastDropsScroll=7"));
 			assertEq("saved has lastHistoryScope", true, saved.contains("lastHistoryScope=SESSION"));
 			assertEq("saved has lastHistoryPage", true, saved.contains("lastHistoryPage=5"));
-			assertEq("saved removed boop volume", false, saved.toLowerCase().contains("boopvolume"));
+			assertEq("saved has boop volume", true, saved.contains("boopVolumePercent=80"));
 
 			Config.enabled = true;
 			Config.partyAnnounce = true;
 			Config.guildAnnounce = false;
 			Config.boopEnabled = true;
 			Config.coinVolumePercent = 50;
+			Config.boopVolumePercent = 50;
 			Config.language = "es";
 			Config.disabledItems.clear();
 			Config.lastMenuTab = 0;
@@ -251,6 +291,7 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded guild", true, Config.guildAnnounce);
 			assertEq("loaded boop", false, Config.boopEnabled);
 			assertEq("loaded coin volume", 35, Config.coinVolumePercent);
+			assertEq("loaded boop volume", 80, Config.boopVolumePercent);
 			assertEq("loaded language", "en", Config.language);
 			assertEq("loaded disabled count", 3, Config.disabledItems.size());
 			assertEq("loaded item disabled (Magma Core)", false, Config.isItemEnabled("Magma Core"));
@@ -270,6 +311,7 @@ public final class CatalogPersistenceTest {
 			Config.guildAnnounce = oldGuild;
 			Config.boopEnabled = oldBoop;
 			Config.coinVolumePercent = oldCoinVol;
+			Config.boopVolumePercent = oldBoopVol;
 			Config.language = oldLang;
 			Config.disabledItems.clear();
 			Config.disabledItems.addAll(oldDisabled);

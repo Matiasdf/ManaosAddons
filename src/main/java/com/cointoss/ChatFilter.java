@@ -43,8 +43,27 @@ public final class ChatFilter {
 	 */
 	private static final long GROUP_WINDOW_MS = 0L;
 
+	/**
+	 * "Miraculously.../Tragically..." follow-up lines are held for this long before
+	 * deciding: if our own matching coinflip was detected around that moment the
+	 * line is ours and stays hidden; otherwise it belongs to someone else and is
+	 * posted back to chat. ~200ms (a few ticks) is imperceptible for other players.
+	 */
+	private static final long FOLLOWUP_HOLD_MS = 200L;
+	/** Our own JACKPOT!/WOMP WOMP! line usually arrives just before its follow-up. */
+	private static final long OWN_COIN_LOOKBACK_MS = 500L;
+	private static final long OWN_COIN_MEMORY_MS = 10_000L;
+
 	private record PendingAnnouncement(String command, long sendAt) {}
 	private static final List<PendingAnnouncement> PENDING_ANNOUNCEMENTS = new ArrayList<>();
+
+	/** A held "Miraculously.../Tragically..." line waiting to be classified. */
+	private record PendingFollowup(boolean win, Component original, long receivedAt) {}
+	private static final List<PendingFollowup> PENDING_FOLLOWUPS = new ArrayList<>();
+
+	/** A coinflip of ours that the mod accepted (animation queued). */
+	private record OwnCoin(boolean win, long at) {}
+	private static final List<OwnCoin> OWN_COINS = new ArrayList<>();
 
 	private static final Pattern QUANTITY = Pattern.compile("(?i)\\sx(\\d{1,4})\\s*[.!]*$");
 
@@ -85,15 +104,18 @@ public final class ChatFilter {
 				return true;
 			}
 
-			// Hide follow-up Hypixel messages for rare items only for the local user's own coin events.
-			// Hypixel often sends this in the same tick; we use a short local window around our own
-			// detected coinflip animation. Do NOT hide other players' messages.
+			// Hold the two rare-item follow-up lines locally:
+			//   "Miraculously, this item was DOUBLED!"
+			//   "Tragically, this item was DELETED!"
+			// They are cancelled right away and queued; a few ticks later we decide:
+			//  - our own matching coinflip was detected -> it was ours -> stay hidden
+			//  - no matching coinflip -> it was someone else's -> replay it to chat
 			if (Config.enabled && isFollowupCoinMessage(plain)) {
-				boolean ownEventWindow = CoinFlipOverlay.INSTANCE.isBusy() || CoinFlipOverlay.INSTANCE.isNearCoinEvent(4000L);
-				boolean mentionsSelf = mentionsLocalPlayer(plain);
-				if (ownEventWindow || mentionsSelf) {
-					return false;
+				boolean win = isMiraculouslyDoubledFollowup(plain);
+				synchronized (PENDING_FOLLOWUPS) {
+					PENDING_FOLLOWUPS.add(new PendingFollowup(win, message.copy(), System.currentTimeMillis()));
 				}
+				return false;
 			}
 
 			// Ignore the exact message we replayed locally after landing (prevents re-trigger loop).
@@ -132,6 +154,7 @@ public final class ChatFilter {
 		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			flushPendingFollowups();
 			flushIfReady();
 			flushAnnouncementsIfReady();
 		});
@@ -145,6 +168,82 @@ public final class ChatFilter {
 		}
 		synchronized (PENDING_ANNOUNCEMENTS) {
 			PENDING_ANNOUNCEMENTS.clear();
+		}
+		synchronized (OWN_COINS) {
+			OWN_COINS.clear();
+		}
+		// Don't swallow other players' held follow-up lines when effects are stopped.
+		List<Component> held = null;
+		synchronized (PENDING_FOLLOWUPS) {
+			if (!PENDING_FOLLOWUPS.isEmpty()) {
+				held = new ArrayList<>();
+				for (PendingFollowup f : PENDING_FOLLOWUPS) held.add(f.original());
+				PENDING_FOLLOWUPS.clear();
+			}
+		}
+		if (held != null) {
+			for (Component c : held) replayToChat(c);
+		}
+	}
+
+	/** Records an own coinflip that the mod accepted for animation. */
+	private static void markOwnCoin(boolean win) {
+		long now = System.currentTimeMillis();
+		synchronized (OWN_COINS) {
+			OWN_COINS.removeIf(c -> now - c.at() > OWN_COIN_MEMORY_MS);
+			OWN_COINS.add(new OwnCoin(win, now));
+		}
+	}
+
+	/**
+	 * Consumes a recent own coinflip of the same type ({@code win}) that matches
+	 * the held follow-up. Returns true when the follow-up was ours.
+	 */
+	private static boolean consumeOwnCoin(boolean win, long followupAt) {
+		long now = System.currentTimeMillis();
+		synchronized (OWN_COINS) {
+			OWN_COINS.removeIf(c -> now - c.at() > OWN_COIN_MEMORY_MS);
+			for (int i = OWN_COINS.size() - 1; i >= 0; i--) {
+				OwnCoin c = OWN_COINS.get(i);
+				if (c.win() != win) continue;
+				// Same tick/burst (either order): own coin may arrive just before or after.
+				if (c.at() < followupAt - OWN_COIN_LOOKBACK_MS) continue;
+				OWN_COINS.remove(i);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Decides held "Miraculously.../Tragically..." follow-ups:
+	 * own ones are discarded (the animation already replaces them); everyone
+	 * else's are posted back to chat (minimal delay).
+	 */
+	private static void flushPendingFollowups() {
+		List<Component> toReplay = null;
+		long now = System.currentTimeMillis();
+		synchronized (PENDING_FOLLOWUPS) {
+			if (PENDING_FOLLOWUPS.isEmpty()) return;
+			for (int i = PENDING_FOLLOWUPS.size() - 1; i >= 0; i--) {
+				PendingFollowup f = PENDING_FOLLOWUPS.get(i);
+				if (now - f.receivedAt() > 5000L) {
+					// Stale (e.g. world change / paused client): drop instead of dumping it later.
+					PENDING_FOLLOWUPS.remove(i);
+					continue;
+				}
+				if (now - f.receivedAt() < FOLLOWUP_HOLD_MS) continue;
+				PENDING_FOLLOWUPS.remove(i);
+				if (consumeOwnCoin(f.win(), f.receivedAt())) {
+					continue; // ours: keep hidden
+				}
+				if (toReplay == null) toReplay = new ArrayList<>();
+				toReplay.add(0, f.original()); // keep original chat order
+			}
+		}
+		if (toReplay == null) return;
+		for (Component c : toReplay) {
+			replayToChat(c);
 		}
 	}
 
@@ -207,6 +306,16 @@ public final class ChatFilter {
 		}
 	}
 
+	/** Party/guild announcement name: Ender Dragon keeps its rarity prefix in uppercase. */
+	static String announceItemName(String itemName) {
+		if (itemName == null) return "item";
+		String plain = Prices.unwrapEnchantedBook(itemName).trim();
+		String lower = plain.toLowerCase(Locale.ROOT);
+		if (lower.equals("epic ender dragon")) return "EPIC Ender Dragon";
+		if (lower.equals("legendary ender dragon")) return "LEGENDARY Ender Dragon";
+		return displayItemName(plain);
+	}
+
 	/**
 	 * Sends the result to party/guild chat (the ONLY server-bound action this mod takes,
 	 * and only because the user requested it). No other packets are sent.
@@ -216,7 +325,7 @@ public final class ChatFilter {
 		if (client == null || client.getConnection() == null || item == null || item.isEmpty()) {
 			return;
 		}
-		String shownItem = displayItemName(item);
+		String shownItem = announceItemName(item);
 		String partyMsg = win
 				? "pc JACKPOT! You just DOUBLED a " + shownItem
 				: "pc WOMP WOMP! You just DELETED a " + shownItem;
@@ -293,6 +402,8 @@ public final class ChatFilter {
 	 * component; fall back to a name-based map (wiki-informed for common items).
 	 */
 	static ChatFormatting rarityColor(String itemName, Component original) {
+		// Every dragon fragment is Epic (dark purple), regardless of chat formatting.
+		if (isDragonFragment(itemName)) return ChatFormatting.DARK_PURPLE;
 		ChatFormatting fromOriginal = findItemColor(original, itemName);
 		if (fromOriginal != null && isColor(fromOriginal)) {
 			return fromOriginal;
@@ -301,6 +412,13 @@ public final class ChatFilter {
 		ChatFormatting pet = findPetNameColor(original);
 		if (pet != null && isColor(pet)) return pet;
 		return Rarity.color(itemName);
+	}
+
+	/** All dragon fragments (Protector, Old, Wise, ..., Superior) are Epic. */
+	private static boolean isDragonFragment(String itemName) {
+		if (itemName == null) return false;
+		String n = Prices.unwrapEnchantedBook(itemName).toLowerCase(Locale.ROOT);
+		return n.contains("dragon fragment");
 	}
 
 	private static ChatFormatting findItemColor(Component original, String itemName) {
@@ -491,38 +609,40 @@ public final class ChatFilter {
 		return false;
 	}
 
-	private static boolean isFollowupCoinMessage(String plain) {
-		if (plain == null) return false;
-		String s = plain.toLowerCase(Locale.ROOT).replace('\u00A0', ' ').replaceAll("\\s+", " ").trim();
-		if (s.isEmpty()) return false;
-		// Hypixel follow-up lines after a doubled/deleted rare item.
-		// Examples seen: "Miraculously, this item was DOUBLED!" / "Tragically, this item was DELETED!"
-		// Be tolerant to punctuation/casing/wording variants.
-		boolean hasDoubled = s.contains("doubled");
-		boolean hasDeleted = s.contains("deleted") || s.contains("was lost") || s.contains("lost");
-		boolean miraculously = s.contains("miraculously") || s.contains("miracle");
-		boolean tragically = s.contains("tragically") || s.contains("traged");
-		boolean doubled = miraculously && hasDoubled;
-		boolean deleted = tragically && (hasDeleted || s.contains("deleted"));
-		// Also catch direct "this item was doubled/deleted" followups.
-		boolean genericDoubled = s.contains("this item") && hasDoubled && s.contains("miracul");
-		boolean genericDeleted = s.contains("this item") && s.contains("deleted") && s.contains("tragic");
-		return doubled || deleted || genericDoubled || genericDeleted;
+	private static String normalizeFollowup(String plain) {
+		if (plain == null) return "";
+		return stripFormattingCodes(plain)
+				.toLowerCase(Locale.ROOT)
+				.replace('\u00A0', ' ')
+				.replaceAll("[\\p{Cntrl}&&[^\\r\\n\\t]]", "")
+				.replaceAll("\\s+", " ")
+				.trim();
 	}
 
-	private static boolean mentionsLocalPlayer(String plain) {
-		try {
-			Minecraft mc = Minecraft.getInstance();
-			if (mc == null || mc.getUser() == null) return false;
-			String name = mc.getUser().getName();
-			if (name == null) return false;
-			name = name.trim();
-			if (name.length() < 3) return false;
-			String hay = plain == null ? "" : plain.toLowerCase(Locale.ROOT);
-			return hay.contains(name.toLowerCase(Locale.ROOT));
-		} catch (Throwable ignored) {
-			return false;
-		}
+	private static String stripFormattingCodes(String text) {
+		return text == null ? "" : text.replaceAll("(?i)(?:\u00A7|&)[0-9a-fk-or]", "");
+	}
+
+	/** "Miraculously, this item was DOUBLED!" (any wording with miraculously/miracle + doubled). */
+	static boolean isMiraculouslyDoubledFollowup(String plain) {
+		String s = normalizeFollowup(plain);
+		if (s.isEmpty()) return false;
+		boolean miracle = s.contains("miraculously") || s.contains("miraculous") || s.contains("miracle");
+		boolean doubled = s.contains("doubled") || s.contains("duplicated");
+		return miracle && doubled;
+	}
+
+	/** "Tragically, this item was DELETED!" (any wording with tragically/tragic + deleted/lost). */
+	static boolean isTragicallyDeletedFollowup(String plain) {
+		String s = normalizeFollowup(plain);
+		if (s.isEmpty()) return false;
+		boolean tragic = s.contains("tragically") || s.contains("tragic") || s.contains("tragedy");
+		boolean deleted = s.contains("deleted") || s.contains("deletion") || s.contains("was lost") || s.contains("lost");
+		return tragic && deleted;
+	}
+
+	private static boolean isFollowupCoinMessage(String plain) {
+		return isMiraculouslyDoubledFollowup(plain) || isTragicallyDeletedFollowup(plain);
 	}
 
 	private static boolean isRecentlyReplayed(String plain) {
@@ -549,6 +669,8 @@ public final class ChatFilter {
 
 			PENDING.add(new Result(win, item, price, originalMessage.copy()));
 		}
+		// Remember this coinflip (type + timestamp) so its follow-up line is hidden.
+		markOwnCoin(win);
 
 		// Save it in the local history right away (colour taken from chat when available).
 		CoinHistory.record(win, base, Rarity.argb(rarityColor(base, originalMessage), 1f));

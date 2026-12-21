@@ -73,6 +73,25 @@ public final class Sfx {
 		play(SoundEvents.NOTE_BLOCK_PLING.value(), 1.45f, 0.35f);
 	}
 
+	/**
+	 * Local boop sound for the Boop notifier. Uses its own volume slider
+	 * ({@link Config#boopVolumePercent}), independent from the coin volume.
+	 */
+	public static void boop() {
+		try {
+			if (Minecraft.getInstance() == null || !Config.boopEnabled) {
+				return;
+			}
+			float volume = Math.max(0, Math.min(100, Config.boopVolumePercent)) / 100f;
+			if (volume <= 0f) {
+				return;
+			}
+			DirectAudio.play(SoundEvents.NOTE_BLOCK_PLING.value(), 1.8f, volume);
+		} catch (Throwable ignored) {
+			// Never crash the game because of cosmetic audio.
+		}
+	}
+
 	/** Result jingle. */
 	public static void land(boolean win) {
 		land(win, false);

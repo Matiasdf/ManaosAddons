@@ -793,6 +793,9 @@ public final class Rarity {
 		ChatFormatting explicit = EXPLICIT.get(k);
 		if (explicit != null) return explicit;
 
+		// All dragon fragments are Epic.
+		if (k.contains("dragon fragment")) return ChatFormatting.DARK_PURPLE;
+
 		// Dyes: all legendary, except Holly and Livid
 		if (isDyeName(k)) {
 			if (k.contains("holly dye") || k.contains("livid dye")) return ChatFormatting.DARK_PURPLE; // epic
