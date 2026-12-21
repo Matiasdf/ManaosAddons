@@ -34,6 +34,9 @@ public final class ManaosMenuScreen extends Screen {
 	private EditBox dropsSearchBox;
 	private String dropQuery = "";
 	private final List<ItemCatalog.Item> visibleDrops = new ArrayList<>();
+	private String cachedSearchQuery = null;
+	private List<ItemCatalog.Item> cachedSearchResults = List.of();
+	private List<ItemCatalog.Item> shownDropItems = null;
 
 	private static final int MENU_W = 560;
 	private static final int MENU_H = 252;
@@ -658,14 +661,23 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		java.util.List<ItemCatalog.Item> items;
 		String groupSource;
 		if (searching) {
-			items = ItemCatalog.search(dropQuery);
+			// Only re-run the catalog search when the query actually changed.
+			String q = dropQuery == null ? "" : dropQuery;
+			if (!q.equals(cachedSearchQuery)) {
+				cachedSearchResults = ItemCatalog.search(q);
+				cachedSearchQuery = q;
+			}
+			items = cachedSearchResults;
 			groupSource = "";
 		} else {
 			items = group.items();
 			groupSource = group.source() == null ? "" : group.source();
 		}
-		visibleDrops.clear();
-		visibleDrops.addAll(items);
+		if (shownDropItems != items) {
+			visibleDrops.clear();
+			visibleDrops.addAll(items);
+			shownDropItems = items;
+		}
 
 		// Top controls: category/group selectors + enable/disable all
 		boolean showGroupNav = groups.size() > 1;

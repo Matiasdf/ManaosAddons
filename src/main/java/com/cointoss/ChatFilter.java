@@ -98,9 +98,6 @@ public final class ChatFilter {
 			}
 
 			String plain = message.getString();
-			String lower = plain == null ? "" : plain.toLowerCase(Locale.ROOT).trim();
-			String compact = lower.replaceAll("\\s+", " ").trim();
-			String lowerStripped = compact.replaceAll("^[^a-z0-9]*", ""); // strip leading symbols/format remnants
 
 			// CRITICAL: IGNORE COMPLETELY all party/guild/officer chat messages.
 			// No hide, no animation, no detection. This prevents infinite loops.
@@ -568,6 +565,8 @@ public final class ChatFilter {
 	 */
 	private static boolean isPartyGuildOfficerChat(String plain) {
 		if (plain == null || plain.isEmpty()) return false;
+		// Every party/guild/officer marker below contains '>'; skip the regex work for normal chat.
+		if (plain.indexOf('>') < 0) return false;
 		// Normalize whitespace and case; keep '>' because Hypixel uses "Party >"
 		String s = plain.toLowerCase(Locale.ROOT).replace('\u00A0', ' ').replaceAll("\\s+", " ").trim();
 		String stripped = s.replaceAll("^[^a-z0-9]*", "");
@@ -656,6 +655,13 @@ public final class ChatFilter {
 	}
 
 	private static boolean isFollowupCoinMessage(String plain) {
+		if (plain == null) return false;
+		// Cheap keyword pre-check: most chat lines never touch the regex normalization below.
+		String lower = plain.toLowerCase(Locale.ROOT);
+		if (!lower.contains("miracul") && !lower.contains("miracle")
+				&& !lower.contains("tragic") && !lower.contains("tragedy")) {
+			return false;
+		}
 		return isMiraculouslyDoubledFollowup(plain) || isTragicallyDeletedFollowup(plain);
 	}
 

@@ -85,6 +85,9 @@ public final class Prices {
 
 	private static Path file;
 	private static long lastModified = Long.MIN_VALUE;
+	private static long lastCheckMs = 0L;
+	/** prices.txt is only stat'ed once per second instead of on every lookup. */
+	private static final long CHECK_INTERVAL_MS = 1000L;
 
 	private static final String DEFAULT_FILE = """
 			# Coin Toss Overlay - precios para elegir el item mas caro
@@ -584,6 +587,11 @@ public final class Prices {
 		if (file == null) {
 			return;
 		}
+		long nowMs = System.currentTimeMillis();
+		if (nowMs - lastCheckMs < CHECK_INTERVAL_MS) {
+			return;
+		}
+		lastCheckMs = nowMs;
 
 		try {
 			long modified = Files.getLastModifiedTime(file).toMillis();

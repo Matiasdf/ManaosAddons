@@ -184,11 +184,15 @@ public final class Config {
 	/**
 	 * Normalizes an item name for the enable/disable filter. Enchanted books use
 	 * the plain enchant name (without the "Enchanted Book (...)" wrapper).
+	 * Results are cached because the Drops menu and the catalog search ask for
+	 * the same ~700 names every frame.
 	 */
 	static String normItem(String name) {
 		if (name == null) return "";
+		String cached = NORM_CACHE.get(name);
+		if (cached != null) return cached;
 		String unwrapped = Prices.unwrapEnchantedBook(name);
-		String s = unwrapped.toLowerCase().replace('\u00a0', ' ').replaceAll("[^a-z0-9]+", " ").trim();
+		String s = unwrapped.toLowerCase(java.util.Locale.ROOT).replace('\u00a0', ' ').replaceAll("[^a-z0-9]+", " ").trim();
 		s = s.replaceAll("\\b1\\b$", "i");
 		s = s.replaceAll("\\b2\\b$", "ii");
 		s = s.replaceAll("\\b3\\b$", "iii");
@@ -196,8 +200,14 @@ public final class Config {
 		s = s.replaceAll("\\b5\\b$", "v");
 		s = s.replaceAll("\\b6\\b$", "vi");
 		s = s.replaceAll("\\b7\\b$", "vii");
+		if (NORM_CACHE.size() >= NORM_CACHE_LIMIT) NORM_CACHE.clear();
+		NORM_CACHE.put(name, s);
 		return s;
 	}
+
+	private static final java.util.concurrent.ConcurrentHashMap<String, String> NORM_CACHE =
+			new java.util.concurrent.ConcurrentHashMap<>();
+	private static final int NORM_CACHE_LIMIT = 4096;
 
 	private static boolean getBool(Map<String, String> map, String key, boolean def) {
 		String v = map.get(key.toLowerCase());

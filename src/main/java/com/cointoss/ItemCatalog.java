@@ -32,26 +32,41 @@ public final class ItemCatalog {
 		if (normalized.isEmpty()) return new ArrayList<>();
 		String[] tokens = normalized.split(" ");
 		List<Item> out = new ArrayList<>();
-		java.util.Set<String> seen = new java.util.HashSet<>();
-		for (Category c : categories()) {
-			for (Group g : c.groups()) {
-				for (Item it : g.items()) {
-					String key = Config.normItem(it.name());
-					if (key.isEmpty() || seen.contains(key)) continue;
-					boolean ok = true;
-					for (String token : tokens) {
-						if (!token.isEmpty() && !key.contains(token)) { ok = false; break; }
-					}
-					if (!ok) continue;
-					seen.add(key);
-					String src = (it.source() == null || it.source().isEmpty()) ? g.source() : it.source();
-					out.add(new Item(it.name(), src == null ? "" : src));
-				}
+		for (SearchEntry entry : searchIndex()) {
+			boolean ok = true;
+			for (String token : tokens) {
+				if (!token.isEmpty() && !entry.key().contains(token)) { ok = false; break; }
 			}
+			if (!ok) continue;
+			out.add(new Item(entry.item().name(), entry.source()));
 		}
 		out.sort(Comparator.comparingInt((Item it) -> Rarity.rank(it.name())).reversed()
 				.thenComparing(it -> it.name().toLowerCase(java.util.Locale.ROOT)));
 		return out;
+	}
+
+	private record SearchEntry(Item item, String key, String source) {}
+
+	private static List<SearchEntry> SEARCH_INDEX;
+
+	/** Pre-normalized, de-duplicated catalog once; searches never re-run regexes per item. */
+	private static synchronized List<SearchEntry> searchIndex() {
+		if (SEARCH_INDEX == null) {
+			List<SearchEntry> idx = new ArrayList<>();
+			java.util.Set<String> seen = new java.util.HashSet<>();
+			for (Category c : categories()) {
+				for (Group g : c.groups()) {
+					for (Item it : g.items()) {
+						String key = Config.normItem(it.name());
+						if (key.isEmpty() || !seen.add(key)) continue;
+						String src = (it.source() == null || it.source().isEmpty()) ? g.source() : it.source();
+						idx.add(new SearchEntry(it, key, src == null ? "" : src));
+					}
+				}
+			}
+			SEARCH_INDEX = idx;
+		}
+		return SEARCH_INDEX;
 	}
 
 	public static synchronized List<Category> categories() {

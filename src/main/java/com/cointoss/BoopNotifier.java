@@ -61,6 +61,10 @@ public final class BoopNotifier {
         if (!Config.boopEnabled || message == null) {
             return;
         }
+        // Cheap pre-check before stripping colour codes / regexes on every chat line.
+        if (!message.toLowerCase(Locale.ROOT).contains("boop")) {
+            return;
+        }
         String plain = stripColors(message).trim();
         if (plain.isEmpty()) return;
         if (!isBoopMessage(plain)) {
