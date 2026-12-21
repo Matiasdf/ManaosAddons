@@ -82,8 +82,12 @@ public final class ChatFilter {
 	private ChatFilter() {
 	}
 
-	/** One detected 50/50 result. Kept public so the overlay can replay it into chat. */
-	public record Result(boolean win, String item, long price, Component originalMessage) {
+	/**
+	 * One detected 50/50 result. Kept public so the overlay can replay it into chat.
+	 * {@code color} is the resolved rarity colour (from the original chat line or the
+	 * rarity table) so every place shows the exact same colour.
+	 */
+	public record Result(boolean win, String item, long price, Component originalMessage, ChatFormatting color) {
 	}
 
 	public static void register() {
@@ -400,18 +404,26 @@ public final class ChatFilter {
 	/**
 	 * Picks the item rarity colour. Prefer the colour Hypixel used in the original
 	 * component; fall back to a name-based map (wiki-informed for common items).
+	 * Never returns white for an item whose rarity is known to be coloured.
 	 */
 	static ChatFormatting rarityColor(String itemName, Component original) {
+		String base = baseName(itemName);
 		// Every dragon fragment is Epic (dark purple), regardless of chat formatting.
-		if (isDragonFragment(itemName)) return ChatFormatting.DARK_PURPLE;
-		ChatFormatting fromOriginal = findItemColor(original, itemName);
+		if (isDragonFragment(base)) return ChatFormatting.DARK_PURPLE;
+		ChatFormatting mapped = Rarity.color(base);
+		ChatFormatting fromOriginal = findItemColor(original, base);
 		if (fromOriginal != null && isColor(fromOriginal)) {
+			// If chat formatting somehow came out white/grey/uncoloured for an item
+			// with a known rarity (e.g. stacked slayer drops), trust the rarity table.
+			if ((fromOriginal == ChatFormatting.WHITE || fromOriginal == ChatFormatting.GRAY) && mapped != ChatFormatting.WHITE) {
+				return mapped;
+			}
 			return fromOriginal;
 		}
 		// For pets where the name segment was detected by level marker but item-name matching missed.
 		ChatFormatting pet = findPetNameColor(original);
 		if (pet != null && isColor(pet)) return pet;
-		return Rarity.color(itemName);
+		return mapped;
 	}
 
 	/** All dragon fragments (Protector, Old, Wise, ..., Superior) are Epic. */
@@ -452,9 +464,11 @@ public final class ChatFilter {
 		if (lowerText == null || needle == null) return false;
 		String t = lowerText.trim();
 		if (t.isEmpty() || needle.isEmpty()) return false;
-		// Exact/contains item name is a strong signal.
-		if (t.contains(needle) || needle.contains(t)) return true;
-		return false;
+		if (t.equals(needle)) return true;
+		// Segment with the item name plus a small suffix (punctuation, quantity...).
+		if (t.contains(needle)) return t.length() <= needle.length() + 6;
+		// Name split across sibling segments (e.g. "Shriveled " + "Wasp").
+		return needle.contains(t) && t.length() >= 4;
 	}
 
 	private static ChatFormatting colorFromStyle(Style style) {
@@ -659,6 +673,8 @@ public final class ChatFilter {
 		int quantity = extractQuantity(item);
 		String base = baseName(item);
 		long price = Prices.of(base) * Math.max(1, quantity);
+		// Resolve the rarity colour once, here, from the original chat line / rarity table.
+		ChatFormatting itemColor = rarityColor(base, originalMessage);
 
 		synchronized (PENDING) {
 			// Only the first message of a burst starts the clock. Later bursts
@@ -667,13 +683,13 @@ public final class ChatFilter {
 				flushAt = System.currentTimeMillis() + GROUP_WINDOW_MS;
 			}
 
-			PENDING.add(new Result(win, item, price, originalMessage.copy()));
+			PENDING.add(new Result(win, item, price, originalMessage.copy(), itemColor));
 		}
 		// Remember this coinflip (type + timestamp) so its follow-up line is hidden.
 		markOwnCoin(win);
 
-		// Save it in the local history right away (colour taken from chat when available).
-		CoinHistory.record(win, base, Rarity.argb(rarityColor(base, originalMessage), 1f));
+		// Save it in the local history right away (same resolved colour).
+		CoinHistory.record(win, base, Rarity.argb(itemColor, 1f));
 
 		LOGGER.info("50/50 detected: {} {}{} (price {})", win ? "DOUBLED" : "DELETED", base,
 				quantity > 1 ? " x" + quantity : "", price);

@@ -356,7 +356,7 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, y + 192, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 4, 102);
 		// Idioma/Language justo debajo de Info
 		drawTab(graphics, x + 8, y + 216, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 5, 115);
-		Paint.text(graphics, this.font, "v1.1.2", x + 12, y + MENU_H - 12, MUTED, false, 0);
+		Paint.text(graphics, this.font, "v1.1.3", x + 12, y + MENU_H - 12, MUTED, false, 0);
 
 		// Header/content area
 		int cx = x + SIDEBAR_W + PAD;

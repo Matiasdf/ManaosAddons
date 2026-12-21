@@ -873,6 +873,9 @@ public final class Rarity {
 
 	private static String norm(String v) {
 		if (v == null) return "";
-		return Prices.unwrapEnchantedBook(v).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+		// Drop stack quantities ("Revenant Flesh x2", "Protector Dragon Fragment x3") so
+		// rarity is resolved from the item name itself.
+		String plain = Prices.unwrapEnchantedBook(v).replaceAll("(?i)\\s+x\\d{1,4}\\s*[.!]*$", "");
+		return plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
 	}
 }

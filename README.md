@@ -18,13 +18,15 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 ## Installation
 
 1. Install Fabric for your Minecraft version (26.2 or 26.3) from the launcher.
-2. Copy `ManaosAddons-1.1.2.jar` and the matching Fabric API jar into `%APPDATA%\.minecraft\mods`.
+2. Copy `ManaosAddons-1.1.3.jar` and the matching Fabric API jar into `%APPDATA%\.minecraft\mods`.
 3. Launch the game with the Fabric 26.2 or 26.3 profile.
 
 ## Features
 
 - Coin flip animation for your own 50/50 results.
 - Burst handling: results detected within a 2-second window are grouped and played in order.
+- Own follow-up messages are hidden: `Miraculously, this item was DOUBLED by their High Class Archfiend Helmet!` and `Tragically, this item was DELETED by their High Class Archfiend Helmet!` (and any other `Miraculously...DOUBLED` / `Tragically...DELETED` variant). They are held briefly and only hidden when a matching own `JACKPOT!` / `WOMP WOMP!` was detected; **follow-ups from other players are shown in chat** after a tiny delay (~0.2 s).
+- Drop names always use their real rarity colour while the coin spins and when the result lands (dragon fragments are Epic, stacked drops such as slayer drops keep their rarity colour).
 - Local result history (session/total), showing up to 5 items at once and scrollable.
 - Selectable drops screen: choose which 50/50 items trigger the animation (saved across restarts), with a search box to find any drop and toggle it.
 - Optional party/guild announce (`/pc`, and `/gc` 1 second after `/pc` when both are enabled). Ender Dragon announcements keep their rarity (`EPIC` / `LEGENDARY`).
@@ -134,7 +136,7 @@ You need **JDK 25 or higher** (the build targets Java 25).
 gradlew.bat build
 ```
 
-The jar is generated at `build/libs/ManaosAddons-1.1.2.jar`.
+The jar is generated at `build/libs/ManaosAddons-1.1.3.jar`.
 
 For an automatic preview (launches the client, enters a world, and simulates a
 3-result burst every 20 seconds, without sending anything to the server):

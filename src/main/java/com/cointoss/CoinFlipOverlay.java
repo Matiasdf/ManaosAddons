@@ -51,6 +51,7 @@ public final class CoinFlipOverlay implements HudElement {
 	private boolean posted;
 	private boolean dyeMode;
 	private String itemName = "";
+	private net.minecraft.ChatFormatting itemColor = net.minecraft.ChatFormatting.WHITE;
 	private long startNanos;
 	private volatile long lastSpinStartMs;
 	private volatile long lastCoinDetectedMs;
@@ -90,6 +91,7 @@ public final class CoinFlipOverlay implements HudElement {
 			posted = false;
 			dyeMode = false;
 			itemName = "";
+			itemColor = net.minecraft.ChatFormatting.WHITE;
 			nextTick = 0.0f;
 			tickCount = 0;
 		}
@@ -138,6 +140,7 @@ public final class CoinFlipOverlay implements HudElement {
 		landed = false;
 		posted = false;
 		itemName = next.item() == null || next.item().isEmpty() ? "item" : next.item();
+		itemColor = next.color() == null ? Rarity.color(itemName) : next.color();
 		dyeMode = isDye(itemName);
 		startNanos = System.nanoTime();
 		lastSpinStartMs = System.currentTimeMillis();
@@ -836,7 +839,7 @@ public final class CoinFlipOverlay implements HudElement {
 
 		if (spinning) {
 			String rolling = displayItemName(itemName);
-			int rollingColor = rarityArgb(itemName, alpha * 0.98f);
+			int rollingColor = Rarity.argb(itemColor, alpha * 0.98f);
 			graphics.pose().pushMatrix();
 			graphics.pose().translate(cx, textY);
 			graphics.pose().scale(textScale, textScale);
@@ -864,8 +867,8 @@ public final class CoinFlipOverlay implements HudElement {
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(cx, textY + 18);
 		graphics.pose().scale(textScale, textScale);
-		int itemColor = rarityArgb(itemName, alpha * appear);
-		Paint.centeredFittedText(graphics, font, itemText, 0, 0, 190, itemColor, true, shadow);
+		int landedColor = Rarity.argb(itemColor, alpha * appear);
+		Paint.centeredFittedText(graphics, font, itemText, 0, 0, 190, landedColor, true, shadow);
 		graphics.pose().popMatrix();
 
 		String action = win ? I18n.overlayWin() : I18n.overlayLoss();
@@ -981,7 +984,4 @@ public final class CoinFlipOverlay implements HudElement {
 		return ChatFilter.displayItemName(itemName);
 	}
 
-	private static int rarityArgb(String itemName, float alpha) {
-		return Rarity.argb(itemName, alpha);
-	}
 }

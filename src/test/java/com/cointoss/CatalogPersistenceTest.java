@@ -164,6 +164,21 @@ public final class CatalogPersistenceTest {
 			assertEq("Dragon fragment epic (chat) " + frag, ChatFormatting.DARK_PURPLE,
 					ChatFilter.rarityColor(frag, goldText));
 		}
+		// Stack quantities must not break the rarity lookup (slayer drops / fragments).
+		assertEq("Rarity strips quantity (slayer)", ChatFormatting.GREEN, Rarity.color("Revenant Flesh x2"));
+		assertEq("Rarity strips quantity (slayer 2)", ChatFormatting.GOLD, Rarity.color("Shriveled Wasp x3"));
+		assertEq("Rarity strips quantity (fragment)", ChatFormatting.DARK_PURPLE,
+				Rarity.color("Protector Dragon Fragment x3"));
+		assertEq("Chat rarity strips quantity", ChatFormatting.GREEN, ChatFilter.rarityColor("Revenant Flesh x2", null));
+		// White/grey chat formatting never wins over a known rarity.
+		Component whiteSlayer = Component.literal("WOMP WOMP! You just DELETED a ").withStyle(ChatFormatting.YELLOW)
+				.append(Component.literal("Revenant Flesh x2").withStyle(ChatFormatting.WHITE));
+		assertEq("Slayer drop not white", ChatFormatting.GREEN, ChatFilter.rarityColor("Revenant Flesh x2", whiteSlayer));
+		// Unknown items keep the colour Hypixel used in chat (even when stacked).
+		Component unknownColored = Component.literal("JACKPOT! You just DOUBLED a ").withStyle(ChatFormatting.YELLOW)
+				.append(Component.literal("High Class Archfiend Helmet x2").withStyle(ChatFormatting.DARK_PURPLE));
+		assertEq("Unknown item keeps chat colour", ChatFormatting.DARK_PURPLE,
+				ChatFilter.rarityColor("High Class Archfiend Helmet x2", unknownColored));
 	}
 
 	private static void testRenamesAndEnchantedBooks() {
@@ -207,6 +222,12 @@ public final class CatalogPersistenceTest {
 		assertEq("miraculously followup not tragic", false, ChatFilter.isTragicallyDeletedFollowup(miracle));
 		assertEq("tragically followup not miracle", false, ChatFilter.isMiraculouslyDoubledFollowup(tragic));
 		assertEq("plain coin message not followup", false, ChatFilter.isMiraculouslyDoubledFollowup("JACKPOT! You just DOUBLED a Hyperion"));
+		String miracleItem = "\u00A7d\u00A7lMiraculously\u00A7r\u00A7d, this item was \u00A76\u00A7lDOUBLED \u00A7r\u00A7dby their \u00A79\u00A7lHigh Class Archfiend Helmet\u00A7r\u00A7d!";
+		String tragicItem = "\u00A7c\u00A7lTragically\u00A7r\u00A7c, this item was \u00A74\u00A7lDELETED \u00A7r\u00A7cby their \u00A79\u00A7lHigh Class Archfiend Helmet\u00A7r\u00A7c!";
+		assertEq("miraculously with item detected", true, ChatFilter.isMiraculouslyDoubledFollowup(miracleItem));
+		assertEq("tragically with item detected", true, ChatFilter.isTragicallyDeletedFollowup(tragicItem));
+		assertEq("miraculously with item not tragic", false, ChatFilter.isTragicallyDeletedFollowup(miracleItem));
+		assertEq("tragically with item not miracle", false, ChatFilter.isMiraculouslyDoubledFollowup(tragicItem));
 
 		assertEq("announce legendary edrag", "LEGENDARY Ender Dragon", ChatFilter.announceItemName("Legendary Ender Dragon"));
 		assertEq("announce epic edrag", "EPIC Ender Dragon", ChatFilter.announceItemName("Epic Ender Dragon"));

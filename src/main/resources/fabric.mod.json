@@ -3,7 +3,7 @@
 	"id": "cointoss",
 	"version": "${version}",
 	"name": "ManaosAddons",
-	"description": "Client-side coin flip animation for the 50/50 gambler item in Hypixel SkyBlock. Hides the chat result message and only shows a visual animation.",
+	"description": "Client-side coin flip animation for the 50/50 gambler item in Hypixel SkyBlock. Hides your own chat result and follow-up messages (Miraculously.../Tragically...) while other players' messages still show.",
 	"authors": [
 		"attaq"
 	],
