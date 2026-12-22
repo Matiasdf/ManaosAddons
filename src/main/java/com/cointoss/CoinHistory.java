@@ -71,7 +71,12 @@ public final class CoinHistory {
 		}
 
 		String key = normalize(display);
-		int rgb = color != 0 ? color : Rarity.argb(display, 1f);
+		int rgb = color;
+		if (rgb == 0 || (rgb & 0x00FFFFFF) == 0x00FFFFFF) {
+			int rarity = Rarity.argb(display, 1f);
+			if (rgb == 0 || (rarity & 0x00FFFFFF) != 0x00FFFFFF) rgb = rarity;
+		}
+		if (rgb == 0) rgb = Rarity.argb(display, 1f);
 		recordInto(SESSION, key, display, win, rgb);
 		recordInto(ENTRIES, key, display, win, rgb);
 		totalCache = null;
@@ -104,6 +109,7 @@ public final class CoinHistory {
 	private static List<Entry> sorted(Map<String, Entry> src) {
 		List<Entry> out = new ArrayList<>(src.values());
 		out.sort(Comparator.comparingInt(Entry::total).reversed()
+				.thenComparing(Comparator.comparingInt((Entry e) -> Rarity.rank(e.name())).reversed())
 				.thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER));
 		return java.util.Collections.unmodifiableList(out);
 	}
@@ -179,7 +185,13 @@ public final class CoinHistory {
 			return "";
 		}
 		String s = raw.trim().replaceAll("(?i)\\s*x\\d{1,4}\\s*[.!]*$", "").trim();
-		return s.isEmpty() ? "" : s;
+		if (s.isEmpty()) return "";
+		String lower = s.toLowerCase(Locale.ROOT);
+		if (lower.startsWith("enchanted book") || lower.endsWith(" enchanted book")) {
+			s = ItemNames.unwrapEnchantedBook(s).trim();
+		}
+		s = s.replaceAll("(?i)\\s*x\\d{1,4}\\s*[.!]*$", "").trim();
+		return s;
 	}
 
 	private static String normalize(String value) {
@@ -187,6 +199,7 @@ public final class CoinHistory {
 	}
 
 	private static void load() {
+		boolean changed = false;
 		try {
 			ENTRIES.clear();
 			totalCache = null;
@@ -199,23 +212,49 @@ public final class CoinHistory {
 				if (parts.length < 3) {
 					continue;
 				}
-				String name = cleanName(parts[0]);
+				String rawName = parts[0].trim();
+				String name = cleanName(rawName);
 				if (name.isEmpty()) {
 					continue;
 				}
+				boolean renamed = !name.equals(rawName);
 				int dup = parseInt(parts[1]);
 				int del = parseInt(parts[2]);
 				int color = parts.length >= 4 ? parseColor(parts[3]) : Rarity.argb(name, 1f);
+				// Renamed legacy entries (e.g. "Enchanted Book (Flash I)") inherit the current rarity colour.
+				if (renamed && Rarity.knownColor(name) != null) {
+					int rc = Rarity.argb(name, 1f);
+					if (rc != color) {
+						color = rc;
+						changed = true;
+					}
+				}
 				// Self-heal old white/unknown entries using current rarity map.
 				if (color == 0 || (color & 0x00FFFFFF) == 0x00FFFFFF) {
 					int rc = Rarity.argb(name, 1f);
-					if ((rc & 0x00FFFFFF) != 0x00FFFFFF || color == 0) color = rc;
+					if ((rc & 0x00FFFFFF) != 0x00FFFFFF || color == 0) {
+						if (rc != color) changed = true;
+						color = rc;
+					}
 				}
-				ENTRIES.put(normalize(name), new Entry(name, dup, del, color));
+				String key = normalize(name);
+				Entry old = ENTRIES.get(key);
+				if (old != null) {
+					// Merge legacy/duplicate spellings into a single entry.
+					dup += old.duplicated();
+					del += old.deleted();
+					if ((color & 0x00FFFFFF) == 0x00FFFFFF && (old.color() & 0x00FFFFFF) != 0x00FFFFFF) {
+						color = old.color();
+					}
+					changed = true;
+				}
+				if (renamed) changed = true;
+				ENTRIES.put(key, new Entry(name, dup, del, color));
 			}
 		} catch (IOException exception) {
 			LOGGER.warn("Could not load the coin history", exception);
 		}
+		if (changed) save();
 	}
 
 	private static void save() {

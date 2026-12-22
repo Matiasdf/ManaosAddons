@@ -25,15 +25,19 @@ import net.minecraft.resources.Identifier;
  * by a wolf howl sound. Only when the casting action bar was just seen does the
  * wolf howl start the timers, so other players' Ragnarock or random wolf sounds
  * do not trigger it. At the same instant two independent elements appear: the
- * damage/cooldown HUD (only the fixed 10s damage and 20s cooldown countdowns)
- * and a big movable cast text with its own position, size and duration. The
- * configured Ragnarock sound is played locally on cast.
+ * damage/cooldown HUD (fixed 10s damage and 20s base cooldown countdowns, reduced
+ * when the Mage dungeon option is enabled) and a big movable cast text with its
+ * own position, size, duration and {@code &} colour codes. The configured
+ * Ragnarock sound is played locally on cast.
  */
 public final class RagnarockHud implements HudElement {
 	public static final RagnarockHud INSTANCE = new RagnarockHud();
 
 	private static final long BUFF_MS = 10_000L;
-	private static final long COOLDOWN_MS = 20_000L;
+	private static final double BASE_COOLDOWN_SECONDS = 20.0;
+	private static final double MAGE_MIN_COOLDOWN_SECONDS = 5.0;
+	private static final int MAGE_LEVEL_MIN = 1;
+	private static final int MAGE_LEVEL_MAX = 50;
 	private static final long CASTING_WINDOW_MS = 3000L;
 	private static final double MIN_SCALE = 0.4;
 	private static final double MAX_SCALE = 4.0;
@@ -99,8 +103,24 @@ public final class RagnarockHud implements HudElement {
 		// Text and damage/cooldown countdowns start at the exact same instant.
 		castTextEndMs = now + Math.max(0L, textMs);
 		buffEndMs = now + BUFF_MS;
-		cooldownEndMs = now + COOLDOWN_MS;
+		cooldownEndMs = now + cooldownMs();
 		Sfx.ragnarock();
+	}
+
+	/**
+	 * Ragnarock cooldown in seconds. Without Mage it is always 20s; with Mage it
+	 * scales with the dungeon Mage level: {@code 20 * (1 - 0.25 - level * 0.01)}
+	 * (level 1 = 14.8s, level 50 = 5.0s).
+	 */
+	static double cooldownSeconds() {
+		if (!Config.ragnarockMageEnabled) return BASE_COOLDOWN_SECONDS;
+		int level = Math.max(MAGE_LEVEL_MIN, Math.min(MAGE_LEVEL_MAX, Config.ragnarockMageLevel));
+		double reduced = BASE_COOLDOWN_SECONDS * (1.0 - 0.25 - level * 0.01);
+		return Math.max(MAGE_MIN_COOLDOWN_SECONDS, reduced);
+	}
+
+	static long cooldownMs() {
+		return Math.round(cooldownSeconds() * 1000.0);
 	}
 
 	private static boolean isWolfHowl(SoundInstance sound, WeighedSoundEvents soundEvent) {
@@ -198,7 +218,7 @@ public final class RagnarockHud implements HudElement {
 		}
 		String cooldownLine = null;
 		if (Config.ragnarockShowCooldown) {
-			if (preview) cooldownLine = I18n.ragCooldown(COOLDOWN_MS / 1000.0);
+			if (preview) cooldownLine = I18n.ragCooldown(cooldownSeconds());
 			else if (cooldownEndMs > now) cooldownLine = I18n.ragCooldown((cooldownEndMs - now) / 1000.0);
 		}
 
@@ -235,7 +255,7 @@ public final class RagnarockHud implements HudElement {
 		graphics.pose().pushMatrix();
 		graphics.pose().translate((float) cx, (float) cy);
 		graphics.pose().scale(scale, scale);
-		Paint.centeredText(graphics, font, castText, 0, -(font.lineHeight / 2), 0xFFFFD27A, true, shadow);
+		Paint.legacyCenteredText(graphics, font, castText, 0, -(font.lineHeight / 2), 0xFFFFD27A, true, shadow);
 		graphics.pose().popMatrix();
 	}
 
@@ -244,7 +264,7 @@ public final class RagnarockHud implements HudElement {
 		int maxW = 20;
 		if (Config.ragnarockShowBuff) maxW = Math.max(maxW, font.width(I18n.ragBuff(BUFF_MS / 1000.0)));
 		if (Config.ragnarockShowCooldown) {
-			maxW = Math.max(maxW, font.width(I18n.ragCooldown(COOLDOWN_MS / 1000.0)));
+			maxW = Math.max(maxW, font.width(I18n.ragCooldown(cooldownSeconds())));
 		}
 		return Math.round(maxW * (float) hudScale() / 2f) + 8;
 	}
@@ -260,7 +280,7 @@ public final class RagnarockHud implements HudElement {
 	/** Approximate half-width of the big cast text in pixels, for the drag screen hitbox. */
 	public static int textHalfWidth(Font font) {
 		String castText = Config.ragnarockText == null ? "" : Config.ragnarockText;
-		int maxW = castText.trim().isEmpty() ? 20 : Math.max(20, font.width(castText));
+		int maxW = castText.trim().isEmpty() ? 20 : Math.max(20, Paint.legacyWidth(font, castText));
 		return Math.round(maxW * (float) textScale() / 2f) + 8;
 	}
 

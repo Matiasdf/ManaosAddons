@@ -1,7 +1,11 @@
 package com.cointoss;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 
 /**
  * Small drawing helpers. Everything is drawn with plain rectangles / text so the
@@ -102,6 +106,84 @@ public final class Paint {
 
 	public static void centeredText(GuiGraphicsExtractor g, Font font, String value, int centerX, int y, int color, boolean shadow, int shadowColor) {
 		text(g, font, value, centerX - font.width(value) / 2, y, color, shadow, shadowColor);
+	}
+
+	/**
+	 * Builds a styled component from legacy {@code &} / {@code §} formatting codes.
+	 * Unstyled text keeps the fallback colour passed to the draw call.
+	 */
+	public static Component legacyComponent(String value) {
+		if (value == null || value.isEmpty()) return Component.empty();
+		MutableComponent out = Component.empty();
+		Style style = Style.EMPTY;
+		StringBuilder segment = new StringBuilder();
+		for (int i = 0; i < value.length(); i++) {
+			char c = value.charAt(i);
+			if ((c == '&' || c == '\u00A7') && i + 1 < value.length()) {
+				ChatFormatting fmt = ChatFormatting.getByCode(Character.toLowerCase(value.charAt(i + 1)));
+				if (fmt != null) {
+					if (segment.length() > 0) {
+						out.append(Component.literal(segment.toString()).setStyle(style));
+						segment.setLength(0);
+					}
+					if (fmt == ChatFormatting.RESET) {
+						style = Style.EMPTY;
+					} else if (fmt.ordinal() <= ChatFormatting.WHITE.ordinal()) {
+						// A legacy colour code also resets active formatting.
+						style = Style.EMPTY.applyLegacyFormat(fmt);
+					} else {
+						style = style.applyLegacyFormat(fmt);
+					}
+					i++;
+					continue;
+				}
+			}
+			segment.append(c);
+		}
+		if (segment.length() > 0) {
+			out.append(Component.literal(segment.toString()).setStyle(style));
+		}
+		return out;
+	}
+
+	public static int legacyWidth(Font font, String value) {
+		if (value == null || value.isEmpty()) return 0;
+		return font.width(legacyComponent(value));
+	}
+
+	public static void legacyText(GuiGraphicsExtractor g, Font font, String value, int x, int y, int color, boolean shadow, int shadowColor) {
+		if (value == null || value.isEmpty()) return;
+		Component component = legacyComponent(value);
+		if (shadow) {
+			g.text(font, component, x + 1, y + 1, shadowColor, false);
+		}
+		g.text(font, component, x, y, color, false);
+	}
+
+	public static void legacyCenteredText(GuiGraphicsExtractor g, Font font, String value, int centerX, int y, int color, boolean shadow, int shadowColor) {
+		if (value == null || value.isEmpty()) return;
+		legacyText(g, font, value, centerX - legacyWidth(font, value) / 2, y, color, shadow, shadowColor);
+	}
+
+	public static void legacyFittedText(GuiGraphicsExtractor g, Font font, String value, int x, int y, int maxWidth,
+			int color, boolean shadow, int shadowColor) {
+		if (value == null || value.isEmpty()) return;
+		int textW = legacyWidth(font, value);
+		if (maxWidth <= 0 || textW <= maxWidth) {
+			legacyText(g, font, value, x, y, color, shadow, shadowColor);
+			return;
+		}
+		float scale = maxWidth / (float) textW;
+		float yOffset = (font.lineHeight * (1f - scale)) / 2f;
+		Component component = legacyComponent(value);
+		g.pose().pushMatrix();
+		g.pose().translate(x, y + yOffset);
+		g.pose().scale(scale, scale);
+		if (shadow) {
+			g.text(font, component, 1, 1, shadowColor, false);
+		}
+		g.text(font, component, 0, 0, color, false);
+		g.pose().popMatrix();
 	}
 
 	/**

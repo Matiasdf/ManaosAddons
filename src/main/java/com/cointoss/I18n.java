@@ -18,6 +18,7 @@ public final class I18n {
 	public static String tabHistory() { return tr("Historial", "History"); }
 	public static String tabVanguard() { return tr("Vanguard", "Vanguard"); }
 	public static String tabRagnarock() { return tr("Ragnarock", "Ragnarock"); }
+	public static String tabVoidgloom() { return tr("Voidgloom", "Voidgloom"); }
 	public static String tabBoop() { return tr("Boop", "Boop"); }
 	public static String tabInfo() { return tr("Info", "Info"); }
 	public static String tabLanguage() { return tr("Idioma", "Language"); }
@@ -27,6 +28,7 @@ public final class I18n {
 	public static String titleHistory() { return tr("Historial", "History"); }
 	public static String titleVanguard() { return tr("Vanguard Party", "Vanguard Party"); }
 	public static String titleRagnarock() { return tr("Ragnarock", "Ragnarock"); }
+	public static String titleVoidgloom() { return tr("Voidgloom Seraph", "Voidgloom Seraph"); }
 	public static String titleBoop() { return tr("Boop", "Boop"); }
 	public static String titleInfo() { return tr("Info", "Info"); }
 	public static String titleLanguage() { return tr("Idioma", "Language"); }
@@ -36,6 +38,7 @@ public final class I18n {
 	public static String subHistory() { return tr("Duplicados y borrados por item", "Duplicated and deleted per item"); }
 	public static String subVanguard() { return tr("Detecta la entrada al mineshaft con FAIR_1 en la scoreboard e invita a los que dicen 'inv' o 'yo'", "Detects mineshaft entry with FAIR_1 on the scoreboard and invites those who say 'inv' or 'me'"); }
 	public static String subRagnarock() { return tr("HUD y textos de la habilidad Ragnarock", "Ragnarock ability HUD and texts"); }
+	public static String subVoidgloom() { return tr("HUD con la vida y los golpes del jefe Voidgloom Seraph", "HUD with the Voidgloom Seraph boss HP and hits"); }
 	public static String subBoop() { return tr("Tarjeta y sonido de boop", "Boop card and sound"); }
 	public static String subInfo() { return tr("Comandos y archivos", "Commands and files"); }
 	public static String subLanguage() { return tr("Cambia el idioma de todo el mod", "Change the language of the whole mod"); }
@@ -79,15 +82,22 @@ public final class I18n {
 	public static String ragEnabled() { return tr("Ragnarock", "Ragnarock"); }
 	public static String ragEnabledDesc() { return tr("Muestra el HUD de daño/cooldown y el texto al lanzar la habilidad (sonido de lobo)", "Shows the damage/cooldown HUD and text when the ability is cast (wolf sound)"); }
 	public static String ragText() { return tr("Texto", "Text"); }
+	public static String ragColorHint() {
+		return es() ? "(puedes usar &cC&6O&eL&aO&bR&dE&5S!)" : "(you can use &cC&6O&eL&aO&bR&dS!)";
+	}
 	public static String ragTextDuration() { return tr("Duración texto (s)", "Text duration (s)"); }
+	public static String ragMageEnabled() { return tr("Mage en Dungeons", "Mage in Dungeons"); }
+	public static String ragMageEnabledDesc() { return tr("Reduce el cooldown según tu nivel de Mage", "Reduces the cooldown based on your Mage level"); }
+	public static String ragMageLevel() { return tr("Nivel de Mage", "Mage Level"); }
+	public static String ragMageLevelDesc() { return tr("Nivel 1-50 (solo aplica con Mage activado)", "Level 1-50 (only applies when Mage is enabled)"); }
 	public static String ragVolume() { return tr("Volumen Ragnarock", "Ragnarock volume"); }
 	public static String ragVolumeDesc() { return tr("Volumen propio para el sonido de Ragnarock", "Own volume for the Ragnarock sound"); }
 	public static String ragSound() { return tr("Sonido", "Sound"); }
 	public static String ragPlay() { return tr("Play", "Play"); }
 	public static String ragShowBuff() { return tr("Conteo de daño (10s)", "Damage countdown (10s)"); }
 	public static String ragShowBuffDesc() { return tr("Muestra cuánto queda de daño incrementado (10s fijos)", "Shows remaining increased damage time (fixed 10s)"); }
-	public static String ragShowCooldown() { return tr("Mostrar cooldown (20s)", "Show cooldown (20s)"); }
-	public static String ragCooldownDesc() { return tr("Muestra el cooldown fijo de 20s", "Shows the fixed 20s cooldown"); }
+	public static String ragShowCooldown() { return tr("Mostrar cooldown", "Show cooldown"); }
+	public static String ragCooldownDesc() { return tr("Muestra el cooldown restante (20s, o menos con Mage)", "Shows remaining cooldown (20s, or less with Mage)"); }
 	public static String ragDragHud() { return tr("Arrastrar HUD", "Drag HUD"); }
 	public static String ragDragText() { return tr("Arrastrar texto", "Drag text"); }
 	public static String ragDragTitle() { return tr("Arrastrar HUD de Ragnarock", "Drag Ragnarock HUD"); }
@@ -98,6 +108,22 @@ public final class I18n {
 	public static String ragDragSave() { return tr("Guardar posición", "Save position"); }
 	public static String ragBuff(double seconds) { return tr("Daño: ", "Damage: ") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)); }
 	public static String ragCooldown(double seconds) { return tr("Cooldown: ", "Cooldown: ") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)); }
+
+	// Voidgloom Seraph HUD
+	public static String voidgloomEnabled() { return tr("HUD de Voidgloom", "Voidgloom HUD"); }
+	public static String voidgloomEnabledDesc() { return tr("Detecta las nametags de tu Slayer Boss", "Detects your Slayer Boss nametags"); }
+	public static String voidgloomScale() { return tr("Escala del HUD", "HUD scale"); }
+	public static String voidgloomScaleDesc() { return tr("Tamaño del HUD (40% - 400%)", "HUD size (40% - 400%)"); }
+	public static String voidgloomDragHud() { return tr("Arrastrar HUD", "Drag HUD"); }
+	public static String voidgloomDragTitle() { return tr("Arrastrar HUD de Voidgloom", "Drag Voidgloom HUD"); }
+	public static String voidgloomDragHint() { return tr("Arrastra el HUD. Rueda del mouse o +/-: tamaño", "Drag the HUD. Mouse wheel or +/-: size"); }
+	public static String voidgloomHp(long current, long max) {
+		return "HP: " + String.format(java.util.Locale.ROOT, "%,d", Math.max(0L, current))
+				+ "/" + String.format(java.util.Locale.ROOT, "%,d", Math.max(0L, max));
+	}
+	public static String voidgloomHits(int hits) {
+		return tr("Golpes: ", "Hits: ") + Math.max(0, hits);
+	}
 
 	// Info
 	public static String infoMenu() { return tr("Menú", "Menu"); }

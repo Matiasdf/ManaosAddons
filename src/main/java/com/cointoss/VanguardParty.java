@@ -23,9 +23,10 @@ import net.minecraft.world.scores.Scoreboard;
 /**
  * Vanguard party helper.
  *
- * <p>When the mineshaft entry line appears in chat ({@code ⛏ <name> entered the
- * mineshaft!}), the client checks the sidebar scoreboard for the {@code FAIR_1}
- * lobby name. Only if it is present does it send the guild announcement. During
+ * <p>When a mineshaft entry line appears in chat ({@code ⛏ <name> entered the
+ * mineshaft!}, {@code [SkyHanni] You entered a Vanguard mineshaft!} or
+ * {@code [SkyOcean] Corpse Keys | 1V (5 available)}), the client checks the
+ * sidebar scoreboard for the {@code FAIR_1} lobby name. Only if it is present does it send the guild announcement. During
  * the next 50 seconds it invites players who ask for an invite in guild chat
  * ({@code Guild > [rank] user [guildRank]: inv/invita/yo.../me}), up to the
  * configurable amount (1, 2 or 3 players).
@@ -42,6 +43,12 @@ public final class VanguardParty {
 
 	private static final Pattern MINESHAFT_ENTERED = Pattern.compile(
 			"^(?:\\S+\\s+)?([A-Za-z0-9_]{1,16})\\s+entered the mineshaft!?$",
+			Pattern.CASE_INSENSITIVE);
+	private static final Pattern SKYHANNI_ENTERED = Pattern.compile(
+			"^\\[SkyHanni\\]\\s+You entered a Vanguard mineshaft!?$",
+			Pattern.CASE_INSENSITIVE);
+	private static final Pattern SKYOCEAN_ENTERED = Pattern.compile(
+			"^\\[SkyOcean\\]\\s+Corpse Keys\\s*\\|\\s*1V(?:\\s*\\([^)]*\\))?$",
 			Pattern.CASE_INSENSITIVE);
 	private static final Pattern PARTY_SUMMON = Pattern.compile(
 			"^Party Leader,\\s*(?:\\[[^\\]]*\\]\\s*)*([A-Za-z0-9_]{1,16})\\s*,\\s*summoned you to their server\\.?$",
@@ -254,15 +261,20 @@ public final class VanguardParty {
 	}
 
 	/**
-	 * Detects the server mineshaft entry line, e.g.
-	 * {@code ⛏ ManaosMan entered the mineshaft!}. Guild/party/all-chat lines
-	 * written by players never match because they carry a chat prefix.
+	 * Detects the server/mods mineshaft entry lines, e.g.
+	 * {@code ⛏ ManaosMan entered the mineshaft!},
+	 * {@code [SkyHanni] You entered a Vanguard mineshaft!} or
+	 * {@code [SkyOcean] Corpse Keys | 1V (5 available)}.
+	 * Guild/party/all-chat lines written by players never match because they
+	 * carry a chat prefix.
 	 */
 	static boolean isMineshaftEntryMessage(String plain) {
 		if (plain == null) return false;
 		String s = stripFormatting(plain);
 		if (s.isEmpty()) return false;
-		return MINESHAFT_ENTERED.matcher(s).matches();
+		return MINESHAFT_ENTERED.matcher(s).matches()
+				|| SKYHANNI_ENTERED.matcher(s).matches()
+				|| SKYOCEAN_ENTERED.matcher(s).matches();
 	}
 
 	/**

@@ -35,6 +35,7 @@ public final class CatalogPersistenceTest {
 		testBoopMessagesAndTexture();
 		testFollowupsAnnouncementsAndSearch();
 		testVanguardAndRagnarock();
+		testHistoryNormalizationAndSorting();
 		testCrossVersionRenderCompat();
 		testConfigRoundTrip();
 
@@ -186,6 +187,10 @@ public final class CatalogPersistenceTest {
 		assertEq("Catalog contains plain enchant", true, ItemCatalog.contains("Bane of Arthropods VI"));
 		assertEq("Catalog contains Pyroclasm VI", true, ItemCatalog.contains("Pyroclasm VI"));
 		assertEq("Catalog contains Magma Core", true, ItemCatalog.contains("Magma Core"));
+		assertEq("Catalog contains Flash I", true, ItemCatalog.contains("Flash I"));
+		assertEq("Rarity Flash I mythic", ChatFormatting.LIGHT_PURPLE, Rarity.color("Flash I"));
+		assertEq("Rarity unwraps old Flash book", ChatFormatting.LIGHT_PURPLE,
+				Rarity.color("Enchanted Book (Flash I)"));
 	}
 
 	private static void testBoopMessagesAndTexture() throws Exception {
@@ -233,8 +238,16 @@ public final class CatalogPersistenceTest {
 				VanguardParty.isMineshaftEntryMessage("⛏ ManaosMan entered the mineshaft!"));
 		assertEq("Vanguard mineshaft entry detected with colors", true,
 				VanguardParty.isMineshaftEntryMessage("§6⛏ §fManaosMan §7entered the mineshaft!"));
-		assertEq("Vanguard old SkyHanni line ignored", false,
+		assertEq("Vanguard SkyHanni line detected", true,
 				VanguardParty.isMineshaftEntryMessage("[SkyHanni] You entered a Vanguard mineshaft!"));
+		assertEq("Vanguard SkyOcean line detected", true,
+				VanguardParty.isMineshaftEntryMessage("[SkyOcean] Corpse Keys | 1V (5 available)"));
+		assertEq("Vanguard SkyOcean line detected without availability", true,
+				VanguardParty.isMineshaftEntryMessage("[SkyOcean] Corpse Keys | 1V"));
+		assertEq("Vanguard SkyOcean other tier ignored", false,
+				VanguardParty.isMineshaftEntryMessage("[SkyOcean] Corpse Keys | 2V (5 available)"));
+		assertEq("Vanguard ignores fake guild SkyHanni", false,
+				VanguardParty.isMineshaftEntryMessage("Guild > [MVP+] Steve: [SkyHanni] You entered a Vanguard mineshaft!"));
 		assertEq("Vanguard ignores fake guild mineshaft", false,
 				VanguardParty.isMineshaftEntryMessage("Guild > [MVP+] Steve: ⛏ Steve entered the mineshaft!"));
 		assertEq("Vanguard ignores fake party mineshaft", false,
@@ -300,6 +313,89 @@ public final class CatalogPersistenceTest {
 			assertEq("Ragnarock sound resolves " + sound.key(), sound,
 					RagnarockSound.byKey(sound.key()));
 		}
+
+		boolean oldMageEnabled = Config.ragnarockMageEnabled;
+		int oldMageLevel = Config.ragnarockMageLevel;
+		try {
+			Config.ragnarockMageEnabled = false;
+			Config.ragnarockMageLevel = 1;
+			assertEq("Ragnarock cooldown mage off", 20.0, RagnarockHud.cooldownSeconds());
+			Config.ragnarockMageEnabled = true;
+			Config.ragnarockMageLevel = 1;
+			assertEq("Ragnarock cooldown mage level 1", 14.8, round2(RagnarockHud.cooldownSeconds()));
+			Config.ragnarockMageLevel = 25;
+			assertEq("Ragnarock cooldown mage level 25", 10.0, round2(RagnarockHud.cooldownSeconds()));
+			Config.ragnarockMageLevel = 50;
+			assertEq("Ragnarock cooldown mage level 50", 5.0, round2(RagnarockHud.cooldownSeconds()));
+			Config.ragnarockMageLevel = 100;
+			assertEq("Ragnarock cooldown mage level clamped", 5.0, round2(RagnarockHud.cooldownSeconds()));
+		} finally {
+			Config.ragnarockMageEnabled = oldMageEnabled;
+			Config.ragnarockMageLevel = oldMageLevel;
+		}
+
+		assertEq("Voidgloom own boss tag", true,
+				VoidgloomHud.isOwnBossTagLine("\u00A75ManaosMan's SLAYER BOSS", "ManaosMan"));
+		assertEq("Voidgloom other boss tag ignored", false,
+				VoidgloomHud.isOwnBossTagLine("Steve's SLAYER BOSS", "ManaosMan"));
+		assertEq("Voidgloom hits parsed", 7,
+				VoidgloomHud.parseHitsLine("\u00A7c7 Hits"));
+		assertEq("Voidgloom hits invalid ignored", -1,
+				VoidgloomHud.parseHitsLine("hello"));
+		long[] hp = VoidgloomHud.parseHpLine("\u00A7c10,000/20,000 HP\u2764");
+		assertEq("Voidgloom hp parsed current", 10000L, hp == null ? null : hp[0]);
+		assertEq("Voidgloom hp parsed max", 20000L, hp == null ? null : hp[1]);
+		long[] hp2 = VoidgloomHud.parseHpLine("100/200\u2764 HP");
+		assertEq("Voidgloom hp alternate heart parsed", 100L, hp2 == null ? null : hp2[0]);
+		assertEq("Voidgloom invalid line ignored", null, VoidgloomHud.parseHpLine("nothing"));
+	}
+
+	private static double round2(double value) {
+		return Math.round(value * 100.0) / 100.0;
+	}
+
+	private static void testHistoryNormalizationAndSorting() throws Exception {
+		Field fileField = CoinHistory.class.getDeclaredField("file");
+		fileField.setAccessible(true);
+		Object oldFile = fileField.get(null);
+		Method cleanName = CoinHistory.class.getDeclaredMethod("cleanName", String.class);
+		cleanName.setAccessible(true);
+		assertEq("History cleans old Flash book", "Flash I", cleanName.invoke(null, "Enchanted Book (Flash I)"));
+		assertEq("History cleans stacked old Flash book", "Flash I",
+				cleanName.invoke(null, "Enchanted Book (Flash I) x2"));
+
+		Path tmp = Files.createTempFile("manaos-history-test", ".txt");
+		try {
+			Files.writeString(tmp, String.join("\n",
+					"# test",
+					"Enchanted Book (Flash I)\t3\t1\tFFFFFFFF",
+					"Shadow Fury\t2\t0\tFFFFAA00",
+					"Warden Heart\t2\t0\tFFFFAA00",
+					"Revenant Flesh\t1\t0\tFF55FF55",
+					"Ender Pearl\t1\t0\tFFFFFFFF") + "\n", StandardCharsets.UTF_8);
+			fileField.set(null, tmp);
+			Method load = CoinHistory.class.getDeclaredMethod("load");
+			load.setAccessible(true);
+			load.invoke(null);
+
+			List<CoinHistory.Entry> entries = CoinHistory.list(CoinHistory.Scope.TOTAL);
+			assertEq("History count after normalization", 5, entries.size());
+			assertEq("History Flash normalized first", "Flash I", entries.get(0).name());
+			assertEq("History Flash merged total", 4, entries.get(0).total());
+			assertEq("History Flash mythic color", 0xFFFF55FF, entries.get(0).color());
+			assertEq("History same total rarity sort (legendary 1)", "Shadow Fury", entries.get(1).name());
+			assertEq("History same total rarity sort (legendary 2)", "Warden Heart", entries.get(2).name());
+			assertEq("History same total lower rarity", "Revenant Flesh", entries.get(3).name());
+			assertEq("History same total common last", "Ender Pearl", entries.get(4).name());
+
+			String saved = Files.readString(tmp, StandardCharsets.UTF_8);
+			assertEq("History file fixes old Flash name", true,
+					saved.contains("Flash I\t3\t1\tFFFF55FF") && !saved.contains("Enchanted Book"));
+		} finally {
+			CoinHistory.clear(CoinHistory.Scope.TOTAL);
+			fileField.set(null, oldFile);
+			try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
+		}
 	}
 
 	@SuppressWarnings("unchecked")
@@ -327,6 +423,11 @@ public final class CatalogPersistenceTest {
 		int oldRagTextX = Config.ragnarockTextX, oldRagTextY = Config.ragnarockTextY;
 		String oldRagSound = Config.ragnarockSound;
 		int oldRagVolume = Config.ragnarockVolumePercent;
+		boolean oldRagMage = Config.ragnarockMageEnabled;
+		int oldRagMageLevel = Config.ragnarockMageLevel;
+		boolean oldVoidEnabled = Config.voidgloomHudEnabled;
+		double oldVoidScale = Config.voidgloomHudScale;
+		int oldVoidX = Config.voidgloomHudX, oldVoidY = Config.voidgloomHudY;
 		Set<String> oldDisabled = new HashSet<>(Config.disabledItems);
 
 		Path tmp = Files.createTempFile("manaos-config-test", ".txt");
@@ -364,6 +465,12 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockTextY = 350;
 			Config.ragnarockSound = "entity.cat.meow3";
 			Config.ragnarockVolumePercent = 65;
+			Config.ragnarockMageEnabled = true;
+			Config.ragnarockMageLevel = 37;
+			Config.voidgloomHudEnabled = false;
+			Config.voidgloomHudScale = 2.25;
+			Config.voidgloomHudX = 77;
+			Config.voidgloomHudY = 88;
 			Config.save();
 
 			String saved = Files.readString(tmp, StandardCharsets.UTF_8);
@@ -386,6 +493,11 @@ public final class CatalogPersistenceTest {
 							&& saved.contains("ragnarockTextScale=3.25"));
 			assertEq("saved has ragnarock sound", true, saved.contains("ragnarockSound=entity.cat.meow3"));
 			assertEq("saved has ragnarock volume", true, saved.contains("ragnarockVolumePercent=65"));
+			assertEq("saved has ragnarock mage", true,
+					saved.contains("ragnarockMageEnabled=true") && saved.contains("ragnarockMageLevel=37"));
+			assertEq("saved has voidgloom hud", true,
+					saved.contains("voidgloomHudEnabled=false") && saved.contains("voidgloomHudScale=2.25")
+							&& saved.contains("voidgloomHudX=77") && saved.contains("voidgloomHudY=88"));
 
 			Config.enabled = true;
 			Config.partyAnnounce = true;
@@ -416,6 +528,12 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockTextY = -1;
 			Config.ragnarockSound = "block.amethyst.break1";
 			Config.ragnarockVolumePercent = 80;
+			Config.ragnarockMageEnabled = false;
+			Config.ragnarockMageLevel = 50;
+			Config.voidgloomHudEnabled = true;
+			Config.voidgloomHudScale = 1.0;
+			Config.voidgloomHudX = -1;
+			Config.voidgloomHudY = -1;
 			Config.load();
 
 			assertEq("loaded enabled", false, Config.enabled);
@@ -451,6 +569,12 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded ragnarock text y", 350, Config.ragnarockTextY);
 			assertEq("loaded ragnarock sound", "entity.cat.meow3", Config.ragnarockSound);
 			assertEq("loaded ragnarock volume", 65, Config.ragnarockVolumePercent);
+			assertEq("loaded ragnarock mage", true, Config.ragnarockMageEnabled);
+			assertEq("loaded ragnarock mage level", 37, Config.ragnarockMageLevel);
+			assertEq("loaded voidgloom hud", false, Config.voidgloomHudEnabled);
+			assertEq("loaded voidgloom scale", 2.25, Config.voidgloomHudScale);
+			assertEq("loaded voidgloom x", 77, Config.voidgloomHudX);
+			assertEq("loaded voidgloom y", 88, Config.voidgloomHudY);
 		} finally {
 			fileField.set(null, oldFile);
 			Config.enabled = oldEnabled;
@@ -483,6 +607,12 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockTextY = oldRagTextY;
 			Config.ragnarockSound = oldRagSound;
 			Config.ragnarockVolumePercent = oldRagVolume;
+			Config.ragnarockMageEnabled = oldRagMage;
+			Config.ragnarockMageLevel = oldRagMageLevel;
+			Config.voidgloomHudEnabled = oldVoidEnabled;
+			Config.voidgloomHudScale = oldVoidScale;
+			Config.voidgloomHudX = oldVoidX;
+			Config.voidgloomHudY = oldVoidY;
 			try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
 		}
 	}

@@ -180,6 +180,7 @@ public final class ItemCatalog {
 				i("Big Brain III"),
 				i("Mana Steal I"),
 				i("Smarty Pants I"),
+				i("Flash I"),
 				i("Transmission Tuner"),
 				i("Summoning Eye"),
 				i("Hazmat Enderman"),

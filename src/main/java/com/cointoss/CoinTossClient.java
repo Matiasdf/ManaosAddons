@@ -24,6 +24,7 @@ public final class CoinTossClient implements ClientModInitializer {
 		ChatFilter.register();
 		VanguardParty.register();
 		RagnarockHud.register();
+		VoidgloomHud.register();
 		BoopNotifier.register();
 
 		HudElementRegistry.attachElementAfter(

@@ -47,6 +47,8 @@ public final class Config {
 	public static double ragnarockTextSeconds = 1.5; // supports milliseconds, e.g. 0.2
 	public static boolean ragnarockShowBuff = true;
 	public static boolean ragnarockShowCooldown = true;
+	public static boolean ragnarockMageEnabled = false;
+	public static int ragnarockMageLevel = 50; // 1..50, only used when mage is enabled
 	public static double ragnarockHudScale = 1.0;
 	public static int ragnarockHudX = -1; // -1 => default centered position
 	public static int ragnarockHudY = -1;
@@ -56,6 +58,12 @@ public final class Config {
 	public static int ragnarockTextY = -1;
 	public static String ragnarockSound = RagnarockSound.DEFAULT_KEY;
 	public static int ragnarockVolumePercent = 80;
+
+	// Voidgloom Seraph boss HUD
+	public static boolean voidgloomHudEnabled = true;
+	public static double voidgloomHudScale = 1.0;
+	public static int voidgloomHudX = -1; // -1 => default centered position
+	public static int voidgloomHudY = -1;
 
 	private Config() {
 	}
@@ -98,7 +106,7 @@ public final class Config {
 			language = getString(map, "language", language);
 			if (!"en".equalsIgnoreCase(language)) language = "es";
 			loadDisabledItems(map.get("disableditems"));
-			lastMenuTab = clampInt(getInt(map, "lastMenuTab", lastMenuTab), 0, 7);
+			lastMenuTab = clampInt(getInt(map, "lastMenuTab", lastMenuTab), 0, 8);
 			lastDropsCat = Math.max(0, getInt(map, "lastDropsCat", lastDropsCat));
 			lastDropsGroup = Math.max(0, getInt(map, "lastDropsGroup", lastDropsGroup));
 			lastDropsScroll = Math.max(0, getInt(map, "lastDropsScroll", lastDropsScroll));
@@ -114,6 +122,8 @@ public final class Config {
 			ragnarockTextSeconds = clampDouble(getDouble(map, "ragnarockTextSeconds", ragnarockTextSeconds), 0.05, 60.0);
 			ragnarockShowBuff = getBool(map, "ragnarockShowBuff", ragnarockShowBuff);
 			ragnarockShowCooldown = getBool(map, "ragnarockShowCooldown", ragnarockShowCooldown);
+			ragnarockMageEnabled = getBool(map, "ragnarockMageEnabled", ragnarockMageEnabled);
+			ragnarockMageLevel = clampInt(getInt(map, "ragnarockMageLevel", ragnarockMageLevel), 1, 50);
 			ragnarockHudScale = clampDouble(getDouble(map, "ragnarockHudScale", ragnarockHudScale), 0.4, 4.0);
 			int rx = getInt(map, "ragnarockHudX", ragnarockHudX);
 			int ry = getInt(map, "ragnarockHudY", ragnarockHudY);
@@ -126,6 +136,13 @@ public final class Config {
 			ragnarockTextY = rty < 0 ? -1 : rty;
 			ragnarockSound = RagnarockSound.byKey(getString(map, "ragnarockSound", ragnarockSound)).key();
 			ragnarockVolumePercent = clampInt(getInt(map, "ragnarockVolumePercent", ragnarockVolumePercent), 0, 100);
+
+			voidgloomHudEnabled = getBool(map, "voidgloomHudEnabled", voidgloomHudEnabled);
+			voidgloomHudScale = clampDouble(getDouble(map, "voidgloomHudScale", voidgloomHudScale), 0.4, 4.0);
+			int vx = getInt(map, "voidgloomHudX", voidgloomHudX);
+			int vy = getInt(map, "voidgloomHudY", voidgloomHudY);
+			voidgloomHudX = vx < 0 ? -1 : vx;
+			voidgloomHudY = vy < 0 ? -1 : vy;
 		} catch (IOException e) {
 			LOGGER.warn("Could not read config", e);
 		}
@@ -159,6 +176,8 @@ public final class Config {
 					+ "ragnarockTextSeconds=" + ragnarockTextSeconds + "\n"
 					+ "ragnarockShowBuff=" + ragnarockShowBuff + "\n"
 					+ "ragnarockShowCooldown=" + ragnarockShowCooldown + "\n"
+					+ "ragnarockMageEnabled=" + ragnarockMageEnabled + "\n"
+					+ "ragnarockMageLevel=" + ragnarockMageLevel + "\n"
 					+ "ragnarockHudScale=" + ragnarockHudScale + "\n"
 					+ "ragnarockHudX=" + ragnarockHudX + "\n"
 					+ "ragnarockHudY=" + ragnarockHudY + "\n"
@@ -166,7 +185,11 @@ public final class Config {
 					+ "ragnarockTextX=" + ragnarockTextX + "\n"
 					+ "ragnarockTextY=" + ragnarockTextY + "\n"
 					+ "ragnarockSound=" + (ragnarockSound == null ? RagnarockSound.DEFAULT_KEY : ragnarockSound) + "\n"
-					+ "ragnarockVolumePercent=" + ragnarockVolumePercent + "\n";
+					+ "ragnarockVolumePercent=" + ragnarockVolumePercent + "\n"
+					+ "voidgloomHudEnabled=" + voidgloomHudEnabled + "\n"
+					+ "voidgloomHudScale=" + voidgloomHudScale + "\n"
+					+ "voidgloomHudX=" + voidgloomHudX + "\n"
+					+ "voidgloomHudY=" + voidgloomHudY + "\n";
 			Files.writeString(file, out, StandardCharsets.UTF_8);
 		} catch (IOException e) {
 			LOGGER.warn("Could not save config", e);
