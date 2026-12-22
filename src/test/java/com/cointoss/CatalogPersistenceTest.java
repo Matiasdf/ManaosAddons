@@ -28,27 +28,18 @@ public final class CatalogPersistenceTest {
 	private CatalogPersistenceTest() {}
 
 	public static void main(String[] args) throws Exception {
-		loadDefaultPrices();
 		testRemovedItems();
 		testFishingAndScathaPlacement();
 		testRarityRules();
 		testRenamesAndEnchantedBooks();
 		testBoopMessagesAndTexture();
 		testFollowupsAnnouncementsAndSearch();
+		testVanguardAndRagnarock();
 		testCrossVersionRenderCompat();
 		testConfigRoundTrip();
 
 		System.out.printf("%nCatalogPersistenceTest: %d passed, %d failed%n", passed, failed);
 		if (failed > 0) System.exit(1);
-	}
-
-	private static void loadDefaultPrices() throws Exception {
-		Field f = Prices.class.getDeclaredField("DEFAULT_FILE");
-		f.setAccessible(true);
-		String def = (String) f.get(null);
-		Method parse = Prices.class.getDeclaredMethod("parse", List.class);
-		parse.setAccessible(true);
-		parse.invoke(null, Arrays.asList(def.split("\\R")));
 	}
 
 	private static final String[] REMOVED = {
@@ -69,14 +60,9 @@ public final class CatalogPersistenceTest {
 	};
 
 	private static void testRemovedItems() throws Exception {
-		Set<String> prices = new HashSet<>(Prices.names());
 		List<String> catalogNames = allCatalogNames();
 		for (String name : REMOVED) {
 			assertEq("removed from catalog/" + name, false, catalogNames.contains(name));
-			if (!"Magmarizer VI".equals(name)) {
-				assertEq("price rejected/" + name, 0L, Prices.of(name));
-				assertEq("not in prices/" + name, false, prices.contains(Prices.PricesKey.normalize(name)));
-			}
 			assertEq("not in rarity map/" + name, false, explicitRarityContains(name));
 		}
 		// Scatha keeps only the plain Common name.
@@ -84,10 +70,14 @@ public final class CatalogPersistenceTest {
 			assertEq("Scatha obsolete rarity not in catalog/" + n, false, catalogNames.contains(n));
 			assertEq("Scatha obsolete rarity not in rarity map/" + n, false, explicitRarityContains(n));
 		}
-		assertEq("Legendary Scatha price rejected", 0L, Prices.of("Legendary Scatha"));
-		assertEq("Scatha price exists", true, Prices.of("Scatha") > 0L);
 		assertEq("Shredded Sinew still present", true, catalogNames.contains("Shredded Sinew"));
 		assertEq("Ananke Feather still present", true, catalogNames.contains("Ananke Feather"));
+		assertEq("Revenant Horror Skull removed", false, catalogNames.contains("Revenant Horror Skull"));
+		for (String frag : new String[]{"Revenant Fragment", "Tarantula Fragment", "Sven Fragment",
+				"Voidgloom Fragment", "Inferno Fragment"}) {
+			assertEq("Slayer fragment in catalog: " + frag, true, catalogNames.contains(frag));
+			assertEq("Slayer fragment rarity: " + frag, ChatFormatting.DARK_PURPLE, Rarity.color(frag));
+		}
 	}
 
 	private static void testFishingAndScathaPlacement() {
@@ -182,16 +172,12 @@ public final class CatalogPersistenceTest {
 	}
 
 	private static void testRenamesAndEnchantedBooks() {
-		assertEq("Recombobulator alias price", Prices.of("Recombobulator 3000"), Prices.of("Recombobulator"));
-		assertEq("Magmarizer VI alias price", Prices.of("Pyroclasm VI"), Prices.of("Magmarizer VI"));
+		assertEq("Catalog contains Recombobulator 3000", true, ItemCatalog.contains("Recombobulator 3000"));
+		assertEq("Config norm Recombobulator 3000", "recombobulator 3000", Config.normItem("Recombobulator 3000"));
 		assertEq("Display unwrap Enchanted Book", "Bane of Arthropods VI",
 				ChatFilter.displayItemName("Enchanted Book (Bane of Arthropods VI)"));
 		assertEq("Rarity unwrap Enchanted Book", ChatFormatting.BLUE,
 				Rarity.color("Enchanted Book (Bane of Arthropods VI)"));
-		assertEq("Price unwrap Enchanted Book", Prices.of("Bane of Arthropods VI"),
-				Prices.of("Enchanted Book (Bane of Arthropods VI)"));
-		assertEq("Price unwrap plain",
-				true, Prices.of("Enchanted Book (Bane of Arthropods VI)") > 0L);
 		assertEq("Config norm unwrap Enchanted Book", "bane of arthropods vi",
 				Config.normItem("Enchanted Book (Bane of Arthropods VI)"));
 		String raw = "JACKPOT! You just DOUBLED an Enchanted Book (Sharpness VII)";
@@ -242,6 +228,32 @@ public final class CatalogPersistenceTest {
 		assertEq("blank search returns nothing", 0, ItemCatalog.search("   ").size());
 	}
 
+	private static void testVanguardAndRagnarock() {
+		assertEq("Vanguard mineshaft detected", true,
+				VanguardParty.isMineshaftMessage("[SkyHanni] You entered a Vanguard mineshaft!"));
+		assertEq("Vanguard mineshaft not random chat", false,
+				VanguardParty.isMineshaftMessage("Guild > Steve: hello"));
+		for (String word : new String[]{"inv", "INV", "Inv", "invita", "INVITA", "INVITAAAAAA",
+				"yo", "YO", "yoooooo", "yo!"}) {
+			assertEq("Vanguard request: " + word, true, VanguardParty.isInviteRequest(word));
+		}
+		assertEq("Vanguard non-request", false, VanguardParty.isInviteRequest("hello everyone"));
+		assertEq("Vanguard guild sender", "Steve",
+				VanguardParty.extractSender("Guild > [MVP+] Steve: inv"));
+		assertEq("Vanguard party sender", "Alex",
+				VanguardParty.extractSender("Party > [VIP] Alex: yoooo"));
+		assertEq("Vanguard guild content", "inv",
+				VanguardParty.extractContent("Guild > [MVP+] Steve: inv"));
+		assertEq("Vanguard party content", "yoooo",
+				VanguardParty.extractContent("Party > [VIP] Alex: yoooo"));
+		assertEq("Vanguard ignores announce", false,
+				VanguardParty.isInviteRequest("UN VANGUARD! Para que te invite escribe inv o yo :D"));
+
+		assertEq("Ragnarock parse seconds", 0.2, RagnarockHud.parseSeconds("0.2", 1.0));
+		assertEq("Ragnarock parse comma", 0.2, RagnarockHud.parseSeconds("0,2", 1.0));
+		assertEq("Ragnarock parse invalid", 1.0, RagnarockHud.parseSeconds("abc", 1.0));
+	}
+
 	@SuppressWarnings("unchecked")
 	private static void testCrossVersionRenderCompat() {
 		assertEq("GUI_TEXTURED blit resolved on this Minecraft version", true, RenderCompat.available());
@@ -257,6 +269,11 @@ public final class CatalogPersistenceTest {
 		int oldCoinVol = Config.coinVolumePercent, oldBoopVol = Config.boopVolumePercent, oldTab = Config.lastMenuTab, oldDropsCat = Config.lastDropsCat;
 		int oldDropsGroup = Config.lastDropsGroup, oldDropsScroll = Config.lastDropsScroll, oldHistoryPage = Config.lastHistoryPage;
 		String oldLang = Config.language, oldScope = Config.lastHistoryScope;
+		boolean oldVanguard = Config.vanguardEnabled, oldRag = Config.ragnarockEnabled;
+		boolean oldRagBuff = Config.ragnarockShowBuff, oldRagCd = Config.ragnarockShowCooldown;
+		String oldRagText = Config.ragnarockText;
+		double oldRagTextSecs = Config.ragnarockTextSeconds, oldRagCdSecs = Config.ragnarockCooldownSeconds;
+		int oldRagX = Config.ragnarockHudX, oldRagY = Config.ragnarockHudY;
 		Set<String> oldDisabled = new HashSet<>(Config.disabledItems);
 
 		Path tmp = Files.createTempFile("manaos-config-test", ".txt");
@@ -279,6 +296,15 @@ public final class CatalogPersistenceTest {
 			Config.lastDropsScroll = 7;
 			Config.lastHistoryScope = "SESSION";
 			Config.lastHistoryPage = 5;
+			Config.vanguardEnabled = false;
+			Config.ragnarockEnabled = false;
+			Config.ragnarockText = "Casteado!";
+			Config.ragnarockTextSeconds = 0.2;
+			Config.ragnarockShowBuff = false;
+			Config.ragnarockShowCooldown = false;
+			Config.ragnarockCooldownSeconds = 15.5;
+			Config.ragnarockHudX = 123;
+			Config.ragnarockHudY = 456;
 			Config.save();
 
 			String saved = Files.readString(tmp, StandardCharsets.UTF_8);
@@ -290,6 +316,10 @@ public final class CatalogPersistenceTest {
 			assertEq("saved has lastHistoryScope", true, saved.contains("lastHistoryScope=SESSION"));
 			assertEq("saved has lastHistoryPage", true, saved.contains("lastHistoryPage=5"));
 			assertEq("saved has boop volume", true, saved.contains("boopVolumePercent=80"));
+			assertEq("saved has vanguard", true, saved.contains("vanguardEnabled=false"));
+			assertEq("saved has ragnarock text", true, saved.contains("ragnarockText=Casteado!"));
+			assertEq("saved has ragnarock hud pos", true,
+					saved.contains("ragnarockHudX=123") && saved.contains("ragnarockHudY=456"));
 
 			Config.enabled = true;
 			Config.partyAnnounce = true;
@@ -305,6 +335,15 @@ public final class CatalogPersistenceTest {
 			Config.lastDropsScroll = 0;
 			Config.lastHistoryScope = "TOTAL";
 			Config.lastHistoryPage = 0;
+			Config.vanguardEnabled = true;
+			Config.ragnarockEnabled = true;
+			Config.ragnarockText = "Casted!";
+			Config.ragnarockTextSeconds = 1.5;
+			Config.ragnarockShowBuff = true;
+			Config.ragnarockShowCooldown = true;
+			Config.ragnarockCooldownSeconds = 20.0;
+			Config.ragnarockHudX = -1;
+			Config.ragnarockHudY = -1;
 			Config.load();
 
 			assertEq("loaded enabled", false, Config.enabled);
@@ -325,6 +364,15 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded lastDropsScroll", 7, Config.lastDropsScroll);
 			assertEq("loaded lastHistoryScope", "SESSION", Config.lastHistoryScope);
 			assertEq("loaded lastHistoryPage", 5, Config.lastHistoryPage);
+			assertEq("loaded vanguard", false, Config.vanguardEnabled);
+			assertEq("loaded ragnarock", false, Config.ragnarockEnabled);
+			assertEq("loaded ragnarock text", "Casteado!", Config.ragnarockText);
+			assertEq("loaded ragnarock text seconds", 0.2, Config.ragnarockTextSeconds);
+			assertEq("loaded ragnarock buff", false, Config.ragnarockShowBuff);
+			assertEq("loaded ragnarock cooldown", false, Config.ragnarockShowCooldown);
+			assertEq("loaded ragnarock cooldown seconds", 15.5, Config.ragnarockCooldownSeconds);
+			assertEq("loaded ragnarock hud x", 123, Config.ragnarockHudX);
+			assertEq("loaded ragnarock hud y", 456, Config.ragnarockHudY);
 		} finally {
 			fileField.set(null, oldFile);
 			Config.enabled = oldEnabled;
@@ -342,6 +390,15 @@ public final class CatalogPersistenceTest {
 			Config.lastDropsScroll = oldDropsScroll;
 			Config.lastHistoryScope = oldScope;
 			Config.lastHistoryPage = oldHistoryPage;
+			Config.vanguardEnabled = oldVanguard;
+			Config.ragnarockEnabled = oldRag;
+			Config.ragnarockText = oldRagText;
+			Config.ragnarockTextSeconds = oldRagTextSecs;
+			Config.ragnarockShowBuff = oldRagBuff;
+			Config.ragnarockShowCooldown = oldRagCd;
+			Config.ragnarockCooldownSeconds = oldRagCdSecs;
+			Config.ragnarockHudX = oldRagX;
+			Config.ragnarockHudY = oldRagY;
 			try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
 		}
 	}
@@ -351,7 +408,7 @@ public final class CatalogPersistenceTest {
 		Field f = Rarity.class.getDeclaredField("EXPLICIT");
 		f.setAccessible(true);
 		Map<String, ChatFormatting> map = (Map<String, ChatFormatting>) f.get(null);
-		String key = Prices.unwrapEnchantedBook(name).toLowerCase(java.util.Locale.ROOT)
+		String key = ItemNames.unwrapEnchantedBook(name).toLowerCase(java.util.Locale.ROOT)
 				.replaceAll("[^a-z0-9]+", " ").trim();
 		return map.containsKey(key);
 	}
@@ -369,7 +426,6 @@ public final class CatalogPersistenceTest {
 	private static List<String> curatedCatalogNames() {
 		List<String> names = new ArrayList<>();
 		for (ItemCatalog.Category c : ItemCatalog.categories()) {
-			if ("All (prices.txt)".equals(c.nameEn())) continue;
 			for (ItemCatalog.Group g : c.groups()) {
 				for (ItemCatalog.Item it : g.items()) names.add(it.name());
 			}

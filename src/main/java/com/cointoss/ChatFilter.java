@@ -1,7 +1,6 @@
 package com.cointoss;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -87,7 +86,7 @@ public final class ChatFilter {
 	 * {@code color} is the resolved rarity colour (from the original chat line or the
 	 * rarity table) so every place shows the exact same colour.
 	 */
-	public record Result(boolean win, String item, long price, Component originalMessage, ChatFormatting color) {
+	public record Result(boolean win, String item, Component originalMessage, ChatFormatting color) {
 	}
 
 	public static void register() {
@@ -249,10 +248,7 @@ public final class ChatFilter {
 	}
 
 	private static boolean isKnownItem(String itemName) {
-		String baseName = baseName(itemName);
-		// Allow animation for items present in the drops catalog (enabled/disabled handled separately),
-		// and also for price-known items.
-		return ItemCatalog.contains(baseName) || Prices.isKnown(baseName);
+		return ItemCatalog.contains(baseName(itemName));
 	}
 
 
@@ -277,7 +273,7 @@ public final class ChatFilter {
 	/** Chat/overlay display name: Ender Dragon variants always display as "Ender Dragon". */
 	static String displayItemName(String itemName) {
 		if (itemName == null) return "item";
-		String plain = Prices.unwrapEnchantedBook(itemName);
+		String plain = ItemNames.unwrapEnchantedBook(itemName);
 		String lower = plain.toLowerCase(Locale.ROOT).trim();
 		if (lower.equals("epic ender dragon") || lower.equals("legendary ender dragon") || lower.equals("ender dragon")) {
 			return "Ender Dragon";
@@ -310,7 +306,7 @@ public final class ChatFilter {
 	/** Party/guild announcement name: Ender Dragon keeps its rarity prefix in uppercase. */
 	static String announceItemName(String itemName) {
 		if (itemName == null) return "item";
-		String plain = Prices.unwrapEnchantedBook(itemName).trim();
+		String plain = ItemNames.unwrapEnchantedBook(itemName).trim();
 		String lower = plain.toLowerCase(Locale.ROOT);
 		if (lower.equals("epic ender dragon")) return "EPIC Ender Dragon";
 		if (lower.equals("legendary ender dragon")) return "LEGENDARY Ender Dragon";
@@ -394,39 +390,35 @@ public final class ChatFilter {
 			out.append(Component.literal("DELETED").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
 			out.append(Component.literal(" a ").withStyle(ChatFormatting.YELLOW));
 		}
-		out.append(Component.literal(displayItemName(item)).withStyle(itemColor));
+		out.append(Component.literal(announceItemName(item)).withStyle(itemColor));
 		return out;
 	}
 
 	/**
-	 * Picks the item rarity colour. Prefer the colour Hypixel used in the original
-	 * component; fall back to a name-based map (wiki-informed for common items).
-	 * Never returns white for an item whose rarity is known to be coloured.
+	 * Picks the item rarity colour from the drop-category rarity table (the same
+	 * colours shown in the Drops menu). Only items unknown to the table fall
+	 * back to the colour Hypixel used in the original chat component.
 	 */
 	static ChatFormatting rarityColor(String itemName, Component original) {
 		String base = baseName(itemName);
-		// Every dragon fragment is Epic (dark purple), regardless of chat formatting.
-		if (isDragonFragment(base)) return ChatFormatting.DARK_PURPLE;
-		ChatFormatting mapped = Rarity.color(base);
+		ChatFormatting mapped = Rarity.knownColor(base);
+		if (mapped != null) return mapped;
+
+		// Unknown items: prefer the colour Hypixel used in the original component.
 		ChatFormatting fromOriginal = findItemColor(original, base);
 		if (fromOriginal != null && isColor(fromOriginal)) {
-			// If chat formatting somehow came out white/grey/uncoloured for an item
-			// with a known rarity (e.g. stacked slayer drops), trust the rarity table.
-			if ((fromOriginal == ChatFormatting.WHITE || fromOriginal == ChatFormatting.GRAY) && mapped != ChatFormatting.WHITE) {
-				return mapped;
-			}
 			return fromOriginal;
 		}
 		// For pets where the name segment was detected by level marker but item-name matching missed.
 		ChatFormatting pet = findPetNameColor(original);
 		if (pet != null && isColor(pet)) return pet;
-		return mapped;
+		return Rarity.color(base);
 	}
 
 	/** All dragon fragments (Protector, Old, Wise, ..., Superior) are Epic. */
 	private static boolean isDragonFragment(String itemName) {
 		if (itemName == null) return false;
-		String n = Prices.unwrapEnchantedBook(itemName).toLowerCase(Locale.ROOT);
+		String n = ItemNames.unwrapEnchantedBook(itemName).toLowerCase(Locale.ROOT);
 		return n.contains("dragon fragment");
 	}
 
@@ -678,7 +670,6 @@ public final class ChatFilter {
 		String item = resolvedItem != null ? resolvedItem : extractItemName(plain, marker, originalMessage);
 		int quantity = extractQuantity(item);
 		String base = baseName(item);
-		long price = Prices.of(base) * Math.max(1, quantity);
 		// Resolve the rarity colour once, here, from the original chat line / rarity table.
 		ChatFormatting itemColor = rarityColor(base, originalMessage);
 
@@ -689,7 +680,7 @@ public final class ChatFilter {
 				flushAt = System.currentTimeMillis() + GROUP_WINDOW_MS;
 			}
 
-			PENDING.add(new Result(win, item, price, originalMessage.copy(), itemColor));
+			PENDING.add(new Result(win, item, originalMessage.copy(), itemColor));
 		}
 		// Remember this coinflip (type + timestamp) so its follow-up line is hidden.
 		markOwnCoin(win);
@@ -697,8 +688,8 @@ public final class ChatFilter {
 		// Save it in the local history right away (same resolved colour).
 		CoinHistory.record(win, base, Rarity.argb(itemColor, 1f));
 
-		LOGGER.info("50/50 detected: {} {}{} (price {})", win ? "DOUBLED" : "DELETED", base,
-				quantity > 1 ? " x" + quantity : "", price);
+		LOGGER.info("50/50 detected: {} {}{}", win ? "DOUBLED" : "DELETED", base,
+				quantity > 1 ? " x" + quantity : "");
 	}
 
 	private static void flushIfReady() {
@@ -712,11 +703,6 @@ public final class ChatFilter {
 			batch = new ArrayList<>(PENDING);
 			PENDING.clear();
 		}
-
-		// Most expensive first, but every result is still shown.
-		batch.sort(Comparator
-				.comparingLong(Result::price).reversed()
-				.thenComparing(Result::win, Comparator.reverseOrder()));
 
 		LOGGER.info("50/50 burst: {} result(s) queued", batch.size());
 		CoinFlipOverlay.INSTANCE.enqueue(batch);
@@ -764,7 +750,7 @@ public final class ChatFilter {
 		}
 
 		// Enchanted books are always shown without the "Enchanted Book (...)" wrapper.
-		rest = Prices.unwrapEnchantedBook(rest);
+		rest = ItemNames.unwrapEnchantedBook(rest);
 
 		return rest.isEmpty() ? "item" : rest;
 	}

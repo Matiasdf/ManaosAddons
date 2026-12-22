@@ -16,6 +16,8 @@ public final class I18n {
 	public static String tabCoin() { return tr("50/50", "50/50"); }
 	public static String tabItems() { return tr("Drops", "Drops"); }
 	public static String tabHistory() { return tr("Historial", "History"); }
+	public static String tabVanguard() { return tr("Vanguard", "Vanguard"); }
+	public static String tabRagnarock() { return tr("Ragnarock", "Ragnarock"); }
 	public static String tabBoop() { return tr("Boop", "Boop"); }
 	public static String tabInfo() { return tr("Info", "Info"); }
 	public static String tabLanguage() { return tr("Idioma", "Language"); }
@@ -23,6 +25,8 @@ public final class I18n {
 	public static String titleCoin() { return tr("Moneda 50/50", "50/50 Coin"); }
 	public static String titleItems() { return tr("Drops del 50/50", "50/50 Drops"); }
 	public static String titleHistory() { return tr("Historial", "History"); }
+	public static String titleVanguard() { return tr("Vanguard Party", "Vanguard Party"); }
+	public static String titleRagnarock() { return tr("Ragnarock", "Ragnarock"); }
 	public static String titleBoop() { return tr("Boop", "Boop"); }
 	public static String titleInfo() { return tr("Info", "Info"); }
 	public static String titleLanguage() { return tr("Idioma", "Language"); }
@@ -30,6 +34,8 @@ public final class I18n {
 	public static String subCoin() { return tr("Opciones de la moneda 50/50", "50/50 coin options"); }
 	public static String subItems() { return tr("Elige qué drops activan la animación", "Choose which drops trigger the animation"); }
 	public static String subHistory() { return tr("Duplicados y borrados por item", "Duplicated and deleted per item"); }
+	public static String subVanguard() { return tr("Aviso e invitaciones automáticas de Vanguard", "Vanguard announcement and automatic invites"); }
+	public static String subRagnarock() { return tr("HUD y textos de la habilidad Ragnarock", "Ragnarock ability HUD and texts"); }
 	public static String subBoop() { return tr("Tarjeta y sonido de boop", "Boop card and sound"); }
 	public static String subInfo() { return tr("Comandos y archivos", "Commands and files"); }
 	public static String subLanguage() { return tr("Cambia el idioma de todo el mod", "Change the language of the whole mod"); }
@@ -59,12 +65,36 @@ public final class I18n {
 	public static String boopVolume() { return tr("Volumen Boop", "Boop volume"); }
 	public static String boopVolumeDesc() { return tr("Volumen propio del sonido de boop", "Own volume for the boop sound"); }
 
+	// Vanguard
+	public static String vanguardEnabled() { return tr("Vanguard Party", "Vanguard Party"); }
+	public static String vanguardEnabledDesc() { return tr("Detecta el mineshaft, avisa en guild e invita automáticamente", "Detects the mineshaft, announces in guild and invites automatically"); }
+	public static String vanguardDetect() { return tr("Detección", "Detection"); }
+	public static String vanguardWindow() { return tr("Ventana", "Window"); }
+	public static String vanguardMax() { return tr("Máximo invites", "Max invites"); }
+	public static String vanguardWords() { return tr("Palabras", "Words"); }
+
+	// Ragnarock
+	public static String ragEnabled() { return tr("Ragnarock", "Ragnarock"); }
+	public static String ragEnabledDesc() { return tr("Muestra el HUD al sostener la habilidad 3s", "Shows the HUD after holding the ability for 3s"); }
+	public static String ragText() { return tr("Texto", "Text"); }
+	public static String ragTextDuration() { return tr("Duración texto (s)", "Text duration (s)"); }
+	public static String ragShowBuff() { return tr("Conteo de daño (10s)", "Damage countdown (10s)"); }
+	public static String ragShowBuffDesc() { return tr("Muestra el conteo atrás de los 10s de efecto", "Shows the countdown for the 10s buff"); }
+	public static String ragShowCooldown() { return tr("Mostrar cooldown", "Show cooldown"); }
+	public static String ragCooldownLabel() { return tr("Cooldown (s)", "Cooldown (s)"); }
+	public static String ragCooldownDesc() { return tr("Muestra y ajusta el cooldown (20s por defecto)", "Shows and adjusts the cooldown (20s default)"); }
+	public static String ragDragHud() { return tr("Arrastrar HUD", "Drag HUD"); }
+	public static String ragDragTitle() { return tr("Arrastrar HUD de Ragnarock", "Drag Ragnarock HUD"); }
+	public static String ragDragHint() { return tr("Arrastra el texto a cualquier parte de la pantalla", "Drag the text anywhere on the screen"); }
+	public static String ragDragSave() { return tr("Guardar posición", "Save position"); }
+	public static String ragBuff(double seconds) { return tr("Daño: ", "Damage: ") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)); }
+	public static String ragCooldown(double seconds) { return tr("Cooldown: ", "Cooldown: ") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)); }
+
 	// Info
 	public static String infoMenu() { return tr("Menú", "Menu"); }
 	public static String infoStop() { return tr("Stop efectos", "Stop effects"); }
 	public static String infoHistory() { return tr("Historial", "History"); }
 	public static String infoConfig() { return tr("Config", "Config"); }
-	public static String infoList() { return tr("Lista items", "Item list"); }
 
 	// History
 	public static String session() { return tr("Sesión", "Session"); }

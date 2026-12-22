@@ -45,7 +45,7 @@ PASO 2b - Probar VARIOS items a la vez
 -------------------------------------
   Hypixel puede mandar varios resultados en el mismo instante. El mod los
   oculta todos y los pone en FILA: se gira una moneda por cada uno, uno
-  detras de otro (primero el mas caro).
+  detras de otro (en el orden en que llegan).
 
   Para probarlo sin Hypixel, necesitas dos bloques de comandos seguidos:
 
@@ -61,42 +61,21 @@ PASO 2b - Probar VARIOS items a la vez
 
   Resultado esperado:
      - Aparece "+1 more" arriba de la moneda (hay otro esperando).
-     - Primero sale la moneda del Necron's Handle (429M, mas caro).
-     - Cuando aterriza, el mensaje del Handle vuelve al chat.
-     - Despues sale la moneda del Dirt.
+     - Primero sale la moneda del Dirt.
      - Cuando aterriza, el mensaje del Dirt vuelve al chat.
+     - Despues sale la moneda del Necron's Handle.
+     - Cuando aterriza, el mensaje del Handle vuelve al chat.
 
   Si ambos salen al mismo instante, veras los dos resultados en fila, no
   superpuestos.
 
 
 
-PRECIOS Y ORDEN
----------------
-  El archivo que decide cual es "el mas caro" es:
-
-     %APPDATA%\.minecraft\config\cointoss\prices.txt
-
-  Se crea solo la primera vez que abris el juego con este mod y se puede
-  editar con el juego abierto: se recarga en el siguiente 50/50.
-
-  Ya viene cargada con tu lista aproximada (366 items). Formato:
-
-     Divan's Alloy = 1650000000
-     Necron's Handle = 429000000
-     Shattered Locket = 632000000
-
-  - Solo importa el orden (mas numero = mas caro).
-  - Si una linea no lleva "=", se usa el orden del archivo.
-  - No distingue mayusculas e ignora apostrofes, guiones, estrellas y
-     prefijos de reforge ("Heroic Necron's Handle" encuentra el Handle).
-  - Los items que no estan en la lista valen 0.
-  - Hay una copia de referencia en esta misma carpeta (prices.txt).
-
-  OJO: tu lista no incluye Hyperion ni Terminator. Si los usas en el 50/50,
-  agregalos con un precio aproximado, por ejemplo:
-     Hyperion = 2000000000
-     Terminator = 1500000000
+ORDEN DE RESULTADOS
+-------------------
+  Si Hypixel manda varios resultados juntos, el mod los oculta y muestra
+  una moneda por cada uno, en el orden en que llegaron. Ya no existe la
+  lista de precios (prices.txt): se elimino del mod.
 
   Nota: si escribes el texto como mensaje normal de chat (sin /tellraw),
   NO se oculta, porque eso es chat de jugador normal. El mod solo filtra

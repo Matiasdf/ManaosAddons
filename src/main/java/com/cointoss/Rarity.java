@@ -46,7 +46,7 @@ public final class Rarity {
 				put("Smite VI", ChatFormatting.BLUE);
 		put("Scythe Blade", ChatFormatting.GOLD);
 		put("Warden Heart", ChatFormatting.GOLD);
-		put("Revenant Horror Skull", ChatFormatting.DARK_PURPLE);
+		put("Revenant Fragment", ChatFormatting.DARK_PURPLE);
 		// user-added
 		put("Shredded Sinew", ChatFormatting.GOLD);
 		put("Severed Hand", ChatFormatting.GOLD);
@@ -63,6 +63,7 @@ public final class Rarity {
 		put("Tarantula Artifact", ChatFormatting.DARK_PURPLE);
 		put("Digested Mosquito", ChatFormatting.GOLD);
 		put("Bite Rune", ChatFormatting.BLUE);
+		put("Tarantula Fragment", ChatFormatting.DARK_PURPLE);
 
 		// --- Sven Packmaster ---
 		put("Wolf Tooth", ChatFormatting.GREEN);
@@ -73,6 +74,7 @@ public final class Rarity {
 		put("Red Claw Egg", ChatFormatting.DARK_PURPLE);
 		put("Couture Rune", ChatFormatting.GOLD);
 		put("Overflux Capacitor", ChatFormatting.DARK_PURPLE);
+		put("Sven Fragment", ChatFormatting.DARK_PURPLE);
 		put("Grizzly Bait", ChatFormatting.BLUE);
 		put("Wolf Talisman", ChatFormatting.GREEN);
 		put("Wolf Ring", ChatFormatting.BLUE);
@@ -84,6 +86,7 @@ public final class Rarity {
 		put("Twilight Arrow Poison", ChatFormatting.GREEN);
 		put("Absolute Ender Pearl", ChatFormatting.BLUE);
 		put("Judgement Core", ChatFormatting.GOLD);
+		put("Voidgloom Fragment", ChatFormatting.DARK_PURPLE);
 		put("Sinful Dice", ChatFormatting.DARK_PURPLE);
 		put("End Rune", ChatFormatting.DARK_PURPLE);
 		put("Etherwarp Merger", ChatFormatting.GOLD);
@@ -105,6 +108,7 @@ public final class Rarity {
 		put("Fire Aspect III", ChatFormatting.WHITE);
 		put("Duplex I", ChatFormatting.LIGHT_PURPLE);
 		put("Fatal Tempo I", ChatFormatting.GOLD);
+		put("Inferno Fragment", ChatFormatting.DARK_PURPLE);
 		put("Inferno Vertex", ChatFormatting.GOLD);
 		put("Apex", ChatFormatting.LIGHT_PURPLE);
 		put("Gabagool Distillate", ChatFormatting.BLUE);
@@ -787,9 +791,13 @@ public final class Rarity {
 		EXPLICIT.putIfAbsent(norm(name), c);
 	}
 
-	public static ChatFormatting color(String itemName) {
+	/**
+	 * Returns the drop-category rarity colour for an item, or {@code null} when
+	 * the item has no known entry in the rarity table/fallbacks.
+	 */
+	public static ChatFormatting knownColor(String itemName) {
 		String k = norm(itemName);
-		if (k.isEmpty()) return ChatFormatting.WHITE;
+		if (k.isEmpty()) return null;
 		ChatFormatting explicit = EXPLICIT.get(k);
 		if (explicit != null) return explicit;
 
@@ -826,7 +834,13 @@ public final class Rarity {
 		if (k.startsWith("fine ") && k.endsWith(" gemstone")) return ChatFormatting.BLUE; // rare
 		if (k.startsWith("flawed ") && k.endsWith(" gemstone")) return ChatFormatting.GREEN; // uncommon
 		if (k.startsWith("rough ") && k.endsWith(" gemstone")) return ChatFormatting.WHITE; // common
-		return ChatFormatting.WHITE;
+		return null;
+	}
+
+	/** Rarity colour for an item, defaulting to common (white) when unknown. */
+	public static ChatFormatting color(String itemName) {
+		ChatFormatting c = knownColor(itemName);
+		return c == null ? ChatFormatting.WHITE : c;
 	}
 
 	/** Higher = rarer. */
@@ -875,7 +889,7 @@ public final class Rarity {
 		if (v == null) return "";
 		// Drop stack quantities ("Revenant Flesh x2", "Protector Dragon Fragment x3") so
 		// rarity is resolved from the item name itself.
-		String plain = Prices.unwrapEnchantedBook(v).replaceAll("(?i)\\s+x\\d{1,4}\\s*[.!]*$", "");
+		String plain = ItemNames.unwrapEnchantedBook(v).replaceAll("(?i)\\s+x\\d{1,4}\\s*[.!]*$", "");
 		return plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
 	}
 }

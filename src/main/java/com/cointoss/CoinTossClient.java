@@ -20,9 +20,10 @@ public final class CoinTossClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		Config.init();
-		Prices.init();
 		CoinHistory.init();
 		ChatFilter.register();
+		VanguardParty.register();
+		RagnarockHud.register();
 		BoopNotifier.register();
 
 		HudElementRegistry.attachElementAfter(

@@ -37,6 +37,10 @@ public final class ManaosMenuScreen extends Screen {
 	private String cachedSearchQuery = null;
 	private List<ItemCatalog.Item> cachedSearchResults = List.of();
 	private List<ItemCatalog.Item> shownDropItems = null;
+	// Ragnarock tab
+	private EditBox ragTextBox;
+	private EditBox ragDurationBox;
+	private EditBox ragCooldownBox;
 
 	private static final int MENU_W = 560;
 	private static final int MENU_H = 252;
@@ -57,7 +61,7 @@ public final class ManaosMenuScreen extends Screen {
 	public ManaosMenuScreen(Screen parent, int initialTab) {
 		super(Component.literal("Manaos Addons"));
 		this.parent = parent;
-		this.tab = Math.max(0, Math.min(5, initialTab));
+		this.tab = Math.max(0, Math.min(7, initialTab));
 		this.dropsCat = Math.max(0, Config.lastDropsCat);
 		this.dropsGroup = Math.max(0, Config.lastDropsGroup);
 		this.dropsScroll = Math.max(0, Config.lastDropsScroll);
@@ -105,6 +109,75 @@ public final class ManaosMenuScreen extends Screen {
 		dropsSearchBox.setValue(dropQuery);
 		dropsSearchBox.setVisible(false);
 		addRenderableWidget(dropsSearchBox);
+
+		ragTextBox = new EditBox(this.font, 0, 0, 180, 16, Component.literal(""));
+		ragTextBox.setMaxLength(64);
+		ragTextBox.setValue(Config.ragnarockText == null ? "" : Config.ragnarockText);
+		ragTextBox.setResponder(value -> {
+			Config.ragnarockText = value == null ? "" : value;
+			Config.save();
+		});
+		ragTextBox.setVisible(false);
+		addRenderableWidget(ragTextBox);
+
+		ragDurationBox = new EditBox(this.font, 0, 0, 70, 16, Component.literal(""));
+		ragDurationBox.setMaxLength(8);
+		ragDurationBox.setValue(formatSeconds(Config.ragnarockTextSeconds));
+		ragDurationBox.setResponder(value -> {
+			double parsed = RagnarockHud.parseSeconds(value, Double.NaN);
+			if (Double.isFinite(parsed) && parsed >= 0.05) {
+				Config.ragnarockTextSeconds = Math.min(60.0, parsed);
+				Config.save();
+			}
+		});
+		ragDurationBox.setVisible(false);
+		addRenderableWidget(ragDurationBox);
+
+		ragCooldownBox = new EditBox(this.font, 0, 0, 54, 16, Component.literal(""));
+		ragCooldownBox.setMaxLength(8);
+		ragCooldownBox.setValue(formatSeconds(Config.ragnarockCooldownSeconds));
+		ragCooldownBox.setResponder(value -> {
+			double parsed = RagnarockHud.parseSeconds(value, Double.NaN);
+			if (Double.isFinite(parsed) && parsed >= 0.0) {
+				Config.ragnarockCooldownSeconds = Math.min(600.0, parsed);
+				Config.save();
+			}
+		});
+		ragCooldownBox.setVisible(false);
+		addRenderableWidget(ragCooldownBox);
+	}
+
+	private static String formatSeconds(double value) {
+		String s = String.format(java.util.Locale.ROOT, "%.3f", value);
+		while (s.contains(".") && (s.endsWith("0") || s.endsWith("."))) {
+			if (s.endsWith(".")) { s = s.substring(0, s.length() - 1); break; }
+			s = s.substring(0, s.length() - 1);
+		}
+		return s;
+	}
+
+	private EditBox focusedRagBox() {
+		if (ragTextBox != null && ragTextBox.isFocused()) return ragTextBox;
+		if (ragDurationBox != null && ragDurationBox.isFocused()) return ragDurationBox;
+		if (ragCooldownBox != null && ragCooldownBox.isFocused()) return ragCooldownBox;
+		return null;
+	}
+
+	private boolean clickRagBoxIfInside(MouseButtonEvent event, boolean doubled) {
+		if (tab != 4) return false;
+		int mx = (int) event.x();
+		int my = (int) event.y();
+		for (EditBox box : new EditBox[]{ragTextBox, ragDurationBox, ragCooldownBox}) {
+			if (box == null || !box.isVisible()) continue;
+			int sx = box.getX();
+			int sy = box.getY();
+			if (mx >= sx && mx < sx + box.getWidth() && my >= sy && my < sy + box.getHeight()) {
+				this.setFocused(box);
+				box.mouseClicked(event, doubled);
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override
@@ -120,6 +193,17 @@ public final class ManaosMenuScreen extends Screen {
 			}
 			if (dropsSearchBox.keyPressed(event)) return true;
 			return true;
+		}
+		if (tab == 4) {
+			EditBox focused = focusedRagBox();
+			if (focused != null) {
+				if (event.isEscape()) {
+					this.setFocused(null);
+					return true;
+				}
+				if (focused.keyPressed(event)) return true;
+				return true;
+			}
 		}
 		return super.keyPressed(event);
 	}
@@ -140,7 +224,13 @@ public final class ManaosMenuScreen extends Screen {
 				return true;
 			}
 		}
+		if (clickRagBoxIfInside(event, doubled)) {
+			return true;
+		}
 		if (dropsSearchBox != null && dropsSearchBox.isFocused()) {
+			this.setFocused(null);
+		}
+		if (focusedRagBox() != null) {
 			this.setFocused(null);
 		}
 		boolean modal = (pendingDeleteHistoryName != null) || pendingPlusDupName != null || pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null || confirmClearHistory;
@@ -204,9 +294,21 @@ public final class ManaosMenuScreen extends Screen {
 			case 100 -> { tab = 0; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
 			case 116 -> { tab = 1; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Drops
 			case 103 -> { tab = 2; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // History
-			case 101 -> { tab = 3; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Boop
-			case 102 -> { tab = 4; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Info
-			case 115 -> { tab = 5; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Language
+			case 117 -> { tab = 3; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Vanguard
+			case 118 -> { tab = 4; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Ragnarock
+			case 101 -> { tab = 5; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Boop
+			case 102 -> { tab = 6; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Info
+			case 115 -> { tab = 7; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Language
+			case 300 -> { Config.vanguardEnabled = !Config.vanguardEnabled; Config.save(); }
+			case 301 -> { Config.ragnarockEnabled = !Config.ragnarockEnabled; Config.save(); }
+			case 302 -> { Config.ragnarockShowBuff = !Config.ragnarockShowBuff; Config.save(); }
+			case 303 -> { Config.ragnarockShowCooldown = !Config.ragnarockShowCooldown; Config.save(); }
+			case 304 -> {
+				saveMenuState();
+				if (this.minecraft != null) {
+					this.minecraft.setScreenAndShow(new RagnarockHudPositionScreen(this));
+				}
+			}
 			case 104 -> { historyPage = Math.max(0, historyPage - 1); confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
 			case 105 -> { historyPage++; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
 			case 200 -> { dropsCat = Math.max(0, dropsCat - 1); dropsGroup = 0; dropsScroll = 0; saveMenuState(); }
@@ -334,6 +436,11 @@ public final class ManaosMenuScreen extends Screen {
 			dropsSearchBox.setVisible(tab == 1);
 			if (tab != 1 && dropsSearchBox.isFocused()) this.setFocused(null);
 		}
+		boolean ragTab = tab == 4;
+		if (ragTextBox != null) ragTextBox.setVisible(ragTab);
+		if (ragDurationBox != null) ragDurationBox.setVisible(ragTab);
+		if (ragCooldownBox != null) ragCooldownBox.setVisible(ragTab);
+		if (!ragTab && focusedRagBox() != null) this.setFocused(null);
 		int x = mx();
 		int y = my();
 
@@ -354,11 +461,13 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, y + 48, SIDEBAR_W - 16, 20, I18n.tabCoin(), tab == 0, 100);
 		drawTab(graphics, x + 8, y + 72, SIDEBAR_W - 16, 20, I18n.tabItems(), tab == 1, 116);
 		drawTab(graphics, x + 8, y + 96, SIDEBAR_W - 16, 20, I18n.tabHistory(), tab == 2, 103);
-		drawTab(graphics, x + 8, y + 120, SIDEBAR_W - 16, 20, I18n.tabBoop(), tab == 3, 101);
+		drawTab(graphics, x + 8, y + 120, SIDEBAR_W - 16, 20, I18n.tabVanguard(), tab == 3, 117);
+		drawTab(graphics, x + 8, y + 144, SIDEBAR_W - 16, 20, I18n.tabRagnarock(), tab == 4, 118);
+		drawTab(graphics, x + 8, y + 168, SIDEBAR_W - 16, 20, I18n.tabBoop(), tab == 5, 101);
 		// Info abajo, separado
-		drawTab(graphics, x + 8, y + 192, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 4, 102);
+		drawTab(graphics, x + 8, y + 192, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 6, 102);
 		// Idioma/Language justo debajo de Info
-		drawTab(graphics, x + 8, y + 216, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 5, 115);
+		drawTab(graphics, x + 8, y + 216, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 7, 115);
 		Paint.text(graphics, this.font, "v1.1.3", x + 12, y + MENU_H - 12, MUTED, false, 0);
 
 		// Header/content area
@@ -385,14 +494,17 @@ public final class ManaosMenuScreen extends Screen {
 		} else if (tab == 2) {
 			drawHistory(graphics, cx, rowY, cw);
 		} else if (tab == 3) {
+			drawVanguard(graphics, cx, rowY, cw);
+		} else if (tab == 4) {
+			drawRagnarock(graphics, cx, rowY, cw);
+		} else if (tab == 5) {
 			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.boopNotifier(), I18n.boopNotifierDesc(), Config.boopEnabled, 6);
 			rowY = drawSliderRow(graphics, cx, rowY, cw, I18n.boopVolume(), I18n.boopVolumeDesc(), Config.boopVolumePercent, 100, "%", 7);
-		} else if (tab == 4) {
+		} else if (tab == 6) {
 			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoMenu(), "/ma o /manaosaddons");
 			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoStop(), "/coinstop");
 			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoHistory(), "/coinhistorial");
 			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoConfig(), "config/cointoss/config.txt");
-			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoList(), "config/cointoss/prices.txt");
 		} else {
 			Paint.fittedText(graphics, this.font, I18n.currentLanguage() + ": " + I18n.languageName(), cx + 8, rowY + 8, Math.max(10, cw - 16), TEXT, false, 0);
 			Paint.fittedText(graphics, this.font, I18n.languageHint(), cx + 8, rowY + 20, Math.max(10, cw - 16), MUTED, false, 0);
@@ -434,9 +546,11 @@ public final class ManaosMenuScreen extends Screen {
 		return switch (tab) {
 			case 1 -> I18n.titleItems();
 			case 2 -> I18n.titleHistory();
-			case 3 -> I18n.titleBoop();
-			case 4 -> I18n.titleInfo();
-			case 5 -> I18n.titleLanguage();
+			case 3 -> I18n.titleVanguard();
+			case 4 -> I18n.titleRagnarock();
+			case 5 -> I18n.titleBoop();
+			case 6 -> I18n.titleInfo();
+			case 7 -> I18n.titleLanguage();
 			default -> I18n.titleCoin();
 		};
 	}
@@ -445,12 +559,64 @@ public final class ManaosMenuScreen extends Screen {
 		return switch (tab) {
 			case 1 -> I18n.subItems();
 			case 2 -> I18n.subHistory();
-			case 3 -> I18n.subBoop();
-			case 4 -> I18n.subInfo();
-			case 5 -> I18n.subLanguage();
+			case 3 -> I18n.subVanguard();
+			case 4 -> I18n.subRagnarock();
+			case 5 -> I18n.subBoop();
+			case 6 -> I18n.subInfo();
+			case 7 -> I18n.subLanguage();
 			default -> I18n.subCoin();
 		};
 	}
+
+	/** Vanguard tab: enable toggle + summary rows. */
+	private void drawVanguard(GuiGraphicsExtractor g, int x, int y, int w) {
+		int rowY = drawToggleRow(g, x, y, w, I18n.vanguardEnabled(), I18n.vanguardEnabledDesc(), Config.vanguardEnabled, 300);
+		rowY = drawInfoRow(g, x, rowY, w, I18n.vanguardDetect(), "SkyHanni Vanguard mineshaft");
+		rowY = drawInfoRow(g, x, rowY, w, I18n.vanguardWindow(), "50s");
+		rowY = drawInfoRow(g, x, rowY, w, I18n.vanguardMax(), "3");
+		rowY = drawInfoRow(g, x, rowY, w, I18n.vanguardWords(), "inv / invita / yo");
+	}
+
+	/** Ragnarock tab: text/duration/cooldown controls and draggable HUD button. */
+	private void drawRagnarock(GuiGraphicsExtractor g, int x, int y, int w) {
+		int rowY = drawToggleRow(g, x, y, w, I18n.ragEnabled(), I18n.ragEnabledDesc(), Config.ragnarockEnabled, 301);
+		int rowH = 26;
+
+		// Text + duration
+		drawRound(g, x, rowY, w, rowH, PANEL);
+		drawOutline(g, x, rowY, w, rowH, 0xFF2A2D31);
+		Paint.fittedText(g, this.font, I18n.ragText(), x + 8, rowY + 9, 60, TEXT, false, 0);
+		if (ragTextBox != null) {
+			ragTextBox.setX(x + 70);
+			ragTextBox.setY(rowY + 5);
+			ragTextBox.setWidth(160);
+			ragTextBox.setHeight(16);
+		}
+		if (ragDurationBox != null) {
+			ragDurationBox.setX(x + w - ragDurationBox.getWidth() - 8);
+			ragDurationBox.setY(rowY + 5);
+			ragDurationBox.setHeight(16);
+		}
+		Paint.rightFittedText(g, this.font, I18n.ragTextDuration(), x + w - 70 - 8, rowY + 9, 90, MUTED, false, 0);
+		rowY += rowH + 4;
+
+		rowY = drawToggleRow(g, x, rowY, w, I18n.ragShowCooldown(), I18n.ragCooldownDesc(), Config.ragnarockShowCooldown, 303);
+
+		// Cooldown seconds box
+		drawRound(g, x, rowY, w, rowH, PANEL);
+		drawOutline(g, x, rowY, w, rowH, 0xFF2A2D31);
+		Paint.fittedText(g, this.font, I18n.ragCooldownLabel(), x + 8, rowY + 9, w - 80, TEXT, false, 0);
+		if (ragCooldownBox != null) {
+			ragCooldownBox.setX(x + w - ragCooldownBox.getWidth() - 8);
+			ragCooldownBox.setY(rowY + 5);
+			ragCooldownBox.setHeight(16);
+		}
+		rowY += rowH + 4;
+
+		drawButton(g, x, rowY, Math.max(150, this.font.width(I18n.ragDragHud()) + 24), 20, I18n.ragDragHud(), false, 304);
+	}
+
+	/** Ragnarock tab has its own edit boxes; place them before the parent renders them. */
 
 	/** History list. Duplicated controls on left, deleted controls on right. + then -. Scrollable (no pages). */
 	private void drawHistory(GuiGraphicsExtractor g, int x, int y, int w) {

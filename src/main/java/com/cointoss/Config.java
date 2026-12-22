@@ -37,6 +37,19 @@ public final class Config {
 	public static String lastHistoryScope = "TOTAL"; // SESSION | TOTAL
 	public static int lastHistoryPage = 0;
 
+	// Vanguard party mechanic
+	public static boolean vanguardEnabled = true;
+
+	// Ragnarock mechanic
+	public static boolean ragnarockEnabled = true;
+	public static String ragnarockText = "Casted!";
+	public static double ragnarockTextSeconds = 1.5; // supports milliseconds, e.g. 0.2
+	public static boolean ragnarockShowBuff = true;
+	public static boolean ragnarockShowCooldown = true;
+	public static double ragnarockCooldownSeconds = 20.0;
+	public static int ragnarockHudX = -1; // -1 => default centered position
+	public static int ragnarockHudY = -1;
+
 	private Config() {
 	}
 
@@ -78,13 +91,26 @@ public final class Config {
 			language = getString(map, "language", language);
 			if (!"en".equalsIgnoreCase(language)) language = "es";
 			loadDisabledItems(map.get("disableditems"));
-			lastMenuTab = clampInt(getInt(map, "lastMenuTab", lastMenuTab), 0, 5);
+			lastMenuTab = clampInt(getInt(map, "lastMenuTab", lastMenuTab), 0, 7);
 			lastDropsCat = Math.max(0, getInt(map, "lastDropsCat", lastDropsCat));
 			lastDropsGroup = Math.max(0, getInt(map, "lastDropsGroup", lastDropsGroup));
 			lastDropsScroll = Math.max(0, getInt(map, "lastDropsScroll", lastDropsScroll));
 			String hs = getString(map, "lastHistoryScope", lastHistoryScope);
 			lastHistoryScope = "SESSION".equalsIgnoreCase(hs) ? "SESSION" : "TOTAL";
 			lastHistoryPage = Math.max(0, getInt(map, "lastHistoryPage", lastHistoryPage));
+
+			vanguardEnabled = getBool(map, "vanguardEnabled", vanguardEnabled);
+
+			ragnarockEnabled = getBool(map, "ragnarockEnabled", ragnarockEnabled);
+			ragnarockText = getString(map, "ragnarockText", ragnarockText);
+			ragnarockTextSeconds = clampDouble(getDouble(map, "ragnarockTextSeconds", ragnarockTextSeconds), 0.05, 60.0);
+			ragnarockShowBuff = getBool(map, "ragnarockShowBuff", ragnarockShowBuff);
+			ragnarockShowCooldown = getBool(map, "ragnarockShowCooldown", ragnarockShowCooldown);
+			ragnarockCooldownSeconds = clampDouble(getDouble(map, "ragnarockCooldownSeconds", ragnarockCooldownSeconds), 0.0, 600.0);
+			int rx = getInt(map, "ragnarockHudX", ragnarockHudX);
+			int ry = getInt(map, "ragnarockHudY", ragnarockHudY);
+			ragnarockHudX = rx < 0 ? -1 : rx;
+			ragnarockHudY = ry < 0 ? -1 : ry;
 		} catch (IOException e) {
 			LOGGER.warn("Could not read config", e);
 		}
@@ -110,7 +136,16 @@ public final class Config {
 					+ "lastDropsGroup=" + lastDropsGroup + "\n"
 					+ "lastDropsScroll=" + lastDropsScroll + "\n"
 					+ "lastHistoryScope=" + lastHistoryScope + "\n"
-					+ "lastHistoryPage=" + lastHistoryPage + "\n";
+					+ "lastHistoryPage=" + lastHistoryPage + "\n"
+					+ "vanguardEnabled=" + vanguardEnabled + "\n"
+					+ "ragnarockEnabled=" + ragnarockEnabled + "\n"
+					+ "ragnarockText=" + (ragnarockText == null ? "" : ragnarockText) + "\n"
+					+ "ragnarockTextSeconds=" + ragnarockTextSeconds + "\n"
+					+ "ragnarockShowBuff=" + ragnarockShowBuff + "\n"
+					+ "ragnarockShowCooldown=" + ragnarockShowCooldown + "\n"
+					+ "ragnarockCooldownSeconds=" + ragnarockCooldownSeconds + "\n"
+					+ "ragnarockHudX=" + ragnarockHudX + "\n"
+					+ "ragnarockHudY=" + ragnarockHudY + "\n";
 			Files.writeString(file, out, StandardCharsets.UTF_8);
 		} catch (IOException e) {
 			LOGGER.warn("Could not save config", e);
@@ -191,15 +226,7 @@ public final class Config {
 		if (name == null) return "";
 		String cached = NORM_CACHE.get(name);
 		if (cached != null) return cached;
-		String unwrapped = Prices.unwrapEnchantedBook(name);
-		String s = unwrapped.toLowerCase(java.util.Locale.ROOT).replace('\u00a0', ' ').replaceAll("[^a-z0-9]+", " ").trim();
-		s = s.replaceAll("\\b1\\b$", "i");
-		s = s.replaceAll("\\b2\\b$", "ii");
-		s = s.replaceAll("\\b3\\b$", "iii");
-		s = s.replaceAll("\\b4\\b$", "iv");
-		s = s.replaceAll("\\b5\\b$", "v");
-		s = s.replaceAll("\\b6\\b$", "vi");
-		s = s.replaceAll("\\b7\\b$", "vii");
+		String s = ItemNames.normalizeKey(name);
 		if (NORM_CACHE.size() >= NORM_CACHE_LIMIT) NORM_CACHE.clear();
 		NORM_CACHE.put(name, s);
 		return s;
@@ -226,7 +253,22 @@ public final class Config {
 		return v == null ? def : v.trim();
 	}
 
+	private static double getDouble(Map<String, String> map, String key, double def) {
+		String v = map.get(key.toLowerCase());
+		if (v == null) return def;
+		try {
+			double parsed = Double.parseDouble(v.replace(',', '.'));
+			return Double.isFinite(parsed) ? parsed : def;
+		} catch (NumberFormatException e) {
+			return def;
+		}
+	}
+
 	private static int clampInt(int v, int min, int max) {
+		return Math.max(min, Math.min(max, v));
+	}
+
+	private static double clampDouble(double v, double min, double max) {
 		return Math.max(min, Math.min(max, v));
 	}
 }

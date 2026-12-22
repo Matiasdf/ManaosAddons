@@ -5,9 +5,9 @@
 - `WOMP WOMP! You just DELETED a ...` → the coin spins and lands on a red **X**.
 - `JACKPOT! You just DOUBLED a ...` → the coin spins and lands on a green **$**.
 
-The original result messages are hidden **only on your client** while the coin is spinning. When the coin lands and the result is shown, the **original message is posted back to chat**. The mod **does not send any packets** or automate anything (except optional `/pc` and `/gc` announcements that you explicitly enable). It is purely visual + local sound.
+The original result messages are hidden **only on your client** while the coin is spinning. When the coin lands and the result is shown, the **original message is posted back to chat**. Apart from the optional `/pc` and `/gc` announcements, the Vanguard guild notice/party invites, and the Boop notifier, the mod does not send commands or automate gameplay.
 
-If Hypixel sends **multiple results at once**, they are queued and animated **one by one** (most expensive first). Each one is posted back to chat when it lands (see [Prices](#prices)).
+If Hypixel sends **multiple results at once**, they are queued and animated **one by one** in the order received. Each one is posted back to chat when it lands.
 
 ## Requirements
 
@@ -29,7 +29,10 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 - Drop names always use their real rarity colour while the coin spins and when the result lands (dragon fragments are Epic, stacked drops such as slayer drops keep their rarity colour).
 - Local result history (session/total), showing up to 5 items at once and scrollable.
 - Selectable drops screen: choose which 50/50 items trigger the animation (saved across restarts), with a search box to find any drop and toggle it.
-- Optional party/guild announce (`/pc`, and `/gc` 1 second after `/pc` when both are enabled). Ender Dragon announcements keep their rarity (`EPIC` / `LEGENDARY`).
+- Optional party/guild announce (`/pc`, and `/gc` 1 second after `/pc` when both are enabled). Ender Dragon announcements and result messages keep their rarity (`EPIC` / `LEGENDARY`).
+- Vanguard helper: detects `[SkyHanni] You entered a Vanguard mineshaft!`, sends a guild notice once, and during the next 50 seconds automatically party-invites (1 second after the message) players asking with `inv`/`invita...` or `yo...`, up to 3 people.
+- Ragnarock HUD: after holding the Ragnarock ability for 3 seconds, shows a customizable `Casted!` text with configurable duration (supports milliseconds), optional 10s damage countdown and optional cooldown timer. The HUD can be dragged anywhere and its position is saved.
+- Curated drops catalog with Slayer fragments (`Revenant`, `Tarantula`, `Sven`, `Voidgloom`, `Inferno`) and no external price list.
 - Boop notifier: shows the `boop.png` image with a pink `Boop!` caption when someone boops you, and plays its own local boop sound.
 - In-game menu with Spanish/English language switch; remembers the last tab and menu location across restarts.
 - Coin and Boop volume sliders separate from Minecraft's volume.
@@ -48,7 +51,9 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 | --- | --- | --- |
 | Mod entrypoint | `src/main/java/com/cointoss/CoinTossClient.java` | Registers chat filter, HUD overlay, commands, and config loading. |
 | Detection | `src/main/java/com/cointoss/ChatFilter.java` | Listens to server messages, detects `WOMP WOMP!` / `JACKPOT!`, extracts the item name, hides the message, groups bursts, and replays it to chat on landing. |
-| Prices | `src/main/java/com/cointoss/Prices.java` | Reads `config/cointoss/prices.txt` and sorts bursts by value. |
+| Item names | `src/main/java/com/cointoss/ItemNames.java` | Normalizes and cleans item names (glyphs, enchanted-book wrappers). |
+| Vanguard | `src/main/java/com/cointoss/VanguardParty.java` | Mineshaft detection, guild notice and delayed party invites. |
+| Ragnarock | `src/main/java/com/cointoss/RagnarockHud.java` / `RagnarockHudPositionScreen.java` | Hold detection, configurable HUD and draggable saved position. |
 | Animation | `src/main/java/com/cointoss/CoinFlipOverlay.java` | Result queue, coin drawing, spin/landing animation, effects, and result labels. |
 | Drawing | `src/main/java/com/cointoss/Paint.java` | Color, shape, and text helpers. |
 | Sound | `src/main/java/com/cointoss/Sfx.java` / `DirectAudio.java` | Local slot-like ticks and win/loss sounds, played with mod-controlled volume. |
@@ -92,41 +97,23 @@ In a world with cheats enabled, you can simulate the messages with system comman
 
 The message should disappear from chat, the coin should appear, and when it lands the message should return to chat.
 
-## Prices
+## Burst order
 
 When Hypixel sends **multiple results at once** (several items in the same burst),
 the mod hides all of them, queues them, and shows **one coin per result**, one
-after another. The queue order is most expensive to least expensive.
+after another in the order they arrived.
 
 When each coin lands, its original message is posted back to chat (at the same
 moment the result is shown).
 
-The order is defined in `config/cointoss/prices.txt`, which is created automatically
-the first time you launch the game with the mod. It can be edited **while the game is open**:
-it reloads on the next 50/50. The bundled file includes the user-provided approximate list.
-
-```txt
-# Item name = price
-Shattered Locket = 632000000
-Necron's Handle = 429000000
-Shadow Warp = 201000000
-```
-
-- Only the **order** matters; the numbers can be whatever you want.
-- If a line does **not** include `=`, the file order is used (top = most expensive).
-- Matching is case-insensitive and ignores apostrophes, hyphens, stars, and reforge
-  prefixes: `⚚ Heroic Necron's Handle ✪✪✪✪✪` also matches `Necron's Handle`.
-- Items not in the list are worth 0; if a burst contains multiple unknowns, wins are shown before losses.
-- Names with levels accept numbers or Roman numerals (`Chimera 1` / `Chimera I`).
-- `Hyperion` and `Terminator` were not included in the original list: add them with an
-  approximate value if you use them.
-
 Burst rules:
 
 1. Messages arriving within **2 seconds** (from the first detected message) are grouped.
-2. They are sorted from **most expensive to least expensive** and animated in a queue.
+2. They are animated in a queue in arrival order.
 3. When each coin lands, its original message appears in chat.
 4. If there are more items in the queue, the overlay shows the next item(s) on the side.
+
+The old `prices.txt` list and price-based sorting were removed.
 
 ## Build
 

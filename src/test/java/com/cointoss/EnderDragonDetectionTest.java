@@ -93,10 +93,10 @@ public final class EnderDragonDetectionTest {
 		Component epicOut = ChatFilter.colorize(epicWin);
 		Component legOut = ChatFilter.colorize(legWin);
 
-		assertEq("colorize(epic) shows plain Ender Dragon", true,
-				epicOut.getString().endsWith("a Ender Dragon") && !epicOut.getString().contains("Epic "));
-		assertEq("colorize(leg) shows plain Ender Dragon", true,
-				legOut.getString().endsWith("a Ender Dragon") && !legOut.getString().contains("Legendary "));
+		assertEq("colorize(epic) includes rarity", true,
+				epicOut.getString().endsWith("a EPIC Ender Dragon"));
+		assertEq("colorize(leg) includes rarity", true,
+				legOut.getString().endsWith("a LEGENDARY Ender Dragon"));
 		assertEq("colorize(epic) item color", "dark_purple", colorOfSegment(epicOut, "Ender Dragon"));
 		assertEq("colorize(leg) item color", "gold", colorOfSegment(legOut, "Ender Dragon"));
 		assertEq("configKey(Epic Ender Dragon)", "Epic Ender Dragon", ChatFilter.configKey("Epic Ender Dragon"));

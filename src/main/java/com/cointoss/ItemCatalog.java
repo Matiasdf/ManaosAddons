@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * Curated catalog of 50/50-relevant SkyBlock items, grouped for the menu.
- * Names must match the configured/known item names (Prices normalize handles minor differences).
+ * Names must match the configured/known item names.
  */
 public final class ItemCatalog {
 	public record Item(String name, String source) { public Item(String name){ this(name,""); } }
@@ -77,12 +77,12 @@ public final class ItemCatalog {
 
 	/** True when the item exists in the drops catalog. */
 	public static boolean contains(String itemName) {
-		String k = Prices.PricesKey.normalize(itemName);
+		String k = Config.normItem(itemName);
 		if (k.isEmpty()) return false;
 		for (Category c : categories()) {
 			for (Group g : c.groups()) {
 				for (Item it : g.items()) {
-					if (k.equals(Prices.PricesKey.normalize(it.name()))) return true;
+					if (k.equals(Config.normItem(it.name()))) return true;
 				}
 			}
 		}
@@ -109,7 +109,7 @@ public final class ItemCatalog {
 		out.add(c("Slayers", "Slayers",
 			go("Revenant Horror", "Revenant Horror", "Zombie Slayer (Revenant Horror)",
 				i("Matcha Dye"), i("Warden Heart"), i("Severed Hand"), i("Shredded Sinew"), i("Scythe Blade"), i("Festering Maggot"),
-				i("Revenant Horror Skull"), i("Revenant Catalyst"), i("Smite VI"),
+				i("Revenant Catalyst"), i("Revenant Fragment"), i("Smite VI"),
 				i("Beheaded Horror"), i("Undead Catalyst"), i("Pestilence Rune"), i("Revenant Viscera"), i("Foul Flesh"), i("Revenant Flesh"),
 				i("Paragon Shard")),
 			go("Tarantula Broodfather", "Tarantula Broodfather", "Spider Slayer (Tarantula Broodfather)",
@@ -124,6 +124,7 @@ public final class ItemCatalog {
 				i("Bane of Arthropods VI"),
 				i("Fly Swatter"),
 				i("Tarantula Talisman"),
+				i("Tarantula Fragment"),
 				i("Darkness Within Rune"),
 				i("Tarantula Catalyst"),
 				i("Spider Catalyst"),
@@ -148,6 +149,7 @@ public final class ItemCatalog {
 				i("Weak Wolf Catalyst"),
 				i("Hound"),
 				i("Travel Scroll to the Howling Cave"),
+				i("Sven Fragment"),
 				i("Ever Regenerating Heart"),
 				i("Red Claw Egg"),
 				i("Paragon Shard"),
@@ -171,6 +173,7 @@ public final class ItemCatalog {
 				i("Pocket Espresso Machine"),
 				i("End Rune"),
 				i("Handy Blood Chalice"),
+				i("Voidgloom Fragment"),
 				i("Sinful Dice"),
 				i("Void Conqueror Enderman Skin"),
 				i("Endersnake Rune"),
@@ -196,6 +199,7 @@ public final class ItemCatalog {
 				i("Scorched Books"),
 				i("Duplex I"),
 				i("Inferno Demonlord Shard"),
+				i("Inferno Fragment"),
 				i("Lavatears Rune"),
 				i("Mana Disintegrator"),
 				i("Kelvin Inverter"),
@@ -549,32 +553,6 @@ out.add(c("Mineshaft / Cadáveres", "Mineshaft / Frozen Corpses",
 				i("Scatha"))
 		));
 
-		out.add(buildAllKnownCategory());
 		return out;
-	}
-
-	private static Category buildAllKnownCategory() {
-		java.util.List<String> keys = Prices.names();
-		java.util.ArrayList<String> displays = new java.util.ArrayList<>();
-		for (String k : keys) {
-			if (k == null || k.trim().isEmpty()) continue;
-			displays.add(Prices.displayName(k));
-		}
-		displays.sort(Comparator.comparingInt((String n) -> Rarity.rank(n)).reversed().thenComparing(String.CASE_INSENSITIVE_ORDER));
-		java.util.List<Group> groups = new java.util.ArrayList<>();
-		int chunk = 30;
-		int total = displays.size();
-		for (int start = 0; start < total; start += chunk) {
-			int end = Math.min(total, start + chunk);
-			java.util.List<Item> items = new java.util.ArrayList<>();
-			for (int j = start; j < end; j++) items.add(i(displays.get(j)));
-			String labelEs = "Todos " + (start + 1) + "-" + end;
-			String labelEn = "All " + (start + 1) + "-" + end;
-			groups.add(g(labelEs, labelEn, items.toArray(new Item[0])));
-		}
-		if (groups.isEmpty()) {
-			groups.add(g("Vacío", "Empty"));
-		}
-		return new Category("Todos (prices.txt)", "All (prices.txt)", groups);
 	}
 }
