@@ -27,6 +27,8 @@ public final class ManaosMenuScreen extends Screen {
 	private long copyToastUntil = 0L;
 	private boolean draggingCoinVolume = false;
 	private boolean draggingBoopVolume = false;
+	private boolean draggingRagnarockVolume = false;
+	private boolean draggingVanguardPlayers = false;
 	// Drops tab
 	private int dropsCat = 0;
 	private int dropsGroup = 0;
@@ -42,7 +44,7 @@ public final class ManaosMenuScreen extends Screen {
 	private EditBox ragDurationBox;
 
 	private static final int MENU_W = 560;
-	private static final int MENU_H = 252;
+	private static final int MENU_H = 308;
 	private static final int SIDEBAR_W = 96;
 	private static final int PAD = 10;
 	private static final int ACCENT = 0xFFB06CFF;
@@ -245,6 +247,8 @@ public final class ManaosMenuScreen extends Screen {
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
 		if (draggingCoinVolume) { setCoinVolumeFromMouse((int) event.x()); return true; }
 		if (draggingBoopVolume) { setBoopVolumeFromMouse((int) event.x()); return true; }
+		if (draggingRagnarockVolume) { setRagnarockVolumeFromMouse((int) event.x()); return true; }
+		if (draggingVanguardPlayers) { setVanguardPlayersFromMouse((int) event.x()); return true; }
 		return super.mouseDragged(event, dx, dy);
 	}
 
@@ -252,6 +256,8 @@ public final class ManaosMenuScreen extends Screen {
 	public boolean mouseReleased(MouseButtonEvent event) {
 		draggingCoinVolume = false;
 		draggingBoopVolume = false;
+		draggingRagnarockVolume = false;
+		draggingVanguardPlayers = false;
 		return super.mouseReleased(event);
 	}
 
@@ -294,6 +300,17 @@ public final class ManaosMenuScreen extends Screen {
 					this.minecraft.setScreenAndShow(new RagnarockHudPositionScreen(this));
 				}
 			}
+			case 305 -> {
+				saveMenuState();
+				if (this.minecraft != null) {
+					this.minecraft.setScreenAndShow(new RagnarockHudPositionScreen(this, true));
+				}
+			}
+			case 306 -> { draggingRagnarockVolume = true; setRagnarockVolumeFromMouse(mouseX); }
+			case 310 -> { Config.ragnarockSound = RagnarockSound.cycle(Config.ragnarockSound, -1).key(); Config.save(); }
+			case 311 -> { Config.ragnarockSound = RagnarockSound.cycle(Config.ragnarockSound, 1).key(); Config.save(); }
+			case 312 -> Sfx.playRagnarockSound(Config.ragnarockSound, Config.ragnarockVolumePercent);
+			case 320 -> { draggingVanguardPlayers = true; setVanguardPlayersFromMouse(mouseX); }
 			case 104 -> { historyPage = Math.max(0, historyPage - 1); confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
 			case 105 -> { historyPage++; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
 			case 200 -> { dropsCat = Math.max(0, dropsCat - 1); dropsGroup = 0; dropsScroll = 0; saveMenuState(); }
@@ -394,6 +411,26 @@ public final class ManaosMenuScreen extends Screen {
 		Config.save();
 	}
 
+	private void setRagnarockVolumeFromMouse(int mouseX) {
+		Config.ragnarockVolumePercent = sliderValueFromMouse(mouseX);
+		Config.save();
+	}
+
+	private void setVanguardPlayersFromMouse(int mouseX) {
+		int x = mx() + SIDEBAR_W + PAD;
+		int w = MENU_W - SIDEBAR_W - PAD * 2;
+		int trackX = x + 10;
+		int trackW = w - 20;
+		float t = (mouseX - trackX) / (float) trackW;
+		t = Math.max(0f, Math.min(1f, t));
+		int v = 1 + Math.round(t * 2f);
+		v = Math.max(1, Math.min(3, v));
+		if (Config.vanguardMaxInvites != v) {
+			Config.vanguardMaxInvites = v;
+			Config.save();
+		}
+	}
+
 	private int sliderValueFromMouse(int mouseX) {
 		int x = mx() + SIDEBAR_W + PAD;
 		int w = MENU_W - SIDEBAR_W - PAD * 2;
@@ -452,7 +489,7 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, y + 192, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 6, 102);
 		// Idioma/Language justo debajo de Info
 		drawTab(graphics, x + 8, y + 216, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 7, 115);
-		Paint.text(graphics, this.font, "v1.1.3", x + 12, y + MENU_H - 12, MUTED, false, 0);
+		Paint.text(graphics, this.font, "v1.1.4", x + 12, y + MENU_H - 12, MUTED, false, 0);
 
 		// Header/content area
 		int cx = x + SIDEBAR_W + PAD;
@@ -552,12 +589,41 @@ public final class ManaosMenuScreen extends Screen {
 		};
 	}
 
-	/** Vanguard tab: enable toggle only; the description lives in the subtitle. */
+	/** Vanguard tab: enable toggle and 1-3 players slider. */
 	private void drawVanguard(GuiGraphicsExtractor g, int x, int y, int w) {
-		drawToggleRow(g, x, y, w, I18n.vanguardEnabled(), I18n.vanguardEnabledDesc(), Config.vanguardEnabled, 300);
+		int rowY = drawToggleRow(g, x, y, w, I18n.vanguardEnabled(), I18n.vanguardEnabledDesc(), Config.vanguardEnabled, 300);
+		drawVanguardPlayersSlider(g, x, rowY, w);
 	}
 
-	/** Ragnarock tab: text/duration, toggles and draggable HUD button. */
+	private void drawVanguardPlayersSlider(GuiGraphicsExtractor g, int x, int y, int w) {
+		int h = 38;
+		drawRound(g, x, y, w, h, PANEL);
+		drawOutline(g, x, y, w, h, 0xFF2A2D31);
+		int value = Math.max(1, Math.min(3, Config.vanguardMaxInvites));
+		String vv = String.valueOf(value);
+		int valueW = this.font.width(vv);
+		Paint.fittedText(g, this.font, I18n.vanguardPlayers(), x + 8, y + 5, Math.max(10, w - valueW - 24), TEXT, false, 0);
+		Paint.text(g, this.font, vv, x + w - valueW - 8, y + 5, 0xFFEBD7FF, false, 0);
+		Paint.fittedText(g, this.font, I18n.vanguardPlayersDesc(), x + 8, y + 16, Math.max(10, w - 16), MUTED, false, 0);
+
+		int trackX = x + 10;
+		int trackY = y + 29;
+		int trackW = w - 20;
+		int trackH = 4;
+		g.fill(trackX, trackY, trackX + trackW, trackY + trackH, 0xFF2E2F33);
+		float pct = (value - 1) / 2f;
+		int fillW = Math.round(trackW * pct);
+		g.fill(trackX, trackY, trackX + fillW, trackY + trackH, ACCENT);
+		// Mark the 1, 2 and 3 positions.
+		for (int i = 0; i < 3; i++) {
+			int tickX = trackX + Math.round(trackW * (i / 2f));
+			g.fill(tickX - 1, trackY - 2, tickX + 1, trackY + trackH + 2, i == value - 1 ? 0xFFF6EEFF : 0xFF4A4A50);
+		}
+		drawOutline(g, trackX + fillW - 2, trackY - 2, 4, trackH + 4, 0xFF7A45A8);
+		clicks.add(new Rect(x, y, w, h, 320));
+	}
+
+	/** Ragnarock tab: text/duration, volume/sound, toggles and draggable HUD/text buttons. */
 	private void drawRagnarock(GuiGraphicsExtractor g, int x, int y, int w) {
 		int rowY = drawToggleRow(g, x, y, w, I18n.ragEnabled(), I18n.ragEnabledDesc(), Config.ragnarockEnabled, 301);
 		int rowH = 26;
@@ -580,9 +646,39 @@ public final class ManaosMenuScreen extends Screen {
 		Paint.rightFittedText(g, this.font, I18n.ragTextDuration(), x + w - 70 - 8, rowY + 9, 90, MUTED, false, 0);
 		rowY += rowH + 4;
 
+		// Volume slider
+		rowY = drawSliderRow(g, x, rowY, w, I18n.ragVolume(), I18n.ragVolumeDesc(), Config.ragnarockVolumePercent, 100, "%", 306);
+
+		// Sound selector + play test button
+		rowY = drawRagnarockSoundRow(g, x, rowY, w);
+
 		rowY = drawToggleRow(g, x, rowY, w, I18n.ragShowBuff(), I18n.ragShowBuffDesc(), Config.ragnarockShowBuff, 302);
 		rowY = drawToggleRow(g, x, rowY, w, I18n.ragShowCooldown(), I18n.ragCooldownDesc(), Config.ragnarockShowCooldown, 303);
-		drawButton(g, x, rowY, Math.max(150, this.font.width(I18n.ragDragHud()) + 24), 20, I18n.ragDragHud(), false, 304);
+		int dragHudW = Math.max(110, this.font.width(I18n.ragDragHud()) + 24);
+		int dragTextW = Math.max(110, this.font.width(I18n.ragDragText()) + 24);
+		drawButton(g, x, rowY, dragHudW, 20, I18n.ragDragHud(), false, 304);
+		drawButton(g, x + dragHudW + 8, rowY, dragTextW, 20, I18n.ragDragText(), false, 305);
+	}
+
+	private int drawRagnarockSoundRow(GuiGraphicsExtractor g, int x, int y, int w) {
+		int rowH = 26;
+		drawRound(g, x, y, w, rowH, PANEL);
+		drawOutline(g, x, y, w, rowH, 0xFF2A2D31);
+		Paint.fittedText(g, this.font, I18n.ragSound(), x + 8, y + 9, 48, TEXT, false, 0);
+		int playW = Math.max(34, this.font.width(I18n.ragPlay()) + 12);
+		int playX = x + w - playW - 6;
+		int btnY = y + 4;
+		drawButton(g, playX, btnY, playW, 18, I18n.ragPlay(), false, 312);
+		int navW = 18;
+		int prevX = x + 58;
+		int nextX = playX - 6 - navW;
+		drawButton(g, prevX, btnY, navW, 18, "<", false, 310);
+		drawButton(g, nextX, btnY, navW, 18, ">", false, 311);
+		int labelX = prevX + navW + 6;
+		int labelMax = Math.max(20, nextX - 6 - labelX);
+		String key = RagnarockSound.byKey(Config.ragnarockSound).key();
+		Paint.centeredFittedText(g, this.font, key, labelX + labelMax / 2, y + 9, labelMax, 0xFFEBD7FF, false, 0);
+		return y + rowH + 4;
 	}
 
 	/** Ragnarock tab has its own edit boxes; place them before the parent renders them. */

@@ -1,11 +1,11 @@
-COIN TOSS OVERLAY - COMO PROBARLO
+﻿COIN TOSS OVERLAY - COMO PROBARLO
 =================================
 
 YA ESTA TODO INSTALADO EN TU PC. No hace falta descargar ni copiar nada mas.
 
   * Fabric Loader 0.20.1 para Minecraft 26.2  -> instalado
   * Perfil en el launcher: "fabric-loader-26.2"
-  * %APPDATA%\.minecraft\mods\ManaosAddons-1.1.3.jar
+  * %APPDATA%\.minecraft\mods\ManaosAddons-1.1.4.jar
   * %APPDATA%\.minecraft\mods\fabric-api-0.161.1+26.2.jar
 
 
@@ -57,7 +57,7 @@ PASO 2b - Probar VARIOS items a la vez
         /tellraw @a {"text":"WOMP WOMP! You just DELETED a Necron's Handle"}
         (si el segundo no quedo como bloque "Chain", cambialo a mano en su
         interfaz con el boton "Chain")
-     5) Poné un boton o palanca en el primero y activalo.
+     5) PonÃ© un boton o palanca en el primero y activalo.
 
   Resultado esperado:
      - Aparece "+1 more" arriba de la moneda (hay otro esperando).
@@ -94,7 +94,7 @@ SI ALGO NO SALE
   - Confirma que el perfil elegido es "fabric-loader-26.2" (esquina inferior
     izquierda del launcher), no el perfil normal de 26.2.
   - Comprueba que en %APPDATA%\.minecraft\mods estan los dos .jar:
-        ManaosAddons-1.1.3.jar
+        ManaosAddons-1.1.4.jar
         fabric-api-0.161.1+26.2.jar
   - Log del juego: %APPDATA%\.minecraft\logs\latest.log
   - Si Hypixel cambia el texto, el mod dejara de detectarlo. En ese caso
@@ -103,5 +103,5 @@ SI ALGO NO SALE
 
 DESINSTALAR
 -----------
-  Borra ManaosAddons-1.1.3.jar de %APPDATA%\.minecraft\mods y listo.
+  Borra ManaosAddons-1.1.4.jar de %APPDATA%\.minecraft\mods y listo.
   (Fabric puede quedarse; no molesta.)

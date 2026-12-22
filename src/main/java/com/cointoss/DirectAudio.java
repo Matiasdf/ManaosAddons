@@ -56,6 +56,19 @@ public final class DirectAudio {
 		try {
 			Identifier file = resolvePath(event, mc);
 			if (file == null) return;
+			playFile(file, pitch, volume);
+		} catch (Exception e) {
+			warnOnce(e);
+		}
+	}
+
+	/** Plays an exact .ogg resource from any resource pack (vanilla or mod), with explicit volume. */
+	public static void playFile(Identifier file, float pitch, float volume) {
+		if (file == null || volume <= 0f) return;
+		Minecraft mc = Minecraft.getInstance();
+		if (mc == null) return;
+
+		try {
 			Pcm pcm = CACHE.computeIfAbsent(file, DirectAudio::loadPcm);
 			if (pcm == null || pcm.bytes.length == 0) return;
 
@@ -79,10 +92,14 @@ public final class DirectAudio {
 			}
 			clip.start();
 		} catch (Exception e) {
-			if (!warned) {
-				warned = true;
-				LOGGER.warn("Could not play mod audio independently", e);
-			}
+			warnOnce(e);
+		}
+	}
+
+	private static void warnOnce(Exception e) {
+		if (!warned) {
+			warned = true;
+			LOGGER.warn("Could not play mod audio independently", e);
 		}
 	}
 

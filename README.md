@@ -18,7 +18,7 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 ## Installation
 
 1. Install Fabric for your Minecraft version (26.2 or 26.3) from the launcher.
-2. Copy `ManaosAddons-1.1.3.jar` and the matching Fabric API jar into `%APPDATA%\.minecraft\mods`.
+2. Copy `ManaosAddons-1.1.4.jar` and the matching Fabric API jar into `%APPDATA%\.minecraft\mods`.
 3. Launch the game with the Fabric 26.2 or 26.3 profile.
 
 ## Features
@@ -30,8 +30,8 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 - Local result history (session/total), showing up to 5 items at once and scrollable.
 - Selectable drops screen: choose which 50/50 items trigger the animation (saved across restarts), with a search box to find any drop and toggle it.
 - Optional party/guild announce (`/pc`, and `/gc` 1 second after `/pc` when both are enabled). Ender Dragon announcements and result messages keep their rarity (`EPIC` / `LEGENDARY`).
-- Vanguard helper: only accepts the server-sent `[SkyHanni] You entered a Vanguard mineshaft!` (ignores guild/party/all-chat copies written by players), sends a guild notice once, and during the next 50 seconds automatically party-invites (1 second after the message) players asking with `inv`/`invite`/`invita...`, `yo...`, or `me`, up to 3 people.
-- Ragnarock HUD: detects the action bar `CASTING IN 3s/2s/1s` followed by the wolf howl sound, then shows a customizable `Casted!` text with configurable duration (supports milliseconds), optional fixed 10s damage countdown and optional fixed 20s cooldown countdown. The HUD can be dragged anywhere, resized with the mouse wheel or `+`/`-`, and its position/size are saved.
+- Vanguard helper: detects the mineshaft entry line (`⛏ <name> entered the mineshaft!`), checks the sidebar scoreboard for the `FAIR_1` Vanguard lobby and only then sends the guild notice once. During the next 50 seconds it automatically party-invites (1 second after the message) players asking in Guild chat with `inv`/`invite`/`invita...`/`invitación` (any variant), `yo...`, or `me`, up to a configurable 1, 2 or 3 people. If a `Party Leader, [rank] user, summoned you to their server.` message was seen in the previous minute, the Vanguard mechanic is skipped.
+- Ragnarock HUD: detects the action bar `CASTING IN 3s/2s/1s` followed by the wolf howl sound. On cast, at the exact same instant, it shows the movable damage/cooldown HUD (only the fixed 10s damage countdown and 20s cooldown countdown) and a separate big movable cast text with configurable text, duration (supports milliseconds) and size. Both can be dragged independently and resized with the mouse wheel or `+`/`-`. Includes a Ragnarock volume slider, a selector with Minecraft sounds (`block.amethyst.break1`, `sounds.note.bell`, `sounds.note.bit`, `sounds.note.harp`, `sounds.note.iron_xylophone`, `entity.wolf.hurt1`, `entity.cat.meow3`, `entity.cat.meow4`, `block.bell.bell_use01`) and a small Play button to test the sound and volume from the menu.
 - Curated drops catalog with Slayer fragments (`Revenant`, `Tarantula`, `Sven`, `Voidgloom`, `Inferno`) and no external price list.
 - Boop notifier: shows the `boop.png` image with a pink `Boop!` caption when someone boops you, and plays its own local boop sound.
 - In-game menu with Spanish/English language switch; remembers the last tab and menu location across restarts.
@@ -52,8 +52,8 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 | Mod entrypoint | `src/main/java/com/cointoss/CoinTossClient.java` | Registers chat filter, HUD overlay, commands, and config loading. |
 | Detection | `src/main/java/com/cointoss/ChatFilter.java` | Listens to server messages, detects `WOMP WOMP!` / `JACKPOT!`, extracts the item name, hides the message, groups bursts, and replays it to chat on landing. |
 | Item names | `src/main/java/com/cointoss/ItemNames.java` | Normalizes and cleans item names (glyphs, enchanted-book wrappers). |
-| Vanguard | `src/main/java/com/cointoss/VanguardParty.java` | Mineshaft detection, guild notice and delayed party invites. |
-| Ragnarock | `src/main/java/com/cointoss/RagnarockHud.java` / `RagnarockHudPositionScreen.java` | Action bar + wolf sound detection, configurable HUD, draggable/resizable saved position. |
+| Vanguard | `src/main/java/com/cointoss/VanguardParty.java` | Mineshaft entry + `FAIR_1` scoreboard detection, party summon suppression, guild notice and delayed party invites. |
+| Ragnarock | `src/main/java/com/cointoss/RagnarockHud.java` / `RagnarockHudPositionScreen.java` / `RagnarockSound.java` | Action bar + wolf sound detection, separate movable damage/cooldown HUD and big cast text, configurable cast sound/volume. |
 | Animation | `src/main/java/com/cointoss/CoinFlipOverlay.java` | Result queue, coin drawing, spin/landing animation, effects, and result labels. |
 | Drawing | `src/main/java/com/cointoss/Paint.java` | Color, shape, and text helpers. |
 | Sound | `src/main/java/com/cointoss/Sfx.java` / `DirectAudio.java` | Local slot-like ticks and win/loss sounds, played with mod-controlled volume. |
@@ -123,7 +123,7 @@ You need **JDK 25 or higher** (the build targets Java 25).
 gradlew.bat build
 ```
 
-The jar is generated at `build/libs/ManaosAddons-1.1.3.jar`.
+The jar is generated at `build/libs/ManaosAddons-1.1.4.jar`.
 
 For an automatic preview (launches the client, enters a world, and simulates a
 3-result burst every 20 seconds, without sending anything to the server):

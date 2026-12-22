@@ -229,21 +229,46 @@ public final class CatalogPersistenceTest {
 	}
 
 	private static void testVanguardAndRagnarock() {
-		assertEq("Vanguard mineshaft detected", true,
-				VanguardParty.isMineshaftMessage("[SkyHanni] You entered a Vanguard mineshaft!"));
-		assertEq("Vanguard mineshaft not random chat", false,
-				VanguardParty.isMineshaftMessage("Guild > Steve: hello"));
+		assertEq("Vanguard mineshaft entry detected", true,
+				VanguardParty.isMineshaftEntryMessage("⛏ ManaosMan entered the mineshaft!"));
+		assertEq("Vanguard mineshaft entry detected with colors", true,
+				VanguardParty.isMineshaftEntryMessage("§6⛏ §fManaosMan §7entered the mineshaft!"));
+		assertEq("Vanguard old SkyHanni line ignored", false,
+				VanguardParty.isMineshaftEntryMessage("[SkyHanni] You entered a Vanguard mineshaft!"));
 		assertEq("Vanguard ignores fake guild mineshaft", false,
-				VanguardParty.isMineshaftMessage("Guild > [MVP+] Steve: [SkyHanni] You entered a Vanguard mineshaft!"));
+				VanguardParty.isMineshaftEntryMessage("Guild > [MVP+] Steve: ⛏ Steve entered the mineshaft!"));
 		assertEq("Vanguard ignores fake party mineshaft", false,
-				VanguardParty.isMineshaftMessage("Party > [VIP] Alex: [SkyHanni] You entered a Vanguard mineshaft!"));
+				VanguardParty.isMineshaftEntryMessage("Party > [VIP] Alex: ⛏ Alex entered the mineshaft!"));
 		assertEq("Vanguard ignores fake all-chat mineshaft", false,
-				VanguardParty.isMineshaftMessage("[123] Steve: [SkyHanni] You entered a Vanguard mineshaft!"));
+				VanguardParty.isMineshaftEntryMessage("[123] Steve: ⛏ Steve entered the mineshaft!"));
+		assertEq("Vanguard ignores random chat", false,
+				VanguardParty.isMineshaftEntryMessage("Guild > Steve: hello"));
+
+		assertEq("Vanguard party summon detected (MVP+)", true,
+				VanguardParty.isPartySummonMessage("Party Leader, [MVP+] zLuis, summoned you to their server."));
+		assertEq("Vanguard party summon detected (VIP)", true,
+				VanguardParty.isPartySummonMessage("Party Leader, [VIP] Alex, summoned you to their server."));
+		assertEq("Vanguard party summon detected (no rank)", true,
+				VanguardParty.isPartySummonMessage("Party Leader, zLuis, summoned you to their server."));
+		assertEq("Vanguard party summon ignores other chat", false,
+				VanguardParty.isPartySummonMessage("Party Leader, [MVP+] zLuis: hello"));
+		assertEq("Vanguard party summon ignores fake guild line", false,
+				VanguardParty.isPartySummonMessage("Guild > [MVP+] zLuis: Party Leader, [MVP+] zLuis, summoned you to their server."));
+
+		assertEq("Scoreboard FAIR_1 detected", true, VanguardParty.mentionsFairOne("Lobby: FAIR_1"));
+		assertEq("Scoreboard FAIR_1 colored detected", true, VanguardParty.mentionsFairOne("§eFAIR_1"));
+		assertEq("Scoreboard other lobby not detected", false, VanguardParty.mentionsFairOne("Lobby: FAIR_2"));
+		assertEq("Scoreboard empty not detected", false, VanguardParty.mentionsFairOne("   "));
+
 		for (String word : new String[]{"inv", "INV", "Inv", "invite", "INVITE", "invita", "INVITA", "INVITAAAAAA",
-				"yo", "YO", "yoooooo", "yo!", "me", "ME", "invite me"}) {
+				"invitación", "INVITACION", "inviten", "yo", "YO", "yoooooo", "yo!", "me", "ME", "invite me"}) {
 			assertEq("Vanguard request: " + word, true, VanguardParty.isInviteRequest(word));
 		}
 		assertEq("Vanguard non-request", false, VanguardParty.isInviteRequest("hello everyone"));
+		assertEq("Vanguard guild sender with guild rank", "ju6_",
+				VanguardParty.extractSender("Guild > [MVP+] ju6_ [Farmer]: inv"));
+		assertEq("Vanguard guild content with guild rank", "inv",
+				VanguardParty.extractContent("Guild > [MVP+] ju6_ [Farmer]: inv"));
 		assertEq("Vanguard guild sender", "Steve",
 				VanguardParty.extractSender("Guild > [MVP+] Steve: inv"));
 		assertEq("Vanguard party sender", "Alex",
@@ -263,6 +288,18 @@ public final class CatalogPersistenceTest {
 		assertEq("Ragnarock wolf sound id", true, RagnarockHud.isWolfSoundId("minecraft:entity.wolf.howl"));
 		assertEq("Ragnarock custom wolf sound id", true, RagnarockHud.isWolfSoundId("hypixel:ragnarock_cast"));
 		assertEq("Ragnarock non-wolf sound id", false, RagnarockHud.isWolfSoundId("minecraft:entity.cow.ambient"));
+
+		assertEq("Ragnarock selectable sounds count", 9, RagnarockSound.values().length);
+		assertEq("Ragnarock unknown sound falls back", "block.amethyst.break1",
+				RagnarockSound.byKey("not.a.sound").key());
+		assertEq("Ragnarock sound cycle next", "sounds.note.bell",
+				RagnarockSound.cycle("block.amethyst.break1", 1).key());
+		assertEq("Ragnarock sound cycle wraps", "block.bell.bell_use01",
+				RagnarockSound.cycle("block.amethyst.break1", -1).key());
+		for (RagnarockSound sound : RagnarockSound.values()) {
+			assertEq("Ragnarock sound resolves " + sound.key(), sound,
+					RagnarockSound.byKey(sound.key()));
+		}
 	}
 
 	@SuppressWarnings("unchecked")
@@ -281,10 +318,15 @@ public final class CatalogPersistenceTest {
 		int oldDropsGroup = Config.lastDropsGroup, oldDropsScroll = Config.lastDropsScroll, oldHistoryPage = Config.lastHistoryPage;
 		String oldLang = Config.language, oldScope = Config.lastHistoryScope;
 		boolean oldVanguard = Config.vanguardEnabled, oldRag = Config.ragnarockEnabled;
+		int oldVanguardMax = Config.vanguardMaxInvites;
 		boolean oldRagBuff = Config.ragnarockShowBuff, oldRagCd = Config.ragnarockShowCooldown;
 		String oldRagText = Config.ragnarockText;
 		double oldRagTextSecs = Config.ragnarockTextSeconds, oldRagScale = Config.ragnarockHudScale;
 		int oldRagX = Config.ragnarockHudX, oldRagY = Config.ragnarockHudY;
+		double oldRagTextScale = Config.ragnarockTextScale;
+		int oldRagTextX = Config.ragnarockTextX, oldRagTextY = Config.ragnarockTextY;
+		String oldRagSound = Config.ragnarockSound;
+		int oldRagVolume = Config.ragnarockVolumePercent;
 		Set<String> oldDisabled = new HashSet<>(Config.disabledItems);
 
 		Path tmp = Files.createTempFile("manaos-config-test", ".txt");
@@ -308,6 +350,7 @@ public final class CatalogPersistenceTest {
 			Config.lastHistoryScope = "SESSION";
 			Config.lastHistoryPage = 5;
 			Config.vanguardEnabled = false;
+			Config.vanguardMaxInvites = 2;
 			Config.ragnarockEnabled = false;
 			Config.ragnarockText = "Casteado!";
 			Config.ragnarockTextSeconds = 0.2;
@@ -316,6 +359,11 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockHudScale = 1.75;
 			Config.ragnarockHudX = 123;
 			Config.ragnarockHudY = 456;
+			Config.ragnarockTextScale = 3.25;
+			Config.ragnarockTextX = 250;
+			Config.ragnarockTextY = 350;
+			Config.ragnarockSound = "entity.cat.meow3";
+			Config.ragnarockVolumePercent = 65;
 			Config.save();
 
 			String saved = Files.readString(tmp, StandardCharsets.UTF_8);
@@ -328,10 +376,16 @@ public final class CatalogPersistenceTest {
 			assertEq("saved has lastHistoryPage", true, saved.contains("lastHistoryPage=5"));
 			assertEq("saved has boop volume", true, saved.contains("boopVolumePercent=80"));
 			assertEq("saved has vanguard", true, saved.contains("vanguardEnabled=false"));
+			assertEq("saved has vanguard max invites", true, saved.contains("vanguardMaxInvites=2"));
 			assertEq("saved has ragnarock text", true, saved.contains("ragnarockText=Casteado!"));
 			assertEq("saved has ragnarock hud pos", true,
 					saved.contains("ragnarockHudX=123") && saved.contains("ragnarockHudY=456"));
 			assertEq("saved has ragnarock hud scale", true, saved.contains("ragnarockHudScale=1.75"));
+			assertEq("saved has ragnarock text pos/scale", true,
+					saved.contains("ragnarockTextX=250") && saved.contains("ragnarockTextY=350")
+							&& saved.contains("ragnarockTextScale=3.25"));
+			assertEq("saved has ragnarock sound", true, saved.contains("ragnarockSound=entity.cat.meow3"));
+			assertEq("saved has ragnarock volume", true, saved.contains("ragnarockVolumePercent=65"));
 
 			Config.enabled = true;
 			Config.partyAnnounce = true;
@@ -348,6 +402,7 @@ public final class CatalogPersistenceTest {
 			Config.lastHistoryScope = "TOTAL";
 			Config.lastHistoryPage = 0;
 			Config.vanguardEnabled = true;
+			Config.vanguardMaxInvites = 3;
 			Config.ragnarockEnabled = true;
 			Config.ragnarockText = "Casted!";
 			Config.ragnarockTextSeconds = 1.5;
@@ -356,6 +411,11 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockHudScale = 1.0;
 			Config.ragnarockHudX = -1;
 			Config.ragnarockHudY = -1;
+			Config.ragnarockTextScale = 2.5;
+			Config.ragnarockTextX = -1;
+			Config.ragnarockTextY = -1;
+			Config.ragnarockSound = "block.amethyst.break1";
+			Config.ragnarockVolumePercent = 80;
 			Config.load();
 
 			assertEq("loaded enabled", false, Config.enabled);
@@ -377,6 +437,7 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded lastHistoryScope", "SESSION", Config.lastHistoryScope);
 			assertEq("loaded lastHistoryPage", 5, Config.lastHistoryPage);
 			assertEq("loaded vanguard", false, Config.vanguardEnabled);
+			assertEq("loaded vanguard max invites", 2, Config.vanguardMaxInvites);
 			assertEq("loaded ragnarock", false, Config.ragnarockEnabled);
 			assertEq("loaded ragnarock text", "Casteado!", Config.ragnarockText);
 			assertEq("loaded ragnarock text seconds", 0.2, Config.ragnarockTextSeconds);
@@ -385,6 +446,11 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded ragnarock hud scale", 1.75, Config.ragnarockHudScale);
 			assertEq("loaded ragnarock hud x", 123, Config.ragnarockHudX);
 			assertEq("loaded ragnarock hud y", 456, Config.ragnarockHudY);
+			assertEq("loaded ragnarock text scale", 3.25, Config.ragnarockTextScale);
+			assertEq("loaded ragnarock text x", 250, Config.ragnarockTextX);
+			assertEq("loaded ragnarock text y", 350, Config.ragnarockTextY);
+			assertEq("loaded ragnarock sound", "entity.cat.meow3", Config.ragnarockSound);
+			assertEq("loaded ragnarock volume", 65, Config.ragnarockVolumePercent);
 		} finally {
 			fileField.set(null, oldFile);
 			Config.enabled = oldEnabled;
@@ -403,6 +469,7 @@ public final class CatalogPersistenceTest {
 			Config.lastHistoryScope = oldScope;
 			Config.lastHistoryPage = oldHistoryPage;
 			Config.vanguardEnabled = oldVanguard;
+			Config.vanguardMaxInvites = oldVanguardMax;
 			Config.ragnarockEnabled = oldRag;
 			Config.ragnarockText = oldRagText;
 			Config.ragnarockTextSeconds = oldRagTextSecs;
@@ -411,6 +478,11 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockHudScale = oldRagScale;
 			Config.ragnarockHudX = oldRagX;
 			Config.ragnarockHudY = oldRagY;
+			Config.ragnarockTextScale = oldRagTextScale;
+			Config.ragnarockTextX = oldRagTextX;
+			Config.ragnarockTextY = oldRagTextY;
+			Config.ragnarockSound = oldRagSound;
+			Config.ragnarockVolumePercent = oldRagVolume;
 			try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
 		}
 	}

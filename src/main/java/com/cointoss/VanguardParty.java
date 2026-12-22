@@ -13,30 +13,43 @@ import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.PlayerScoreEntry;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Scoreboard;
 
 /**
  * Vanguard party helper.
  *
- * <p>Only a server-sent {@code [SkyHanni] You entered a Vanguard mineshaft!}
- * (never a guild/party/all-chat line written by a player) triggers the guild
- * announcement. During the next 50 seconds it listens for players asking for
- * an invite ({@code inv}, {@code invite}, {@code invita...}, {@code yo...},
- * {@code me}) and invites at most 3 different players, 1 second after their
- * message.
+ * <p>When the mineshaft entry line appears in chat ({@code ⛏ <name> entered the
+ * mineshaft!}), the client checks the sidebar scoreboard for the {@code FAIR_1}
+ * lobby name. Only if it is present does it send the guild announcement. During
+ * the next 50 seconds it invites players who ask for an invite in guild chat
+ * ({@code Guild > [rank] user [guildRank]: inv/invita/yo.../me}), up to the
+ * configurable amount (1, 2 or 3 players).
+ *
+ * <p>If a {@code Party Leader, [rank] user, summoned you to their server.} line
+ * was seen in the previous minute, the Vanguard mechanic is suppressed.
  */
 public final class VanguardParty {
 	private static final long WINDOW_MS = 50_000L;
 	private static final long INVITE_DELAY_MS = 1000L;
-	private static final int MAX_INVITES = 3;
 	private static final long DETECT_DEBOUNCE_MS = 1000L;
+	private static final long SUMMON_SUPPRESS_MS = 60_000L;
+	private static final long SCOREBOARD_CHECK_MS = 1500L;
 
-	private static final Pattern MINESHAFT_LINE = Pattern.compile(
-			"^\\[SkyHanni\\]\\s*You entered a Vanguard mineshaft!?$",
+	private static final Pattern MINESHAFT_ENTERED = Pattern.compile(
+			"^(?:\\S+\\s+)?([A-Za-z0-9_]{1,16})\\s+entered the mineshaft!?$",
+			Pattern.CASE_INSENSITIVE);
+	private static final Pattern PARTY_SUMMON = Pattern.compile(
+			"^Party Leader,\\s*(?:\\[[^\\]]*\\]\\s*)*([A-Za-z0-9_]{1,16})\\s*,\\s*summoned you to their server\\.?$",
 			Pattern.CASE_INSENSITIVE);
 	private static final Pattern CHAT_LINE = Pattern.compile(
-			"^(?:Guild|Party|Officer)\\s*>\\s*(?:\\[[^\\]]*\\]\\s*)*([A-Za-z0-9_]{1,16})\\s*:\\s*(.*)$",
+			"^(?:Guild|Party|Officer)\\s*>\\s*(?:\\[[^\\]]*\\]\\s*)*([A-Za-z0-9_]{1,16})(?:\\s*\\[[^\\]]*\\])*\\s*:\\s*(.*)$",
 			Pattern.CASE_INSENSITIVE);
-	private static final Pattern INV_TOKEN = Pattern.compile("^inv(?:it(?:a+|e|en|an|ar|ame|arme))?$");
+	private static final Pattern INV_TOKEN = Pattern.compile("^inv(?:it\\w*)?$");
 	private static final Pattern YO_TOKEN = Pattern.compile("^yo+$");
 	private static final Pattern ME_TOKEN = Pattern.compile("^me$");
 
@@ -46,6 +59,8 @@ public final class VanguardParty {
 	private static final Set<String> INVITED = new HashSet<>();
 	private static volatile long windowEndMs = 0L;
 	private static volatile long lastMineshaftMs = 0L;
+	private static volatile long pendingMineshaftUntilMs = 0L;
+	private static volatile long summonSuppressUntilMs = 0L;
 	private static int invitesSent = 0;
 
 	private VanguardParty() {}
@@ -54,18 +69,23 @@ public final class VanguardParty {
 		// Player chat: can request an invite, but can NEVER trigger the mineshaft detection.
 		ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, chatType, timestamp) ->
 				onPlayerChat(message == null ? "" : message.getString()));
-		// Server/system chat: the only place where the SkyHanni mineshaft notice is accepted.
+		// Server/system chat: mineshaft entry and party summon notices.
 		ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
 			if (overlay) return; // action bar text is not a chat line
 			onServerMessage(message == null ? "" : message.getString());
 		});
-		ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
+		ClientTickEvents.END_CLIENT_TICK.register(client -> tick(client));
 	}
 
 	private static void onPlayerChat(String raw) {
 		if (!Config.vanguardEnabled || raw == null || raw.isEmpty()) return;
 		String plain = stripFormatting(raw);
 		if (plain.isEmpty()) return;
+		if (handleSummon(plain)) return;
+		if (isMineshaftEntryMessage(plain)) {
+			onMineshaftEntry();
+			return;
+		}
 		if (looksLikeAnnouncement(plain)) return;
 		handleGuildRequest(plain);
 	}
@@ -75,8 +95,10 @@ public final class VanguardParty {
 		String plain = stripFormatting(raw);
 		if (plain.isEmpty()) return;
 
-		if (isMineshaftMessage(plain)) {
-			onMineshaft(plain);
+		if (handleSummon(plain)) return;
+
+		if (isMineshaftEntryMessage(plain)) {
+			onMineshaftEntry();
 			return;
 		}
 
@@ -86,8 +108,43 @@ public final class VanguardParty {
 		handleGuildRequest(plain);
 	}
 
-	private static void onMineshaft(String plain) {
+	/** Remembers a party summon so the Vanguard mechanic is ignored for the next minute. */
+	private static boolean handleSummon(String plain) {
+		if (!isPartySummonMessage(plain)) return false;
 		long now = System.currentTimeMillis();
+		synchronized (VanguardParty.class) {
+			long until = now + SUMMON_SUPPRESS_MS;
+			if (until > summonSuppressUntilMs) summonSuppressUntilMs = until;
+		}
+		return true;
+	}
+
+	private static void onMineshaftEntry() {
+		long now = System.currentTimeMillis();
+		if (now < summonSuppressUntilMs) return; // summoned by party leader recently: do nothing
+		synchronized (VanguardParty.class) {
+			pendingMineshaftUntilMs = now + SCOREBOARD_CHECK_MS;
+		}
+	}
+
+	private static void processPendingMineshaft(Minecraft client, long now) {
+		long pendingUntil = pendingMineshaftUntilMs;
+		if (pendingUntil <= 0L) return;
+		if (now < summonSuppressUntilMs) {
+			pendingMineshaftUntilMs = 0L;
+			return;
+		}
+		if (isInFairOneLobby(client)) {
+			pendingMineshaftUntilMs = 0L;
+			triggerMineshaft(now);
+			return;
+		}
+		if (now > pendingUntil) {
+			pendingMineshaftUntilMs = 0L;
+		}
+	}
+
+	private static void triggerMineshaft(long now) {
 		if (now - lastMineshaftMs < DETECT_DEBOUNCE_MS) return;
 		lastMineshaftMs = now;
 
@@ -104,6 +161,45 @@ public final class VanguardParty {
 		}
 	}
 
+	/** True when the sidebar scoreboard shows the {@code FAIR_1} Vanguard lobby. */
+	static boolean isInFairOneLobby(Minecraft client) {
+		if (client == null || client.level == null) return false;
+		Scoreboard scoreboard = client.level.getScoreboard();
+		if (scoreboard == null) return false;
+		Objective objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
+		if (objective == null) return false;
+		if (mentionsFairOne(objective.getDisplayName())) return true;
+		if (mentionsFairOne(objective.getFormattedDisplayName())) return true;
+		try {
+			for (PlayerScoreEntry entry : scoreboard.listPlayerScores(objective)) {
+				if (entry == null || entry.isHidden()) continue;
+				if (mentionsFairOne(entry.display())) return true;
+				if (mentionsFairOne(entry.owner())) return true;
+				PlayerTeam team = entry.owner() == null ? null : scoreboard.getPlayerTeam(entry.owner());
+				if (team != null) {
+					if (mentionsFairOne(team.getPlayerPrefix())) return true;
+					if (mentionsFairOne(team.getPlayerSuffix())) return true;
+				}
+			}
+		} catch (Exception ignored) {
+		}
+		return false;
+	}
+
+	private static boolean mentionsFairOne(Component component) {
+		return component != null && mentionsFairOne(component.getString());
+	}
+
+	static boolean mentionsFairOne(String text) {
+		if (text == null || text.isEmpty()) return false;
+		String s = stripFormatting(text).toUpperCase(Locale.ROOT);
+		return s.contains("FAIR_1") || s.contains("FAIR 1");
+	}
+
+	private static int maxInvites() {
+		return Math.max(1, Math.min(3, Config.vanguardMaxInvites));
+	}
+
 	private static void handleGuildRequest(String plain) {
 		String sender = extractSender(plain);
 		String content = extractContent(plain);
@@ -117,21 +213,25 @@ public final class VanguardParty {
 		if (!isInviteRequest(content)) return;
 
 		long now = System.currentTimeMillis();
+		int limit = maxInvites();
 		synchronized (VanguardParty.class) {
 			if (now > windowEndMs) return;
-			if (invitesSent >= MAX_INVITES) return;
+			if (invitesSent >= limit) return;
 			String key = sender.toLowerCase(Locale.ROOT);
 			if (INVITED.contains(key)) return;
-			// Reserve a slot immediately so at most MAX_INVITES people can be queued.
-			if (invitesSent + PENDING.size() >= MAX_INVITES) return;
+			// Reserve a slot immediately so at most limit people can be queued.
+			if (invitesSent + PENDING.size() >= limit) return;
 			INVITED.add(key);
 			PENDING.add(new PendingInvite(sender, now + INVITE_DELAY_MS));
 		}
 	}
 
-	private static void tick() {
+	private static void tick(Minecraft client) {
 		long now = System.currentTimeMillis();
+		processPendingMineshaft(client, now);
+
 		List<String> ready = null;
+		int limit = maxInvites();
 		synchronized (VanguardParty.class) {
 			if (PENDING.isEmpty()) return;
 			Iterator<PendingInvite> it = PENDING.iterator();
@@ -139,30 +239,42 @@ public final class VanguardParty {
 				PendingInvite invite = it.next();
 				if (now < invite.sendAt()) continue;
 				it.remove();
-				if (invitesSent >= MAX_INVITES) continue;
+				if (invitesSent >= limit) continue;
 				if (ready == null) ready = new ArrayList<>();
 				ready.add(invite.name());
 				invitesSent++;
 			}
 		}
 		if (ready == null) return;
-		Minecraft client = Minecraft.getInstance();
-		if (client == null || client.getConnection() == null) return;
+		Minecraft mc = Minecraft.getInstance();
+		if (mc == null || mc.getConnection() == null) return;
 		for (String name : ready) {
-			client.getConnection().sendCommand("p " + name);
+			mc.getConnection().sendCommand("p " + name);
 		}
 	}
 
 	/**
-	 * Accepts only the exact server/mod line. Player chat lines such as
-	 * {@code Guild > Steve: [SkyHanni] ...} or {@code [123] Steve: [SkyHanni] ...}
-	 * never match, so they cannot fake the detection.
+	 * Detects the server mineshaft entry line, e.g.
+	 * {@code ⛏ ManaosMan entered the mineshaft!}. Guild/party/all-chat lines
+	 * written by players never match because they carry a chat prefix.
 	 */
-	static boolean isMineshaftMessage(String plain) {
+	static boolean isMineshaftEntryMessage(String plain) {
 		if (plain == null) return false;
 		String s = stripFormatting(plain);
 		if (s.isEmpty()) return false;
-		return MINESHAFT_LINE.matcher(s).matches();
+		return MINESHAFT_ENTERED.matcher(s).matches();
+	}
+
+	/**
+	 * Detects the party warp notice, e.g.
+	 * {@code Party Leader, [MVP+] zLuis, summoned you to their server.}
+	 * The rank can be any rank (or absent).
+	 */
+	static boolean isPartySummonMessage(String plain) {
+		if (plain == null) return false;
+		String s = stripFormatting(plain);
+		if (s.isEmpty()) return false;
+		return PARTY_SUMMON.matcher(s).matches();
 	}
 
 	private static boolean looksLikeAnnouncement(String plain) {
@@ -186,8 +298,8 @@ public final class VanguardParty {
 
 	/**
 	 * True when the message contains an invite request word: inv, invite,
-	 * invita with any number of extra A's, invitar/invitame, yo with any number
-	 * of extra O's, or me. Case-insensitive; punctuation is ignored.
+	 * invita/invitación with any suffix, yo with any number of extra O's, or me.
+	 * Case-insensitive; punctuation is ignored.
 	 */
 	static boolean isInviteRequest(String message) {
 		if (message == null) return false;

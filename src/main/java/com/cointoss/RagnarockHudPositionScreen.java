@@ -7,9 +7,10 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
-/** Full-screen editor to drag the Ragnarock HUD anywhere, resize it and remember it. */
+/** Full-screen editor to drag the Ragnarock HUD or its big cast text, resize it and remember it. */
 public final class RagnarockHudPositionScreen extends Screen {
 	private final Screen parent;
+	private final boolean textMode;
 	private int cx;
 	private int cy;
 	private boolean dragging;
@@ -18,14 +19,24 @@ public final class RagnarockHudPositionScreen extends Screen {
 	private int doneX, doneY, doneW, doneH;
 
 	public RagnarockHudPositionScreen(Screen parent) {
-		super(Component.literal("Ragnarock HUD"));
+		this(parent, false);
+	}
+
+	public RagnarockHudPositionScreen(Screen parent, boolean textMode) {
+		super(Component.literal(textMode ? "Ragnarock Text" : "Ragnarock HUD"));
 		this.parent = parent;
+		this.textMode = textMode;
 	}
 
 	@Override
 	protected void init() {
-		cx = Config.ragnarockHudX >= 0 ? Config.ragnarockHudX : this.width / 2;
-		cy = Config.ragnarockHudY >= 0 ? Config.ragnarockHudY : Math.round(this.height * 0.28f);
+		if (textMode) {
+			cx = Config.ragnarockTextX >= 0 ? Config.ragnarockTextX : this.width / 2;
+			cy = Config.ragnarockTextY >= 0 ? Config.ragnarockTextY : this.height / 2;
+		} else {
+			cx = Config.ragnarockHudX >= 0 ? Config.ragnarockHudX : this.width / 2;
+			cy = Config.ragnarockHudY >= 0 ? Config.ragnarockHudY : Math.round(this.height * 0.28f);
+		}
 		clampCenter();
 	}
 
@@ -36,16 +47,30 @@ public final class RagnarockHudPositionScreen extends Screen {
 
 	private void savePosition() {
 		clampCenter();
-		Config.ragnarockHudX = cx;
-		Config.ragnarockHudY = cy;
+		if (textMode) {
+			Config.ragnarockTextX = cx;
+			Config.ragnarockTextY = cy;
+		} else {
+			Config.ragnarockHudX = cx;
+			Config.ragnarockHudY = cy;
+		}
 		Config.save();
 	}
 
+	private double currentScale() {
+		return textMode ? RagnarockHud.textScale() : RagnarockHud.hudScale();
+	}
+
 	private void adjustScale(double delta) {
-		double next = RagnarockHud.hudScale() + delta;
+		double next = currentScale() + delta;
 		next = Math.max(0.4, Math.min(4.0, next));
 		next = Math.round(next * 100.0) / 100.0;
-		if (next != Config.ragnarockHudScale) {
+		if (textMode) {
+			if (next != Config.ragnarockTextScale) {
+				Config.ragnarockTextScale = next;
+				Config.save();
+			}
+		} else if (next != Config.ragnarockHudScale) {
 			Config.ragnarockHudScale = next;
 			Config.save();
 		}
@@ -82,8 +107,8 @@ public final class RagnarockHudPositionScreen extends Screen {
 			onClose();
 			return true;
 		}
-		int hw = RagnarockHud.hudHalfWidth(this.font);
-		int hh = RagnarockHud.hudHalfHeight(this.font);
+		int hw = textMode ? RagnarockHud.textHalfWidth(this.font) : RagnarockHud.hudHalfWidth(this.font);
+		int hh = textMode ? RagnarockHud.textHalfHeight(this.font) : RagnarockHud.hudHalfHeight(this.font);
 		boolean inside = Math.abs(mx - cx) <= hw && Math.abs(my - cy) <= hh;
 		if (inside) {
 			dragOffsetX = cx - mx;
@@ -132,14 +157,14 @@ public final class RagnarockHudPositionScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
 		graphics.fill(0, 0, this.width, this.height, 0xB0101014);
 
-		String title = I18n.ragDragTitle();
-		String hint = I18n.ragDragHint();
+		String title = textMode ? I18n.ragDragTextTitle() : I18n.ragDragTitle();
+		String hint = textMode ? I18n.ragDragTextHint() : I18n.ragDragHint();
 		Paint.centeredText(graphics, this.font, title, this.width / 2, 18, 0xFFF0E4FF, true, 0xAA000000);
 		Paint.centeredText(graphics, this.font, hint, this.width / 2, 32, 0xFFBFBFBF, false, 0);
-		Paint.centeredText(graphics, this.font, I18n.ragDragSize(RagnarockHud.hudScale()), this.width / 2, 46, 0xFFD8B6FF, false, 0);
+		Paint.centeredText(graphics, this.font, I18n.ragDragSize(currentScale()), this.width / 2, 46, 0xFFD8B6FF, false, 0);
 
-		int hw = RagnarockHud.hudHalfWidth(this.font);
-		int hh = RagnarockHud.hudHalfHeight(this.font);
+		int hw = textMode ? RagnarockHud.textHalfWidth(this.font) : RagnarockHud.hudHalfWidth(this.font);
+		int hh = textMode ? RagnarockHud.textHalfHeight(this.font) : RagnarockHud.hudHalfHeight(this.font);
 		int bx = cx - hw;
 		int by = cy - hh;
 		int bw = hw * 2;
@@ -149,7 +174,11 @@ public final class RagnarockHudPositionScreen extends Screen {
 		graphics.fill(bx, by, bx + 1, by + bh, 0xFFB06CFF);
 		graphics.fill(bx + bw - 1, by, bx + bw, by + bh, 0xFFB06CFF);
 
-		RagnarockHud.renderPreview(graphics, cx, cy);
+		if (textMode) {
+			RagnarockHud.renderTextPreview(graphics, cx, cy);
+		} else {
+			RagnarockHud.renderPreview(graphics, cx, cy);
+		}
 
 		String done = I18n.ragDragSave();
 		doneW = Math.max(120, this.font.width(done) + 24);

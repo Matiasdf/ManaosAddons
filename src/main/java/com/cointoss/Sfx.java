@@ -92,6 +92,24 @@ public final class Sfx {
 		}
 	}
 
+	/** Plays the configured Ragnarock cast sound using its own volume slider. */
+	public static void ragnarock() {
+		playRagnarockSound(Config.ragnarockSound, Config.ragnarockVolumePercent);
+	}
+
+	/** Plays a Ragnarock sound locally (used by the cast and the menu play button). */
+	public static void playRagnarockSound(String soundKey, int volumePercent) {
+		try {
+			if (Minecraft.getInstance() == null) return;
+			float volume = Math.max(0, Math.min(100, volumePercent)) / 100f;
+			if (volume <= 0f) return;
+			RagnarockSound sound = RagnarockSound.byKey(soundKey);
+			DirectAudio.playFile(sound.file(), 1.0f, volume);
+		} catch (Throwable ignored) {
+			// Never crash the game because of cosmetic audio.
+		}
+	}
+
 	/** Result jingle. */
 	public static void land(boolean win) {
 		land(win, false);

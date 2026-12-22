@@ -39,6 +39,7 @@ public final class Config {
 
 	// Vanguard party mechanic
 	public static boolean vanguardEnabled = true;
+	public static int vanguardMaxInvites = 3; // 1..3 players invited per vanguard
 
 	// Ragnarock mechanic
 	public static boolean ragnarockEnabled = true;
@@ -49,6 +50,12 @@ public final class Config {
 	public static double ragnarockHudScale = 1.0;
 	public static int ragnarockHudX = -1; // -1 => default centered position
 	public static int ragnarockHudY = -1;
+	// Big movable cast text (separate from the damage/cooldown HUD)
+	public static double ragnarockTextScale = 2.5;
+	public static int ragnarockTextX = -1; // -1 => screen center
+	public static int ragnarockTextY = -1;
+	public static String ragnarockSound = RagnarockSound.DEFAULT_KEY;
+	public static int ragnarockVolumePercent = 80;
 
 	private Config() {
 	}
@@ -100,6 +107,7 @@ public final class Config {
 			lastHistoryPage = Math.max(0, getInt(map, "lastHistoryPage", lastHistoryPage));
 
 			vanguardEnabled = getBool(map, "vanguardEnabled", vanguardEnabled);
+			vanguardMaxInvites = clampInt(getInt(map, "vanguardMaxInvites", vanguardMaxInvites), 1, 3);
 
 			ragnarockEnabled = getBool(map, "ragnarockEnabled", ragnarockEnabled);
 			ragnarockText = getString(map, "ragnarockText", ragnarockText);
@@ -111,6 +119,13 @@ public final class Config {
 			int ry = getInt(map, "ragnarockHudY", ragnarockHudY);
 			ragnarockHudX = rx < 0 ? -1 : rx;
 			ragnarockHudY = ry < 0 ? -1 : ry;
+			ragnarockTextScale = clampDouble(getDouble(map, "ragnarockTextScale", ragnarockTextScale), 0.4, 4.0);
+			int rtx = getInt(map, "ragnarockTextX", ragnarockTextX);
+			int rty = getInt(map, "ragnarockTextY", ragnarockTextY);
+			ragnarockTextX = rtx < 0 ? -1 : rtx;
+			ragnarockTextY = rty < 0 ? -1 : rty;
+			ragnarockSound = RagnarockSound.byKey(getString(map, "ragnarockSound", ragnarockSound)).key();
+			ragnarockVolumePercent = clampInt(getInt(map, "ragnarockVolumePercent", ragnarockVolumePercent), 0, 100);
 		} catch (IOException e) {
 			LOGGER.warn("Could not read config", e);
 		}
@@ -138,6 +153,7 @@ public final class Config {
 					+ "lastHistoryScope=" + lastHistoryScope + "\n"
 					+ "lastHistoryPage=" + lastHistoryPage + "\n"
 					+ "vanguardEnabled=" + vanguardEnabled + "\n"
+					+ "vanguardMaxInvites=" + vanguardMaxInvites + "\n"
 					+ "ragnarockEnabled=" + ragnarockEnabled + "\n"
 					+ "ragnarockText=" + (ragnarockText == null ? "" : ragnarockText) + "\n"
 					+ "ragnarockTextSeconds=" + ragnarockTextSeconds + "\n"
@@ -145,7 +161,12 @@ public final class Config {
 					+ "ragnarockShowCooldown=" + ragnarockShowCooldown + "\n"
 					+ "ragnarockHudScale=" + ragnarockHudScale + "\n"
 					+ "ragnarockHudX=" + ragnarockHudX + "\n"
-					+ "ragnarockHudY=" + ragnarockHudY + "\n";
+					+ "ragnarockHudY=" + ragnarockHudY + "\n"
+					+ "ragnarockTextScale=" + ragnarockTextScale + "\n"
+					+ "ragnarockTextX=" + ragnarockTextX + "\n"
+					+ "ragnarockTextY=" + ragnarockTextY + "\n"
+					+ "ragnarockSound=" + (ragnarockSound == null ? RagnarockSound.DEFAULT_KEY : ragnarockSound) + "\n"
+					+ "ragnarockVolumePercent=" + ragnarockVolumePercent + "\n";
 			Files.writeString(file, out, StandardCharsets.UTF_8);
 		} catch (IOException e) {
 			LOGGER.warn("Could not save config", e);

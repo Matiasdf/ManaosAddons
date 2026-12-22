@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.sounds.Sound;
 import net.minecraft.client.resources.sounds.SoundInstance;
@@ -18,14 +19,15 @@ import net.minecraft.client.sounds.WeighedSoundEvents;
 import net.minecraft.resources.Identifier;
 
 /**
- * Ragnarock helper HUD.
+ * Ragnarock helper.
  *
  * <p>Detection is based on the action bar ({@code CASTING IN 3s/2s/1s}) followed
  * by a wolf howl sound. Only when the casting action bar was just seen does the
- * wolf howl start the HUD, so other players' Ragnarock or random wolf sounds do
- * not trigger it. The HUD shows the configurable cast text, an optional fixed
- * 10s damage countdown and an optional fixed 20s cooldown countdown. The HUD
- * position and size are saved in the config.
+ * wolf howl start the timers, so other players' Ragnarock or random wolf sounds
+ * do not trigger it. At the same instant two independent elements appear: the
+ * damage/cooldown HUD (only the fixed 10s damage and 20s cooldown countdowns)
+ * and a big movable cast text with its own position, size and duration. The
+ * configured Ragnarock sound is played locally on cast.
  */
 public final class RagnarockHud implements HudElement {
 	public static final RagnarockHud INSTANCE = new RagnarockHud();
@@ -33,7 +35,6 @@ public final class RagnarockHud implements HudElement {
 	private static final long BUFF_MS = 10_000L;
 	private static final long COOLDOWN_MS = 20_000L;
 	private static final long CASTING_WINDOW_MS = 3000L;
-	private static final float CAST_SCALE = 1.6f;
 	private static final double MIN_SCALE = 0.4;
 	private static final double MAX_SCALE = 4.0;
 
@@ -95,9 +96,11 @@ public final class RagnarockHud implements HudElement {
 
 	private static void cast(long now) {
 		long textMs = Math.round(Config.ragnarockTextSeconds * 1000.0);
+		// Text and damage/cooldown countdowns start at the exact same instant.
 		castTextEndMs = now + Math.max(0L, textMs);
 		buffEndMs = now + BUFF_MS;
 		cooldownEndMs = now + COOLDOWN_MS;
+		Sfx.ragnarock();
 	}
 
 	private static boolean isWolfHowl(SoundInstance sound, WeighedSoundEvents soundEvent) {
@@ -141,6 +144,12 @@ public final class RagnarockHud implements HudElement {
 		return Math.max(MIN_SCALE, Math.min(MAX_SCALE, s));
 	}
 
+	static double textScale() {
+		double s = Config.ragnarockTextScale;
+		if (!Double.isFinite(s)) return 2.5;
+		return Math.max(MIN_SCALE, Math.min(MAX_SCALE, s));
+	}
+
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		if (!Config.ragnarockEnabled) return;
@@ -149,28 +158,39 @@ public final class RagnarockHud implements HudElement {
 
 		int width = graphics.guiWidth();
 		int height = graphics.guiHeight();
-		int cx = Config.ragnarockHudX >= 0 ? Config.ragnarockHudX : width / 2;
-		int cy = Config.ragnarockHudY >= 0 ? Config.ragnarockHudY : Math.round(height * 0.28f);
-		cx = Math.max(0, Math.min(width, cx));
-		cy = Math.max(0, Math.min(height, cy));
-		renderHud(graphics, client.font, cx, cy, false);
+		long now = System.currentTimeMillis();
+
+		// Damage/cooldown HUD (no cast text here anymore).
+		int hx = Config.ragnarockHudX >= 0 ? Config.ragnarockHudX : width / 2;
+		int hy = Config.ragnarockHudY >= 0 ? Config.ragnarockHudY : Math.round(height * 0.28f);
+		hx = Math.max(0, Math.min(width, hx));
+		hy = Math.max(0, Math.min(height, hy));
+		renderHud(graphics, client.font, hx, hy, now, false);
+
+		// Separate big movable cast text, centered on screen by default.
+		int tx = Config.ragnarockTextX >= 0 ? Config.ragnarockTextX : width / 2;
+		int ty = Config.ragnarockTextY >= 0 ? Config.ragnarockTextY : height / 2;
+		tx = Math.max(0, Math.min(width, tx));
+		ty = Math.max(0, Math.min(height, ty));
+		renderText(graphics, client.font, tx, ty, now, false);
 	}
 
-	/** Renders a preview (used by the drag-position screen). */
+	/** Renders the damage/cooldown HUD preview (used by the drag-position screen). */
 	public static void renderPreview(GuiGraphicsExtractor graphics, int cx, int cy) {
 		Minecraft client = Minecraft.getInstance();
 		if (client == null || client.font == null) return;
-		renderHud(graphics, client.font, cx, cy, true);
+		renderHud(graphics, client.font, cx, cy, System.currentTimeMillis(), true);
 	}
 
-	private static void renderHud(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font,
-			int cx, int cy, boolean preview) {
-		long now = System.currentTimeMillis();
+	/** Renders the big cast text preview (used by its drag-position screen). */
+	public static void renderTextPreview(GuiGraphicsExtractor graphics, int cx, int cy) {
+		Minecraft client = Minecraft.getInstance();
+		if (client == null || client.font == null) return;
+		renderText(graphics, client.font, cx, cy, System.currentTimeMillis(), true);
+	}
 
-		String castText = Config.ragnarockText == null ? "" : Config.ragnarockText;
-		boolean showCast = (preview && !castText.trim().isEmpty())
-				|| (!castText.trim().isEmpty() && castTextEndMs > now);
-
+	private static void renderHud(GuiGraphicsExtractor graphics, Font font, int cx, int cy,
+			long now, boolean preview) {
 		String buffLine = null;
 		if (Config.ragnarockShowBuff) {
 			if (preview) buffLine = I18n.ragBuff(BUFF_MS / 1000.0);
@@ -182,11 +202,8 @@ public final class RagnarockHud implements HudElement {
 			else if (cooldownEndMs > now) cooldownLine = I18n.ragCooldown((cooldownEndMs - now) / 1000.0);
 		}
 
-		int castHeight = showCast ? Math.round(font.lineHeight * CAST_SCALE) : 0;
 		int smallStep = font.lineHeight + 2;
-		int totalHeight = castHeight
-				+ (buffLine != null ? smallStep : 0)
-				+ (cooldownLine != null ? smallStep : 0);
+		int totalHeight = (buffLine != null ? smallStep : 0) + (cooldownLine != null ? smallStep : 0);
 		if (totalHeight <= 0) return;
 
 		int shadow = 0xAA000000;
@@ -196,15 +213,6 @@ public final class RagnarockHud implements HudElement {
 		graphics.pose().translate((float) cx, (float) cy);
 		graphics.pose().scale(scale, scale);
 		int y = -totalHeight / 2;
-
-		if (showCast) {
-			graphics.pose().pushMatrix();
-			graphics.pose().translate(0f, (float) y);
-			graphics.pose().scale(CAST_SCALE, CAST_SCALE);
-			Paint.centeredText(graphics, font, castText, 0, 0, 0xFFFFD27A, true, shadow);
-			graphics.pose().popMatrix();
-			y += castHeight;
-		}
 		if (buffLine != null) {
 			Paint.centeredText(graphics, font, buffLine, 0, y, 0xFF7CFF9B, true, shadow);
 			y += smallStep;
@@ -215,13 +223,25 @@ public final class RagnarockHud implements HudElement {
 		graphics.pose().popMatrix();
 	}
 
-	/** Approximate half-width of the HUD in pixels, for the drag screen hitbox. */
-	public static int hudHalfWidth(net.minecraft.client.gui.Font font) {
+	private static void renderText(GuiGraphicsExtractor graphics, Font font, int cx, int cy,
+			long now, boolean preview) {
 		String castText = Config.ragnarockText == null ? "" : Config.ragnarockText;
+		if (castText.trim().isEmpty()) return;
+		boolean show = preview || castTextEndMs > now;
+		if (!show) return;
+
+		float scale = (float) textScale();
+		int shadow = 0xAA000000;
+		graphics.pose().pushMatrix();
+		graphics.pose().translate((float) cx, (float) cy);
+		graphics.pose().scale(scale, scale);
+		Paint.centeredText(graphics, font, castText, 0, -(font.lineHeight / 2), 0xFFFFD27A, true, shadow);
+		graphics.pose().popMatrix();
+	}
+
+	/** Approximate half-width of the damage/cooldown HUD in pixels, for the drag screen hitbox. */
+	public static int hudHalfWidth(Font font) {
 		int maxW = 20;
-		if (!castText.trim().isEmpty()) {
-			maxW = Math.max(maxW, Math.round(font.width(castText) * CAST_SCALE));
-		}
 		if (Config.ragnarockShowBuff) maxW = Math.max(maxW, font.width(I18n.ragBuff(BUFF_MS / 1000.0)));
 		if (Config.ragnarockShowCooldown) {
 			maxW = Math.max(maxW, font.width(I18n.ragCooldown(COOLDOWN_MS / 1000.0)));
@@ -229,15 +249,24 @@ public final class RagnarockHud implements HudElement {
 		return Math.round(maxW * (float) hudScale() / 2f) + 8;
 	}
 
-	/** Approximate half-height of the HUD in pixels, for the drag screen hitbox. */
-	public static int hudHalfHeight(net.minecraft.client.gui.Font font) {
-		String castText = Config.ragnarockText == null ? "" : Config.ragnarockText;
-		int total = 0;
-		if (!castText.trim().isEmpty()) total += Math.round(font.lineHeight * CAST_SCALE);
-		int smallStep = font.lineHeight + 2;
-		if (Config.ragnarockShowBuff) total += smallStep;
-		if (Config.ragnarockShowCooldown) total += smallStep;
+	/** Approximate half-height of the damage/cooldown HUD in pixels, for the drag screen hitbox. */
+	public static int hudHalfHeight(Font font) {
+		int lines = (Config.ragnarockShowBuff ? 1 : 0) + (Config.ragnarockShowCooldown ? 1 : 0);
+		if (lines <= 0) return 8;
+		int total = lines * (font.lineHeight + 2);
 		return Math.max(8, Math.round(total * (float) hudScale() / 2f) + 6);
+	}
+
+	/** Approximate half-width of the big cast text in pixels, for the drag screen hitbox. */
+	public static int textHalfWidth(Font font) {
+		String castText = Config.ragnarockText == null ? "" : Config.ragnarockText;
+		int maxW = castText.trim().isEmpty() ? 20 : Math.max(20, font.width(castText));
+		return Math.round(maxW * (float) textScale() / 2f) + 8;
+	}
+
+	/** Approximate half-height of the big cast text in pixels, for the drag screen hitbox. */
+	public static int textHalfHeight(Font font) {
+		return Math.max(8, Math.round(font.lineHeight * (float) textScale() / 2f) + 6);
 	}
 
 	private static String stripFormatting(String value) {

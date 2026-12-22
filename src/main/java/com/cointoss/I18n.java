@@ -34,7 +34,7 @@ public final class I18n {
 	public static String subCoin() { return tr("Opciones de la moneda 50/50", "50/50 coin options"); }
 	public static String subItems() { return tr("Elige qué drops activan la animación", "Choose which drops trigger the animation"); }
 	public static String subHistory() { return tr("Duplicados y borrados por item", "Duplicated and deleted per item"); }
-	public static String subVanguard() { return tr("Funciona al leer el [SkyHanni] You entered a Vanguard mineshaft! y invita a los que dicen 'inv' o 'yo'", "Works by reading [SkyHanni] You entered a Vanguard mineshaft! and invites those who say 'inv' or 'me'"); }
+	public static String subVanguard() { return tr("Detecta la entrada al mineshaft con FAIR_1 en la scoreboard e invita a los que dicen 'inv' o 'yo'", "Detects mineshaft entry with FAIR_1 on the scoreboard and invites those who say 'inv' or 'me'"); }
 	public static String subRagnarock() { return tr("HUD y textos de la habilidad Ragnarock", "Ragnarock ability HUD and texts"); }
 	public static String subBoop() { return tr("Tarjeta y sonido de boop", "Boop card and sound"); }
 	public static String subInfo() { return tr("Comandos y archivos", "Commands and files"); }
@@ -72,19 +72,28 @@ public final class I18n {
 		return tr("gc ¡UN VANGUARD! Para que te invite escribe 'inv' o 'yo' :D",
 				"gc ¡UN VANGUARD! To get invited type 'inv' or 'me' :D");
 	}
+	public static String vanguardPlayers() { return tr("Jugadores a invitar", "Players to invite"); }
+	public static String vanguardPlayersDesc() { return tr("Cantidad máxima de personas invitadas por vanguard (1-3)", "Max people invited per vanguard (1-3)"); }
 
 	// Ragnarock
 	public static String ragEnabled() { return tr("Ragnarock", "Ragnarock"); }
-	public static String ragEnabledDesc() { return tr("Muestra el HUD al lanzar la habilidad (sonido de lobo)", "Shows the HUD when the ability is cast (wolf sound)"); }
+	public static String ragEnabledDesc() { return tr("Muestra el HUD de daño/cooldown y el texto al lanzar la habilidad (sonido de lobo)", "Shows the damage/cooldown HUD and text when the ability is cast (wolf sound)"); }
 	public static String ragText() { return tr("Texto", "Text"); }
 	public static String ragTextDuration() { return tr("Duración texto (s)", "Text duration (s)"); }
+	public static String ragVolume() { return tr("Volumen Ragnarock", "Ragnarock volume"); }
+	public static String ragVolumeDesc() { return tr("Volumen propio para el sonido de Ragnarock", "Own volume for the Ragnarock sound"); }
+	public static String ragSound() { return tr("Sonido", "Sound"); }
+	public static String ragPlay() { return tr("Play", "Play"); }
 	public static String ragShowBuff() { return tr("Conteo de daño (10s)", "Damage countdown (10s)"); }
 	public static String ragShowBuffDesc() { return tr("Muestra cuánto queda de daño incrementado (10s fijos)", "Shows remaining increased damage time (fixed 10s)"); }
 	public static String ragShowCooldown() { return tr("Mostrar cooldown (20s)", "Show cooldown (20s)"); }
 	public static String ragCooldownDesc() { return tr("Muestra el cooldown fijo de 20s", "Shows the fixed 20s cooldown"); }
 	public static String ragDragHud() { return tr("Arrastrar HUD", "Drag HUD"); }
+	public static String ragDragText() { return tr("Arrastrar texto", "Drag text"); }
 	public static String ragDragTitle() { return tr("Arrastrar HUD de Ragnarock", "Drag Ragnarock HUD"); }
-	public static String ragDragHint() { return tr("Arrastra el texto. Rueda del mouse o +/-: tamaño", "Drag the text. Mouse wheel or +/-: size"); }
+	public static String ragDragTextTitle() { return tr("Arrastrar texto de Ragnarock", "Drag Ragnarock text"); }
+	public static String ragDragHint() { return tr("Arrastra el HUD. Rueda del mouse o +/-: tamaño", "Drag the HUD. Mouse wheel or +/-: size"); }
+	public static String ragDragTextHint() { return tr("Arrastra el texto. Rueda del mouse o +/-: tamaño", "Drag the text. Mouse wheel or +/-: size"); }
 	public static String ragDragSize(double scale) { return tr("Tamaño: ", "Size: ") + Math.round(scale * 100.0) + "%"; }
 	public static String ragDragSave() { return tr("Guardar posición", "Save position"); }
 	public static String ragBuff(double seconds) { return tr("Daño: ", "Damage: ") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)); }
