@@ -180,7 +180,6 @@ public final class ItemCatalog {
 				i("Big Brain III"),
 				i("Mana Steal I"),
 				i("Smarty Pants I"),
-				i("Flash I"),
 				i("Transmission Tuner"),
 				i("Summoning Eye"),
 				i("Hazmat Enderman"),
@@ -409,7 +408,8 @@ public final class ItemCatalog {
 				i("Severed Pincer"),
 				i("Brimstone Handle"),
 				i("Broken Radar"),
-				i("Pyroclasm VI"))
+				i("Pyroclasm VI"),
+				i("Flash I"))
 		));
 
 		// One full dyes category (all dyes). Slayer dyes also appear in slayer groups above (same name = fused toggle).

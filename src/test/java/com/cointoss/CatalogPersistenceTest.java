@@ -99,7 +99,8 @@ public final class CatalogPersistenceTest {
 			for (ItemCatalog.Item it : items) names.add(it.name());
 			for (String req : new String[]{"Magma Core", "Baby Yeti", "Carmine Dye", "Aquamarine Dye",
 					"Iceberg Dye", "Bobbin Scriptures", "Burnt Texts", "Scuttler Shell", "Severed Pincer",
-					"Brimstone Handle", "Broken Radar", "Pyroclasm VI", "Purple Candy", "Green Candy"}) {
+					"Brimstone Handle", "Broken Radar", "Pyroclasm VI", "Purple Candy", "Green Candy",
+					"Flash I"}) {
 				assertEq("Fishing contains " + req, true, names.contains(req));
 			}
 			boolean sorted = true;
@@ -124,6 +125,16 @@ public final class CatalogPersistenceTest {
 		List<String> curated = curatedCatalogNames();
 		assertEq("Curated catalog has only one Scatha entry", 1, java.util.Collections.frequency(curated, "Scatha"));
 		assertEq("Catalog has no Enchanted Book wrapper", false, all.stream().anyMatch(n -> n.startsWith("Enchanted Book")));
+		boolean flashInVoidgloom = false;
+		for (ItemCatalog.Category c : ItemCatalog.categories()) {
+			for (ItemCatalog.Group gr : c.groups()) {
+				if (!"Voidgloom Seraph".equals(gr.nameEn())) continue;
+				for (ItemCatalog.Item it : gr.items()) {
+					if ("Flash I".equals(it.name())) flashInVoidgloom = true;
+				}
+			}
+		}
+		assertEq("Flash I removed from Voidgloom Seraph group", false, flashInVoidgloom);
 	}
 
 	private static void testRarityRules() {
@@ -334,10 +345,63 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockMageLevel = oldMageLevel;
 		}
 
+		boolean oldRagEnabled = Config.ragnarockEnabled;
+		double oldRagTextSeconds = Config.ragnarockTextSeconds;
+		boolean oldRagMage = Config.ragnarockMageEnabled;
+		try {
+			Config.ragnarockEnabled = true;
+			Config.ragnarockTextSeconds = 1.5;
+			Config.ragnarockMageEnabled = false;
+			RagnarockHud.resetTimersForTests();
+			RagnarockHud.onActionbarAt("\u00A7eCASTING IN 3s", 1_000L);
+			assertEq("Ragnarock cooldown starts on actionbar", 21_000L, RagnarockHud.cooldownEndMsForTests());
+			RagnarockHud.onActionbarAt("CASTING IN 2s", 2_000L);
+			assertEq("Ragnarock cooldown not extended by 2s actionbar", 21_000L, RagnarockHud.cooldownEndMsForTests());
+			RagnarockHud.onActionbarAt("CASTING IN 1s", 3_000L);
+			assertEq("Ragnarock cooldown not extended by 1s actionbar", 21_000L, RagnarockHud.cooldownEndMsForTests());
+			assertEq("Ragnarock wolf howl triggers cast", true, RagnarockHud.triggerCastAt(4_000L));
+			assertEq("Ragnarock cast text starts on wolf howl", 5_500L, RagnarockHud.castTextEndMsForTests());
+			assertEq("Ragnarock buff starts on wolf howl", 14_000L, RagnarockHud.buffEndMsForTests());
+			assertEq("Ragnarock wolf howl does not extend cooldown", 21_000L, RagnarockHud.cooldownEndMsForTests());
+			assertEq("Ragnarock extra wolf howl ignored", false, RagnarockHud.triggerCastAt(4_100L));
+			RagnarockHud.onActionbarAt("CASTING IN 3s", 100_000L);
+			assertEq("Ragnarock stale casting window ignored", false, RagnarockHud.triggerCastAt(104_000L));
+		} finally {
+			RagnarockHud.resetTimersForTests();
+			Config.ragnarockEnabled = oldRagEnabled;
+			Config.ragnarockTextSeconds = oldRagTextSeconds;
+			Config.ragnarockMageEnabled = oldRagMage;
+		}
+
+		String oldLang = Config.language;
+		try {
+			Config.language = "es";
+			assertEq("Ragnarock ES color hint", "(puedes usar &COLORES!)",
+					Paint.legacyComponent(I18n.ragColorHint()).getString());
+			Config.language = "en";
+			assertEq("Ragnarock EN color hint", "(you can use &COLORS!)",
+					Paint.legacyComponent(I18n.ragColorHint()).getString());
+		} finally {
+			Config.language = oldLang;
+		}
+
+		assertEq("History shows 7 rows (total)", 7, ManaosMenuScreen.historyMaxVisible(198, 28));
+		assertEq("History shows 7 rows (session)", 7, ManaosMenuScreen.historyMaxVisible(198, 27));
+
 		assertEq("Voidgloom own boss tag", true,
 				VoidgloomHud.isOwnBossTagLine("\u00A75ManaosMan's SLAYER BOSS", "ManaosMan"));
+		assertEq("Slayer own boss tag with level prefix", true,
+				VoidgloomHud.isOwnBossTagLine("[Lv100] \u00A75ManaosMan's Slayer Boss", "ManaosMan"));
 		assertEq("Voidgloom other boss tag ignored", false,
 				VoidgloomHud.isOwnBossTagLine("Steve's SLAYER BOSS", "ManaosMan"));
+		assertEq("Slayer similar owner name ignored", false,
+				VoidgloomHud.isOwnBossTagLine("ManaosMan2's SLAYER BOSS", "ManaosMan"));
+		assertEq("Slayer spawn message boss name", "Voidgloom Seraph",
+				VoidgloomHud.extractSlayerBossName("\u00A7c\u00A7lSLAYER BOSS! \u00A7r\u00A7cThe Voidgloom Seraph spawned!"));
+		assertEq("Slayer spawn message other boss", "Revenant Horror",
+				VoidgloomHud.extractSlayerBossName("SLAYER BOSS! The Revenant Horror spawned!"));
+		assertEq("Slayer spawn message ignores normal chat", null,
+				VoidgloomHud.extractSlayerBossName("Guild > Steve: hello"));
 		assertEq("Voidgloom hits parsed", 7,
 				VoidgloomHud.parseHitsLine("\u00A7c7 Hits"));
 		assertEq("Voidgloom hits invalid ignored", -1,
@@ -347,7 +411,15 @@ public final class CatalogPersistenceTest {
 		assertEq("Voidgloom hp parsed max", 20000L, hp == null ? null : hp[1]);
 		long[] hp2 = VoidgloomHud.parseHpLine("100/200\u2764 HP");
 		assertEq("Voidgloom hp alternate heart parsed", 100L, hp2 == null ? null : hp2[0]);
+		long[] shortHp = VoidgloomHud.parseHpLine("\u00A7c1.5M/2M\u2764");
+		assertEq("Slayer shortened hp parsed current", 1500000L, shortHp == null ? null : shortHp[0]);
+		assertEq("Slayer shortened hp parsed max", 2000000L, shortHp == null ? null : shortHp[1]);
 		assertEq("Voidgloom invalid line ignored", null, VoidgloomHud.parseHpLine("nothing"));
+		VoidgloomHud.BossStats stats = VoidgloomHud.parseStatsLines(List.of(
+				"\u00A7c10,000/20,000 HP\u2764", "\u00A7c7 Hits"));
+		assertEq("Slayer ordered stats hp", 10000L, stats.hpCurrent());
+		assertEq("Slayer ordered stats max", 20000L, stats.hpMax());
+		assertEq("Slayer ordered stats hits", 7, stats.hits());
 	}
 
 	private static double round2(double value) {

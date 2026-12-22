@@ -362,7 +362,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 108 -> { historyScope = CoinHistory.Scope.TOTAL; historyPage = 0; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
 			case 113 -> { Config.language = "es"; Config.save(); }
 			case 114 -> { Config.language = "en"; Config.save(); }
-			case 120,121,122,123,124 -> {
+			case 120,121,122,123,124,125,126 -> {
 				int idx = action - 120;
 				if (idx >= 0 && idx < historyRowNames.size()) {
 					if (hasShiftDown()) {
@@ -381,7 +381,7 @@ public final class ManaosMenuScreen extends Screen {
 			}
 			case 112 -> pendingDeleteHistoryName = null;
 			// + duplicated (left side)
-			case 140,141,142,143,144 -> {
+			case 140,141,142,143,144,145,146 -> {
 				int idx = action - 140;
 				if (idx >= 0 && idx < historyRowNames.size()) {
 					if (hasShiftDown()) { CoinHistory.addOne(historyScope, historyRowNames.get(idx), true); }
@@ -389,7 +389,7 @@ public final class ManaosMenuScreen extends Screen {
 				}
 			}
 			// - duplicated (left side)
-			case 150,151,152,153,154 -> {
+			case 150,151,152,153,154,155,156 -> {
 				int idx = action - 150;
 				if (idx >= 0 && idx < historyRowNames.size()) {
 					if (hasShiftDown()) { CoinHistory.removeOne(historyScope, historyRowNames.get(idx), true); }
@@ -397,7 +397,7 @@ public final class ManaosMenuScreen extends Screen {
 				}
 			}
 			// + deleted (right side)
-			case 160,161,162,163,164 -> {
+			case 160,161,162,163,164,165,166 -> {
 				int idx = action - 160;
 				if (idx >= 0 && idx < historyRowNames.size()) {
 					if (hasShiftDown()) { CoinHistory.addOne(historyScope, historyRowNames.get(idx), false); }
@@ -405,22 +405,22 @@ public final class ManaosMenuScreen extends Screen {
 				}
 			}
 			// - deleted (right side)
-			case 170,171,172,173,174 -> {
+			case 170,171,172,173,174,175,176 -> {
 				int idx = action - 170;
 				if (idx >= 0 && idx < historyRowNames.size()) {
 					if (hasShiftDown()) { CoinHistory.removeOne(historyScope, historyRowNames.get(idx), false); }
 					else { pendingMinusDelName = historyRowNames.get(idx); confirmClearHistory=false; pendingDeleteHistoryName=null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; }
 				}
 			}
-			case 145 -> { if (pendingPlusDupName != null) { CoinHistory.addOne(historyScope, pendingPlusDupName, true); pendingPlusDupName = null; } }
-			case 146 -> pendingPlusDupName = null;
-			case 155 -> { if (pendingMinusDupName != null) { CoinHistory.removeOne(historyScope, pendingMinusDupName, true); pendingMinusDupName = null; } }
-			case 156 -> pendingMinusDupName = null;
-			case 165 -> { if (pendingPlusDelName != null) { CoinHistory.addOne(historyScope, pendingPlusDelName, false); pendingPlusDelName = null; } }
-			case 166 -> pendingPlusDelName = null;
-			case 175 -> { if (pendingMinusDelName != null) { CoinHistory.removeOne(historyScope, pendingMinusDelName, false); pendingMinusDelName = null; } }
-			case 176 -> pendingMinusDelName = null;
-			case 130,131,132,133,134 -> copyHistoryEntry(action - 130);
+			case 190 -> { if (pendingPlusDupName != null) { CoinHistory.addOne(historyScope, pendingPlusDupName, true); pendingPlusDupName = null; } }
+			case 191 -> pendingPlusDupName = null;
+			case 192 -> { if (pendingMinusDupName != null) { CoinHistory.removeOne(historyScope, pendingMinusDupName, true); pendingMinusDupName = null; } }
+			case 193 -> pendingMinusDupName = null;
+			case 194 -> { if (pendingPlusDelName != null) { CoinHistory.addOne(historyScope, pendingPlusDelName, false); pendingPlusDelName = null; } }
+			case 195 -> pendingPlusDelName = null;
+			case 196 -> { if (pendingMinusDelName != null) { CoinHistory.removeOne(historyScope, pendingMinusDelName, false); pendingMinusDelName = null; } }
+			case 197 -> pendingMinusDelName = null;
+			case 130,131,132,133,134,135,136 -> copyHistoryEntry(action - 130);
 			case 1 -> { Config.enabled = !Config.enabled; if (!Config.enabled) { ChatFilter.clearPending(); CoinFlipOverlay.INSTANCE.stopAll(); } Config.save(); }
 			case 2 -> { Config.partyAnnounce = !Config.partyAnnounce; Config.save(); }
 			case 8 -> { Config.guildAnnounce = !Config.guildAnnounce; Config.save(); }
@@ -798,6 +798,12 @@ public final class ManaosMenuScreen extends Screen {
 
 	/** Ragnarock tab has its own edit boxes; place them before the parent renders them. */
 
+	/** Number of history rows that fit in the available list height (capped at 7). */
+	static int historyMaxVisible(int visibleH, int rowStep) {
+		if (rowStep <= 0) return 1;
+		return Math.min(7, Math.max(1, visibleH / rowStep));
+	}
+
 	/** History list. Duplicated controls on left, deleted controls on right. + then -. Scrollable (no pages). */
 	private void drawHistory(GuiGraphicsExtractor g, int x, int y, int w) {
 		historyRowNames.clear();
@@ -822,8 +828,8 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		int rowStep = showControls ? 28 : 27;
 		int listBottom = my() + MENU_H - 34;
 		int visibleH = Math.max(0, listBottom - listY);
-		// Up to 5 items visible at the same time.
-		int maxVisible = Math.min(5, Math.max(1, visibleH / rowStep));
+		// Up to 7 items visible at the same time (fills the available height).
+		int maxVisible = historyMaxVisible(visibleH, rowStep);
 		int maxScroll = Math.max(0, entries.size() - maxVisible);
 		historyPage = Math.max(0, Math.min(historyPage, maxScroll)); // reused as scroll offset
 		int from = historyPage;
@@ -928,13 +934,13 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		if (pendingDeleteHistoryName != null) {
 			drawConfirmPopup(g, I18n.deleteItem(), I18n.deleteItemBody(session), 111, 112);
 		} else if (pendingPlusDupName != null) {
-			drawConfirmPopup(g, I18n.addItem(), I18n.addDupBody(session), 145, 146);
+			drawConfirmPopup(g, I18n.addItem(), I18n.addDupBody(session), 190, 191);
 		} else if (pendingMinusDupName != null) {
-			drawConfirmPopup(g, I18n.removeOneItem(), I18n.removeDupBody(session), 155, 156);
+			drawConfirmPopup(g, I18n.removeOneItem(), I18n.removeDupBody(session), 192, 193);
 		} else if (pendingPlusDelName != null) {
-			drawConfirmPopup(g, I18n.addItem(), I18n.addDelBody(session), 165, 166);
+			drawConfirmPopup(g, I18n.addItem(), I18n.addDelBody(session), 194, 195);
 		} else if (pendingMinusDelName != null) {
-			drawConfirmPopup(g, I18n.removeOneItem(), I18n.removeDelBody(session), 175, 176);
+			drawConfirmPopup(g, I18n.removeOneItem(), I18n.removeDelBody(session), 196, 197);
 		} else if (confirmClearHistory) {
 			drawConfirmPopup(g, I18n.clearHistoryTitle(), I18n.clearHistoryBody(session), 109, 110);
 		}

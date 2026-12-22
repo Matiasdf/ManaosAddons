@@ -1,11 +1,15 @@
 package com.cointoss;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 
 /**
  * Small drawing helpers. Everything is drawn with plain rectangles / text so the
@@ -146,18 +150,91 @@ public final class Paint {
 		return out;
 	}
 
+	/** One parsed legacy text run: plain text plus its explicit ARGB colour and formatting. */
+	private record LegacyRun(String text, int argb, Style style, int width) {}
+
+	/**
+	 * Parses {@code &} / {@code §} formatting codes into plain runs. Colours are
+	 * kept as opaque ARGB values and applied through the explicit colour argument
+	 * when drawing (never through a component's TextColor, whose alpha handling
+	 * varies between Minecraft versions and could make coloured text vanish).
+	 */
+	private static List<LegacyRun> legacyRuns(Font font, String value) {
+		List<LegacyRun> runs = new ArrayList<>();
+		if (value == null || value.isEmpty()) return runs;
+
+		StringBuilder segment = new StringBuilder();
+		int argb = 0; // 0 => use the draw call's fallback colour
+		Style style = Style.EMPTY;
+		for (int i = 0; i < value.length(); i++) {
+			char c = value.charAt(i);
+			if ((c == '&' || c == '\u00A7') && i + 1 < value.length()) {
+				ChatFormatting fmt = ChatFormatting.getByCode(Character.toLowerCase(value.charAt(i + 1)));
+				if (fmt != null) {
+					if (segment.length() > 0) {
+						runs.add(buildRun(font, segment.toString(), argb, style));
+						segment.setLength(0);
+					}
+					if (fmt == ChatFormatting.RESET) {
+						argb = 0;
+						style = Style.EMPTY;
+					} else if (fmt.ordinal() <= ChatFormatting.WHITE.ordinal()) {
+						// A legacy colour code also resets active formatting.
+						TextColor textColor = TextColor.fromLegacyFormat(fmt);
+						int rgb = textColor == null ? 0xFFFFFF : textColor.getValue() & 0xFFFFFF;
+						argb = 0xFF000000 | rgb;
+						style = Style.EMPTY;
+					} else {
+						style = style.applyLegacyFormat(fmt);
+					}
+					i++;
+					continue;
+				}
+			}
+			segment.append(c);
+		}
+		if (segment.length() > 0) {
+			runs.add(buildRun(font, segment.toString(), argb, style));
+		}
+		return runs;
+	}
+
+	private static LegacyRun buildRun(Font font, String text, int argb, Style style) {
+		Component component = Component.literal(text).setStyle(style);
+		int width = style.equals(Style.EMPTY) ? font.width(text) : font.width(component);
+		return new LegacyRun(text, argb, style, width);
+	}
+
+	private static void drawLegacyRun(GuiGraphicsExtractor g, Font font, LegacyRun run, int x, int y, int argb) {
+		if (argb == 0) return;
+		if (run.style().equals(Style.EMPTY)) {
+			g.text(font, run.text(), x, y, argb, false);
+		} else {
+			g.text(font, Component.literal(run.text()).setStyle(run.style()), x, y, argb, false);
+		}
+	}
+
 	public static int legacyWidth(Font font, String value) {
-		if (value == null || value.isEmpty()) return 0;
-		return font.width(legacyComponent(value));
+		int width = 0;
+		for (LegacyRun run : legacyRuns(font, value)) width += run.width();
+		return width;
 	}
 
 	public static void legacyText(GuiGraphicsExtractor g, Font font, String value, int x, int y, int color, boolean shadow, int shadowColor) {
 		if (value == null || value.isEmpty()) return;
-		Component component = legacyComponent(value);
-		if (shadow) {
-			g.text(font, component, x + 1, y + 1, shadowColor, false);
+		List<LegacyRun> runs = legacyRuns(font, value);
+		int cursorX = x;
+		for (LegacyRun run : runs) {
+			int mainColor = run.argb() != 0 ? run.argb() : color;
+			if (shadow) {
+				int shadowArgb = run.argb() != 0
+						? ((shadowColor & 0xFF000000) | (run.argb() & 0x00FFFFFF))
+						: shadowColor;
+				drawLegacyRun(g, font, run, cursorX + 1, y + 1, shadowArgb);
+			}
+			drawLegacyRun(g, font, run, cursorX, y, mainColor);
+			cursorX += run.width();
 		}
-		g.text(font, component, x, y, color, false);
 	}
 
 	public static void legacyCenteredText(GuiGraphicsExtractor g, Font font, String value, int centerX, int y, int color, boolean shadow, int shadowColor) {
@@ -175,14 +252,10 @@ public final class Paint {
 		}
 		float scale = maxWidth / (float) textW;
 		float yOffset = (font.lineHeight * (1f - scale)) / 2f;
-		Component component = legacyComponent(value);
 		g.pose().pushMatrix();
 		g.pose().translate(x, y + yOffset);
 		g.pose().scale(scale, scale);
-		if (shadow) {
-			g.text(font, component, 1, 1, shadowColor, false);
-		}
-		g.text(font, component, 0, 0, color, false);
+		legacyText(g, font, value, 0, 0, color, shadow, shadowColor);
 		g.pose().popMatrix();
 	}
 

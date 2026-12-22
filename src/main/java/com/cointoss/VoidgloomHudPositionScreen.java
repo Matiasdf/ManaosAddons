@@ -7,7 +7,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
-/** Full-screen editor to drag and resize the Voidgloom Seraph HUD. */
+/** Full-screen editor to drag and resize the Slayer Boss HUD. */
 public final class VoidgloomHudPositionScreen extends Screen {
 	private final Screen parent;
 	private int cx;
@@ -18,7 +18,7 @@ public final class VoidgloomHudPositionScreen extends Screen {
 	private int doneX, doneY, doneW, doneH;
 
 	public VoidgloomHudPositionScreen(Screen parent) {
-		super(Component.literal("Voidgloom HUD"));
+		super(Component.literal("Slayer HUD"));
 		this.parent = parent;
 	}
 

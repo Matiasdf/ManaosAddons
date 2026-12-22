@@ -22,13 +22,13 @@ import net.minecraft.resources.Identifier;
  * Ragnarock helper.
  *
  * <p>Detection is based on the action bar ({@code CASTING IN 3s/2s/1s}) followed
- * by a wolf howl sound. Only when the casting action bar was just seen does the
- * wolf howl start the timers, so other players' Ragnarock or random wolf sounds
- * do not trigger it. At the same instant two independent elements appear: the
- * damage/cooldown HUD (fixed 10s damage and 20s base cooldown countdowns, reduced
- * when the Mage dungeon option is enabled) and a big movable cast text with its
- * own position, size, duration and {@code &} colour codes. The configured
- * Ragnarock sound is played locally on cast.
+ * by a wolf howl sound. The cooldown countdown starts the instant the casting
+ * action bar appears, so the HUD counts down immediately. The wolf howl (only
+ * valid while a casting action bar was just seen) then starts the damage buff,
+ * the big cast text and the local configured sound, without extending the
+ * cooldown. The damage/cooldown HUD shows fixed 10s damage and 20s base cooldown
+ * countdowns (reduced when the Mage dungeon option is enabled); the cast text
+ * has its own position, size, duration and {@code &} colour codes.
  */
 public final class RagnarockHud implements HudElement {
 	public static final RagnarockHud INSTANCE = new RagnarockHud();
@@ -76,35 +76,79 @@ public final class RagnarockHud implements HudElement {
 
 	/** Reads the action bar looking for the Ragnarock casting countdown. */
 	static void onActionbar(String raw) {
+		onActionbarAt(raw, System.currentTimeMillis());
+	}
+
+	/**
+	 * Action bar handler with an explicit clock (also used by the offline tests).
+	 * The cooldown starts on the first {@code CASTING IN Ns} message; the later
+	 * 2s/1s updates and the wolf howl must not extend it.
+	 */
+	static void onActionbarAt(String raw, long now) {
 		if (!Config.ragnarockEnabled || raw == null || raw.isEmpty()) return;
 		String plain = stripFormatting(raw);
 		if (plain.isEmpty()) return;
 		if (CASTING_ACTIONBAR.matcher(plain).find()) {
-			lastCastingMs = System.currentTimeMillis();
+			synchronized (RagnarockHud.class) {
+				lastCastingMs = now;
+				if (now >= cooldownEndMs) {
+					cooldownEndMs = now + cooldownMs();
+				}
+			}
 		}
 	}
 
 	private static void onSound(SoundInstance sound, WeighedSoundEvents soundEvent, float volume) {
 		if (!Config.ragnarockEnabled || sound == null) return;
 		if (!isWolfHowl(sound, soundEvent)) return;
-		long now = System.currentTimeMillis();
+		triggerCastAt(System.currentTimeMillis());
+	}
+
+	/**
+	 * Triggered by the wolf howl after the casting action bar was seen. Starts
+	 * the buff, cast text and local sound. The cooldown was already started by
+	 * the action bar, so it is not reset or extended here.
+	 */
+	static boolean triggerCastAt(long now) {
+		if (!Config.ragnarockEnabled) return false;
 		synchronized (RagnarockHud.class) {
 			long seen = lastCastingMs;
-			if (seen <= 0L || now - seen > CASTING_WINDOW_MS) return;
-			if (now < cooldownEndMs) return;
+			if (seen <= 0L || now - seen > CASTING_WINDOW_MS) return false;
 			// Consume the casting state so extra wolf sounds don't retrigger it.
 			lastCastingMs = 0L;
 			cast(now);
+			return true;
 		}
 	}
 
 	private static void cast(long now) {
 		long textMs = Math.round(Config.ragnarockTextSeconds * 1000.0);
-		// Text and damage/cooldown countdowns start at the exact same instant.
 		castTextEndMs = now + Math.max(0L, textMs);
 		buffEndMs = now + BUFF_MS;
-		cooldownEndMs = now + cooldownMs();
+		// Safety fallback if a wolf howl was somehow accepted without an action bar.
+		if (cooldownEndMs <= now) cooldownEndMs = now + cooldownMs();
 		Sfx.ragnarock();
+	}
+
+	static long cooldownEndMsForTests() {
+		return cooldownEndMs;
+	}
+
+	static long buffEndMsForTests() {
+		return buffEndMs;
+	}
+
+	static long castTextEndMsForTests() {
+		return castTextEndMs;
+	}
+
+	static void resetTimersForTests() {
+		synchronized (RagnarockHud.class) {
+			lastCastingMs = 0L;
+			castTextEndMs = 0L;
+			buffEndMs = 0L;
+			cooldownEndMs = 0L;
+		}
 	}
 
 	/**
