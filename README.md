@@ -30,8 +30,8 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 - Local result history (session/total), showing up to 5 items at once and scrollable.
 - Selectable drops screen: choose which 50/50 items trigger the animation (saved across restarts), with a search box to find any drop and toggle it.
 - Optional party/guild announce (`/pc`, and `/gc` 1 second after `/pc` when both are enabled). Ender Dragon announcements and result messages keep their rarity (`EPIC` / `LEGENDARY`).
-- Vanguard helper: detects `[SkyHanni] You entered a Vanguard mineshaft!`, sends a guild notice once, and during the next 50 seconds automatically party-invites (1 second after the message) players asking with `inv`/`invita...` or `yo...`, up to 3 people.
-- Ragnarock HUD: after holding the Ragnarock ability for 3 seconds, shows a customizable `Casted!` text with configurable duration (supports milliseconds), optional 10s damage countdown and optional cooldown timer. The HUD can be dragged anywhere and its position is saved.
+- Vanguard helper: only accepts the server-sent `[SkyHanni] You entered a Vanguard mineshaft!` (ignores guild/party/all-chat copies written by players), sends a guild notice once, and during the next 50 seconds automatically party-invites (1 second after the message) players asking with `inv`/`invite`/`invita...`, `yo...`, or `me`, up to 3 people.
+- Ragnarock HUD: detects the action bar `CASTING IN 3s/2s/1s` followed by the wolf howl sound, then shows a customizable `Casted!` text with configurable duration (supports milliseconds), optional fixed 10s damage countdown and optional fixed 20s cooldown countdown. The HUD can be dragged anywhere, resized with the mouse wheel or `+`/`-`, and its position/size are saved.
 - Curated drops catalog with Slayer fragments (`Revenant`, `Tarantula`, `Sven`, `Voidgloom`, `Inferno`) and no external price list.
 - Boop notifier: shows the `boop.png` image with a pink `Boop!` caption when someone boops you, and plays its own local boop sound.
 - In-game menu with Spanish/English language switch; remembers the last tab and menu location across restarts.
@@ -53,7 +53,7 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 | Detection | `src/main/java/com/cointoss/ChatFilter.java` | Listens to server messages, detects `WOMP WOMP!` / `JACKPOT!`, extracts the item name, hides the message, groups bursts, and replays it to chat on landing. |
 | Item names | `src/main/java/com/cointoss/ItemNames.java` | Normalizes and cleans item names (glyphs, enchanted-book wrappers). |
 | Vanguard | `src/main/java/com/cointoss/VanguardParty.java` | Mineshaft detection, guild notice and delayed party invites. |
-| Ragnarock | `src/main/java/com/cointoss/RagnarockHud.java` / `RagnarockHudPositionScreen.java` | Hold detection, configurable HUD and draggable saved position. |
+| Ragnarock | `src/main/java/com/cointoss/RagnarockHud.java` / `RagnarockHudPositionScreen.java` | Action bar + wolf sound detection, configurable HUD, draggable/resizable saved position. |
 | Animation | `src/main/java/com/cointoss/CoinFlipOverlay.java` | Result queue, coin drawing, spin/landing animation, effects, and result labels. |
 | Drawing | `src/main/java/com/cointoss/Paint.java` | Color, shape, and text helpers. |
 | Sound | `src/main/java/com/cointoss/Sfx.java` / `DirectAudio.java` | Local slot-like ticks and win/loss sounds, played with mod-controlled volume. |

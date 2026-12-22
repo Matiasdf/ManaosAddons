@@ -40,7 +40,6 @@ public final class ManaosMenuScreen extends Screen {
 	// Ragnarock tab
 	private EditBox ragTextBox;
 	private EditBox ragDurationBox;
-	private EditBox ragCooldownBox;
 
 	private static final int MENU_W = 560;
 	private static final int MENU_H = 252;
@@ -132,19 +131,6 @@ public final class ManaosMenuScreen extends Screen {
 		});
 		ragDurationBox.setVisible(false);
 		addRenderableWidget(ragDurationBox);
-
-		ragCooldownBox = new EditBox(this.font, 0, 0, 54, 16, Component.literal(""));
-		ragCooldownBox.setMaxLength(8);
-		ragCooldownBox.setValue(formatSeconds(Config.ragnarockCooldownSeconds));
-		ragCooldownBox.setResponder(value -> {
-			double parsed = RagnarockHud.parseSeconds(value, Double.NaN);
-			if (Double.isFinite(parsed) && parsed >= 0.0) {
-				Config.ragnarockCooldownSeconds = Math.min(600.0, parsed);
-				Config.save();
-			}
-		});
-		ragCooldownBox.setVisible(false);
-		addRenderableWidget(ragCooldownBox);
 	}
 
 	private static String formatSeconds(double value) {
@@ -159,7 +145,6 @@ public final class ManaosMenuScreen extends Screen {
 	private EditBox focusedRagBox() {
 		if (ragTextBox != null && ragTextBox.isFocused()) return ragTextBox;
 		if (ragDurationBox != null && ragDurationBox.isFocused()) return ragDurationBox;
-		if (ragCooldownBox != null && ragCooldownBox.isFocused()) return ragCooldownBox;
 		return null;
 	}
 
@@ -167,7 +152,7 @@ public final class ManaosMenuScreen extends Screen {
 		if (tab != 4) return false;
 		int mx = (int) event.x();
 		int my = (int) event.y();
-		for (EditBox box : new EditBox[]{ragTextBox, ragDurationBox, ragCooldownBox}) {
+		for (EditBox box : new EditBox[]{ragTextBox, ragDurationBox}) {
 			if (box == null || !box.isVisible()) continue;
 			int sx = box.getX();
 			int sy = box.getY();
@@ -439,7 +424,6 @@ public final class ManaosMenuScreen extends Screen {
 		boolean ragTab = tab == 4;
 		if (ragTextBox != null) ragTextBox.setVisible(ragTab);
 		if (ragDurationBox != null) ragDurationBox.setVisible(ragTab);
-		if (ragCooldownBox != null) ragCooldownBox.setVisible(ragTab);
 		if (!ragTab && focusedRagBox() != null) this.setFocused(null);
 		int x = mx();
 		int y = my();
@@ -568,16 +552,12 @@ public final class ManaosMenuScreen extends Screen {
 		};
 	}
 
-	/** Vanguard tab: enable toggle + summary rows. */
+	/** Vanguard tab: enable toggle only; the description lives in the subtitle. */
 	private void drawVanguard(GuiGraphicsExtractor g, int x, int y, int w) {
-		int rowY = drawToggleRow(g, x, y, w, I18n.vanguardEnabled(), I18n.vanguardEnabledDesc(), Config.vanguardEnabled, 300);
-		rowY = drawInfoRow(g, x, rowY, w, I18n.vanguardDetect(), "SkyHanni Vanguard mineshaft");
-		rowY = drawInfoRow(g, x, rowY, w, I18n.vanguardWindow(), "50s");
-		rowY = drawInfoRow(g, x, rowY, w, I18n.vanguardMax(), "3");
-		rowY = drawInfoRow(g, x, rowY, w, I18n.vanguardWords(), "inv / invita / yo");
+		drawToggleRow(g, x, y, w, I18n.vanguardEnabled(), I18n.vanguardEnabledDesc(), Config.vanguardEnabled, 300);
 	}
 
-	/** Ragnarock tab: text/duration/cooldown controls and draggable HUD button. */
+	/** Ragnarock tab: text/duration, toggles and draggable HUD button. */
 	private void drawRagnarock(GuiGraphicsExtractor g, int x, int y, int w) {
 		int rowY = drawToggleRow(g, x, y, w, I18n.ragEnabled(), I18n.ragEnabledDesc(), Config.ragnarockEnabled, 301);
 		int rowH = 26;
@@ -600,19 +580,8 @@ public final class ManaosMenuScreen extends Screen {
 		Paint.rightFittedText(g, this.font, I18n.ragTextDuration(), x + w - 70 - 8, rowY + 9, 90, MUTED, false, 0);
 		rowY += rowH + 4;
 
+		rowY = drawToggleRow(g, x, rowY, w, I18n.ragShowBuff(), I18n.ragShowBuffDesc(), Config.ragnarockShowBuff, 302);
 		rowY = drawToggleRow(g, x, rowY, w, I18n.ragShowCooldown(), I18n.ragCooldownDesc(), Config.ragnarockShowCooldown, 303);
-
-		// Cooldown seconds box
-		drawRound(g, x, rowY, w, rowH, PANEL);
-		drawOutline(g, x, rowY, w, rowH, 0xFF2A2D31);
-		Paint.fittedText(g, this.font, I18n.ragCooldownLabel(), x + 8, rowY + 9, w - 80, TEXT, false, 0);
-		if (ragCooldownBox != null) {
-			ragCooldownBox.setX(x + w - ragCooldownBox.getWidth() - 8);
-			ragCooldownBox.setY(rowY + 5);
-			ragCooldownBox.setHeight(16);
-		}
-		rowY += rowH + 4;
-
 		drawButton(g, x, rowY, Math.max(150, this.font.width(I18n.ragDragHud()) + 24), 20, I18n.ragDragHud(), false, 304);
 	}
 

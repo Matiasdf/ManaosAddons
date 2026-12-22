@@ -17,24 +17,28 @@ import net.minecraft.client.Minecraft;
 /**
  * Vanguard party helper.
  *
- * <p>When a mod announces {@code [SkyHanni] You entered a Vanguard mineshaft!}
- * in chat, this sends the guild message once, listens for players asking for an
- * invite ({@code inv}, {@code invita...}, {@code yo...}) during the next 50
- * seconds and invites at most 3 different players, 1 second after their
+ * <p>Only a server-sent {@code [SkyHanni] You entered a Vanguard mineshaft!}
+ * (never a guild/party/all-chat line written by a player) triggers the guild
+ * announcement. During the next 50 seconds it listens for players asking for
+ * an invite ({@code inv}, {@code invite}, {@code invita...}, {@code yo...},
+ * {@code me}) and invites at most 3 different players, 1 second after their
  * message.
  */
 public final class VanguardParty {
-	private static final String GUILD_ANNOUNCE = "gc ¡UN VANGUARD! Para que te invite escribe 'inv' o 'yo' :D";
 	private static final long WINDOW_MS = 50_000L;
 	private static final long INVITE_DELAY_MS = 1000L;
 	private static final int MAX_INVITES = 3;
 	private static final long DETECT_DEBOUNCE_MS = 1000L;
 
+	private static final Pattern MINESHAFT_LINE = Pattern.compile(
+			"^\\[SkyHanni\\]\\s*You entered a Vanguard mineshaft!?$",
+			Pattern.CASE_INSENSITIVE);
 	private static final Pattern CHAT_LINE = Pattern.compile(
 			"^(?:Guild|Party|Officer)\\s*>\\s*(?:\\[[^\\]]*\\]\\s*)*([A-Za-z0-9_]{1,16})\\s*:\\s*(.*)$",
 			Pattern.CASE_INSENSITIVE);
 	private static final Pattern INV_TOKEN = Pattern.compile("^inv(?:it(?:a+|e|en|an|ar|ame|arme))?$");
 	private static final Pattern YO_TOKEN = Pattern.compile("^yo+$");
+	private static final Pattern ME_TOKEN = Pattern.compile("^me$");
 
 	private record PendingInvite(String name, long sendAt) {}
 
@@ -47,14 +51,26 @@ public final class VanguardParty {
 	private VanguardParty() {}
 
 	public static void register() {
+		// Player chat: can request an invite, but can NEVER trigger the mineshaft detection.
 		ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, chatType, timestamp) ->
-				onChat(message == null ? "" : message.getString()));
-		ClientReceiveMessageEvents.GAME.register((message, overlay) ->
-				onChat(message == null ? "" : message.getString()));
+				onPlayerChat(message == null ? "" : message.getString()));
+		// Server/system chat: the only place where the SkyHanni mineshaft notice is accepted.
+		ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+			if (overlay) return; // action bar text is not a chat line
+			onServerMessage(message == null ? "" : message.getString());
+		});
 		ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
 	}
 
-	private static void onChat(String raw) {
+	private static void onPlayerChat(String raw) {
+		if (!Config.vanguardEnabled || raw == null || raw.isEmpty()) return;
+		String plain = stripFormatting(raw);
+		if (plain.isEmpty()) return;
+		if (looksLikeAnnouncement(plain)) return;
+		handleGuildRequest(plain);
+	}
+
+	private static void onServerMessage(String raw) {
 		if (!Config.vanguardEnabled || raw == null || raw.isEmpty()) return;
 		String plain = stripFormatting(raw);
 		if (plain.isEmpty()) return;
@@ -84,7 +100,7 @@ public final class VanguardParty {
 
 		Minecraft client = Minecraft.getInstance();
 		if (client != null && client.getConnection() != null) {
-			client.getConnection().sendCommand(GUILD_ANNOUNCE);
+			client.getConnection().sendCommand(I18n.vanguardMessage());
 		}
 	}
 
@@ -137,15 +153,21 @@ public final class VanguardParty {
 		}
 	}
 
+	/**
+	 * Accepts only the exact server/mod line. Player chat lines such as
+	 * {@code Guild > Steve: [SkyHanni] ...} or {@code [123] Steve: [SkyHanni] ...}
+	 * never match, so they cannot fake the detection.
+	 */
 	static boolean isMineshaftMessage(String plain) {
 		if (plain == null) return false;
-		String s = stripFormatting(plain).toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
-		return s.contains("you entered a vanguard mineshaft");
+		String s = stripFormatting(plain);
+		if (s.isEmpty()) return false;
+		return MINESHAFT_LINE.matcher(s).matches();
 	}
 
 	private static boolean looksLikeAnnouncement(String plain) {
 		String s = plain.toLowerCase(Locale.ROOT);
-		return s.contains("un vanguard") && s.contains("escribe") && s.contains("inv");
+		return s.contains("vanguard") && s.contains("inv") && (s.contains("escribe") || s.contains("type"));
 	}
 
 	/** Extracts the player name from a Guild/Party/Officer chat line. */
@@ -163,9 +185,9 @@ public final class VanguardParty {
 	}
 
 	/**
-	 * True when the message contains an invite request word: inv, invita with
-	 * any number of extra A's, invite/invitar/invitame, or yo with any number
-	 * of extra O's. Case-insensitive; punctuation is ignored.
+	 * True when the message contains an invite request word: inv, invite,
+	 * invita with any number of extra A's, invitar/invitame, yo with any number
+	 * of extra O's, or me. Case-insensitive; punctuation is ignored.
 	 */
 	static boolean isInviteRequest(String message) {
 		if (message == null) return false;
@@ -177,7 +199,9 @@ public final class VanguardParty {
 		String[] tokens = lower.split("[^a-z0-9]+");
 		for (String token : tokens) {
 			if (token.isEmpty()) continue;
-			if (INV_TOKEN.matcher(token).matches() || YO_TOKEN.matcher(token).matches()) {
+			if (INV_TOKEN.matcher(token).matches()
+					|| YO_TOKEN.matcher(token).matches()
+					|| ME_TOKEN.matcher(token).matches()) {
 				return true;
 			}
 		}

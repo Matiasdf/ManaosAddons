@@ -46,7 +46,7 @@ public final class Config {
 	public static double ragnarockTextSeconds = 1.5; // supports milliseconds, e.g. 0.2
 	public static boolean ragnarockShowBuff = true;
 	public static boolean ragnarockShowCooldown = true;
-	public static double ragnarockCooldownSeconds = 20.0;
+	public static double ragnarockHudScale = 1.0;
 	public static int ragnarockHudX = -1; // -1 => default centered position
 	public static int ragnarockHudY = -1;
 
@@ -106,7 +106,7 @@ public final class Config {
 			ragnarockTextSeconds = clampDouble(getDouble(map, "ragnarockTextSeconds", ragnarockTextSeconds), 0.05, 60.0);
 			ragnarockShowBuff = getBool(map, "ragnarockShowBuff", ragnarockShowBuff);
 			ragnarockShowCooldown = getBool(map, "ragnarockShowCooldown", ragnarockShowCooldown);
-			ragnarockCooldownSeconds = clampDouble(getDouble(map, "ragnarockCooldownSeconds", ragnarockCooldownSeconds), 0.0, 600.0);
+			ragnarockHudScale = clampDouble(getDouble(map, "ragnarockHudScale", ragnarockHudScale), 0.4, 4.0);
 			int rx = getInt(map, "ragnarockHudX", ragnarockHudX);
 			int ry = getInt(map, "ragnarockHudY", ragnarockHudY);
 			ragnarockHudX = rx < 0 ? -1 : rx;
@@ -143,7 +143,7 @@ public final class Config {
 					+ "ragnarockTextSeconds=" + ragnarockTextSeconds + "\n"
 					+ "ragnarockShowBuff=" + ragnarockShowBuff + "\n"
 					+ "ragnarockShowCooldown=" + ragnarockShowCooldown + "\n"
-					+ "ragnarockCooldownSeconds=" + ragnarockCooldownSeconds + "\n"
+					+ "ragnarockHudScale=" + ragnarockHudScale + "\n"
 					+ "ragnarockHudX=" + ragnarockHudX + "\n"
 					+ "ragnarockHudY=" + ragnarockHudY + "\n";
 			Files.writeString(file, out, StandardCharsets.UTF_8);

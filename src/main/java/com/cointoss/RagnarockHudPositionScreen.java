@@ -2,10 +2,12 @@ package com.cointoss;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
-/** Full-screen editor to drag the Ragnarock HUD anywhere and remember its position. */
+/** Full-screen editor to drag the Ragnarock HUD anywhere, resize it and remember it. */
 public final class RagnarockHudPositionScreen extends Screen {
 	private final Screen parent;
 	private int cx;
@@ -37,6 +39,39 @@ public final class RagnarockHudPositionScreen extends Screen {
 		Config.ragnarockHudX = cx;
 		Config.ragnarockHudY = cy;
 		Config.save();
+	}
+
+	private void adjustScale(double delta) {
+		double next = RagnarockHud.hudScale() + delta;
+		next = Math.max(0.4, Math.min(4.0, next));
+		next = Math.round(next * 100.0) / 100.0;
+		if (next != Config.ragnarockHudScale) {
+			Config.ragnarockHudScale = next;
+			Config.save();
+		}
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+		if (verticalAmount != 0) {
+			adjustScale(verticalAmount > 0 ? 0.1 : -0.1);
+			return true;
+		}
+		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		int key = event.key();
+		if (key == GLFW.GLFW_KEY_EQUAL || key == GLFW.GLFW_KEY_KP_ADD) {
+			adjustScale(0.1);
+			return true;
+		}
+		if (key == GLFW.GLFW_KEY_MINUS || key == GLFW.GLFW_KEY_KP_SUBTRACT) {
+			adjustScale(-0.1);
+			return true;
+		}
+		return super.keyPressed(event);
 	}
 
 	@Override
@@ -101,6 +136,7 @@ public final class RagnarockHudPositionScreen extends Screen {
 		String hint = I18n.ragDragHint();
 		Paint.centeredText(graphics, this.font, title, this.width / 2, 18, 0xFFF0E4FF, true, 0xAA000000);
 		Paint.centeredText(graphics, this.font, hint, this.width / 2, 32, 0xFFBFBFBF, false, 0);
+		Paint.centeredText(graphics, this.font, I18n.ragDragSize(RagnarockHud.hudScale()), this.width / 2, 46, 0xFFD8B6FF, false, 0);
 
 		int hw = RagnarockHud.hudHalfWidth(this.font);
 		int hh = RagnarockHud.hudHalfHeight(this.font);
