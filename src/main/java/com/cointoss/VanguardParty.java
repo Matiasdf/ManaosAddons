@@ -28,8 +28,12 @@ import net.minecraft.world.scores.Scoreboard;
  * {@code [SkyOcean] Corpse Keys | 1V (...)}), the client sends the guild
  * announcement and invites players who ask for an invite in guild chat
  * ({@code Guild > [rank] user [guildRank]: inv/invita/yo.../me}), up to the
- * configurable amount (1, 2 or 3 players). The {@code FAIR_1} sidebar
- * scoreboard is only an optional accelerator: it is never required.
+ * configurable amount (1, 2 or 3 players). The {@code FAIR_1} or
+ * {@code Mineshaft} sidebar scoreboard is only an optional accelerator: it
+ * confirms immediately but is never required.
+ *
+ * <p>A second Vanguard line arriving within 15 seconds of an announcement does
+ * not send it again.
  *
  * <p>If the last 30 chat lines contain a party join
  * ({@code You have joined ... party!}) or another mineshaft entry
@@ -43,6 +47,7 @@ public final class VanguardParty {
 	private static final long DETECT_DEBOUNCE_MS = 1000L;
 	private static final long SUMMON_SUPPRESS_MS = 60_000L;
 	private static final long SCOREBOARD_CHECK_MS = 1500L;
+	private static final long ANNOUNCE_COOLDOWN_MS = 15_000L;
 	private static final int RECENT_CHAT_LINES = 30;
 	private static final String BRIDGE_BOT = "Kalihmortime";
 
@@ -84,6 +89,7 @@ public final class VanguardParty {
 	private static final java.util.ArrayDeque<String> RECENT = new java.util.ArrayDeque<>();
 	private static volatile long windowEndMs = 0L;
 	private static volatile long lastMineshaftMs = 0L;
+	private static volatile long lastAnnounceMs = 0L;
 	private static volatile long pendingMineshaftUntilMs = 0L;
 	private static volatile long summonSuppressUntilMs = 0L;
 	private static int invitesSent = 0;
@@ -191,8 +197,8 @@ public final class VanguardParty {
 			pendingMineshaftUntilMs = 0L;
 			return;
 		}
-		// FAIR_1 on the sidebar is only a bonus: it confirms right away, but is not required.
-		if (isInFairOneLobby(client)) {
+		// FAIR_1 / Mineshaft on the sidebar is only a bonus: it confirms right away, but is not required.
+		if (isInFairOneLobby(client) || isInMineshaftScoreboard(client)) {
 			pendingMineshaftUntilMs = 0L;
 			triggerMineshaft(now);
 			return;
@@ -235,7 +241,10 @@ public final class VanguardParty {
 
 	private static void triggerMineshaft(long now) {
 		if (now - lastMineshaftMs < DETECT_DEBOUNCE_MS) return;
+		// Do not announce twice when SkyHanni and SkyOcean lines arrive apart, and do not reset the invite window.
+		if (isAnnouncementCooldown(now, lastAnnounceMs)) return;
 		lastMineshaftMs = now;
+		lastAnnounceMs = now;
 
 		synchronized (VanguardParty.class) {
 			windowEndMs = now + WINDOW_MS;
@@ -250,24 +259,38 @@ public final class VanguardParty {
 		}
 	}
 
+	/** True while another guild announcement must be skipped to avoid duplicates. */
+	static boolean isAnnouncementCooldown(long now, long lastAnnounceAt) {
+		return lastAnnounceAt > 0L && now - lastAnnounceAt < ANNOUNCE_COOLDOWN_MS;
+	}
+
 	/** True when the sidebar scoreboard shows the {@code FAIR_1} Vanguard lobby (optional bonus). */
 	static boolean isInFairOneLobby(Minecraft client) {
+		return sidebarMatches(client, VanguardParty::mentionsFairOne);
+	}
+
+	/** True when the sidebar scoreboard mentions a mineshaft (optional bonus). */
+	static boolean isInMineshaftScoreboard(Minecraft client) {
+		return sidebarMatches(client, VanguardParty::mentionsMineshaft);
+	}
+
+	private static boolean sidebarMatches(Minecraft client, java.util.function.Predicate<String> match) {
 		if (client == null || client.level == null) return false;
 		Scoreboard scoreboard = client.level.getScoreboard();
 		if (scoreboard == null) return false;
 		Objective objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
 		if (objective == null) return false;
-		if (mentionsFairOne(objective.getDisplayName())) return true;
-		if (mentionsFairOne(objective.getFormattedDisplayName())) return true;
+		if (matchesSidebarComponent(objective.getDisplayName(), match)) return true;
+		if (matchesSidebarComponent(objective.getFormattedDisplayName(), match)) return true;
 		try {
 			for (PlayerScoreEntry entry : scoreboard.listPlayerScores(objective)) {
 				if (entry == null || entry.isHidden()) continue;
-				if (mentionsFairOne(entry.display())) return true;
-				if (mentionsFairOne(entry.owner())) return true;
+				if (matchesSidebarComponent(entry.display(), match)) return true;
+				if (entry.owner() != null && match.test(entry.owner())) return true;
 				PlayerTeam team = entry.owner() == null ? null : scoreboard.getPlayerTeam(entry.owner());
 				if (team != null) {
-					if (mentionsFairOne(team.getPlayerPrefix())) return true;
-					if (mentionsFairOne(team.getPlayerSuffix())) return true;
+					if (matchesSidebarComponent(team.getPlayerPrefix(), match)) return true;
+					if (matchesSidebarComponent(team.getPlayerSuffix(), match)) return true;
 				}
 			}
 		} catch (Exception ignored) {
@@ -275,14 +298,19 @@ public final class VanguardParty {
 		return false;
 	}
 
-	private static boolean mentionsFairOne(Component component) {
-		return component != null && mentionsFairOne(component.getString());
+	private static boolean matchesSidebarComponent(Component component, java.util.function.Predicate<String> match) {
+		return component != null && match.test(component.getString());
 	}
 
 	static boolean mentionsFairOne(String text) {
 		if (text == null || text.isEmpty()) return false;
 		String s = stripFormatting(text).toUpperCase(Locale.ROOT);
 		return s.contains("FAIR_1") || s.contains("FAIR 1");
+	}
+
+	static boolean mentionsMineshaft(String text) {
+		if (text == null || text.isEmpty()) return false;
+		return stripFormatting(text).toLowerCase(Locale.ROOT).contains("mineshaft");
 	}
 
 	private static int maxInvites() {

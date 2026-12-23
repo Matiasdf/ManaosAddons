@@ -327,6 +327,14 @@ public final class CatalogPersistenceTest {
 		assertEq("Scoreboard FAIR_1 colored detected", true, VanguardParty.mentionsFairOne("§eFAIR_1"));
 		assertEq("Scoreboard other lobby not detected", false, VanguardParty.mentionsFairOne("Lobby: FAIR_2"));
 		assertEq("Scoreboard empty not detected", false, VanguardParty.mentionsFairOne("   "));
+		assertEq("Scoreboard Mineshaft detected", true, VanguardParty.mentionsMineshaft("Area: Glacite Mineshafts"));
+		assertEq("Scoreboard Mineshaft colored detected", true, VanguardParty.mentionsMineshaft("§bMineshaft"));
+		assertEq("Scoreboard Mineshaft other area not detected", false, VanguardParty.mentionsMineshaft("Area: Dwarven Mines"));
+		assertEq("Scoreboard Mineshaft empty not detected", false, VanguardParty.mentionsMineshaft("   "));
+		assertEq("Announcement cooldown active within 15s", true, VanguardParty.isAnnouncementCooldown(10_000L, 1_000L));
+		assertEq("Announcement cooldown ends after 15s", false, VanguardParty.isAnnouncementCooldown(16_000L, 1_000L));
+		assertEq("Announcement cooldown inactive with no previous announce", false,
+				VanguardParty.isAnnouncementCooldown(1_000L, 0L));
 
 		for (String word : new String[]{"inv", "INV", "Inv", "invite", "INVITE", "invita", "INVITA", "INVITAAAAAA",
 				"invitación", "INVITACION", "inviten", "yo", "YO", "yoooooo", "yo!", "me", "ME", "invite me"}) {
