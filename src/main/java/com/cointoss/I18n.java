@@ -34,7 +34,7 @@ public final class I18n {
 	public static String subCoin() { return tr("Opciones de la moneda 50/50", "50/50 coin options"); }
 	public static String subItems() { return tr("Elige qué drops activan la animación", "Choose which drops trigger the animation"); }
 	public static String subHistory() { return tr("Duplicados y borrados por item", "Duplicated and deleted per item"); }
-	public static String subVanguard() { return tr("Detecta la entrada al mineshaft con FAIR_1 en la scoreboard e invita a los que dicen 'inv' o 'yo'", "Detects mineshaft entry with FAIR_1 on the scoreboard and invites those who say 'inv' or 'me'"); }
+	public static String subVanguard() { return tr("Detecta la entrada a un Vanguard (SkyHanni/SkyOcean) e invita a los que dicen 'inv' o 'yo'", "Detects Vanguard entry (SkyHanni/SkyOcean) and invites those who say 'inv' or 'me'"); }
 	public static String subRagnarock() { return tr("HUD y textos de la habilidad Ragnarock", "Ragnarock ability HUD and texts"); }
 	public static String subBoop() { return tr("Tarjeta y sonido de boop", "Boop card and sound"); }
 	public static String subInfo() { return tr("Comandos y archivos", "Commands and files"); }

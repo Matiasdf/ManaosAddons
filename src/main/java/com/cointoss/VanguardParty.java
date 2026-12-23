@@ -23,16 +23,19 @@ import net.minecraft.world.scores.Scoreboard;
 /**
  * Vanguard party helper.
  *
- * <p>When a mineshaft entry line appears in chat ({@code ⛏ <name> entered the
- * mineshaft!}, {@code [SkyHanni] You entered a Vanguard mineshaft!} or
- * {@code [SkyOcean] Corpse Keys | 1V (5 available)}), the client checks the
- * sidebar scoreboard for the {@code FAIR_1} lobby name. Only if it is present does it send the guild announcement. During
- * the next 50 seconds it invites players who ask for an invite in guild chat
+ * <p>When a Vanguard entry line appears in chat
+ * ({@code [SkyHanni] You entered a Vanguard mineshaft!} or
+ * {@code [SkyOcean] Corpse Keys | 1V (...)}), the client sends the guild
+ * announcement and invites players who ask for an invite in guild chat
  * ({@code Guild > [rank] user [guildRank]: inv/invita/yo.../me}), up to the
- * configurable amount (1, 2 or 3 players).
+ * configurable amount (1, 2 or 3 players). The {@code FAIR_1} sidebar
+ * scoreboard is only an optional accelerator: it is never required.
  *
- * <p>If a {@code Party Leader, [rank] user, summoned you to their server.} line
- * was seen in the previous minute, the Vanguard mechanic is suppressed.
+ * <p>If the last 30 chat lines contain a party join
+ * ({@code You have joined ... party!}) or another mineshaft entry
+ * ({@code ⛏ user entered the mineshaft!}), the announcement is not sent.
+ * A {@code Party Leader, [rank] user, summoned you to their server.} line
+ * also suppresses the mechanic for a minute.
  */
 public final class VanguardParty {
 	private static final long WINDOW_MS = 50_000L;
@@ -40,9 +43,11 @@ public final class VanguardParty {
 	private static final long DETECT_DEBOUNCE_MS = 1000L;
 	private static final long SUMMON_SUPPRESS_MS = 60_000L;
 	private static final long SCOREBOARD_CHECK_MS = 1500L;
+	private static final int RECENT_CHAT_LINES = 30;
 	private static final String BRIDGE_BOT = "Kalihmortime";
 
-	private static final Pattern MINESHAFT_ENTERED = Pattern.compile(
+	/** Another player entered the mineshaft; used as a suppression signal, not a trigger. */
+	private static final Pattern OTHER_MINER_ENTERED = Pattern.compile(
 			"^(?:\\S+\\s+)?([A-Za-z0-9_]{1,16})\\s+entered the mineshaft!?$",
 			Pattern.CASE_INSENSITIVE);
 	private static final Pattern VANGUARD_ENTERED = Pattern.compile(
@@ -76,6 +81,7 @@ public final class VanguardParty {
 
 	private static final List<PendingInvite> PENDING = new ArrayList<>();
 	private static final Set<String> INVITED = new HashSet<>();
+	private static final java.util.ArrayDeque<String> RECENT = new java.util.ArrayDeque<>();
 	private static volatile long windowEndMs = 0L;
 	private static volatile long lastMineshaftMs = 0L;
 	private static volatile long pendingMineshaftUntilMs = 0L;
@@ -100,10 +106,11 @@ public final class VanguardParty {
 		if (!Config.vanguardEnabled || raw == null || raw.isEmpty()) return;
 		String plain = stripFormatting(raw);
 		if (plain.isEmpty()) return;
+		rememberLine(plain);
 		if (handlePartySuppression(plain)) return;
 		if (handleSummon(plain)) return;
-		if (isMineshaftEntryMessage(plain)) {
-			onMineshaftEntry();
+		if (isVanguardTriggerMessage(plain)) {
+			onVanguardEntered();
 			return;
 		}
 		if (looksLikeAnnouncement(plain)) return;
@@ -115,11 +122,13 @@ public final class VanguardParty {
 		String plain = stripFormatting(raw);
 		if (plain.isEmpty()) return;
 
+		rememberLine(plain);
+
 		if (handlePartySuppression(plain)) return;
 		if (handleSummon(plain)) return;
 
-		if (isMineshaftEntryMessage(plain)) {
-			onMineshaftEntry();
+		if (isVanguardTriggerMessage(plain)) {
+			onVanguardEntered();
 			return;
 		}
 
@@ -129,9 +138,13 @@ public final class VanguardParty {
 		handleGuildRequest(plain);
 	}
 
-	/** Remembers a party invite/join so the Vanguard mechanic is suppressed for the next minute. */
+	/** Cancels the pending flow when joining someone's party (the 30-line history itself stays as the suppression signal). */
 	private static boolean handlePartySuppression(String plain) {
-		if (!isPartyInviteMessage(plain) && !isPartyJoinedMessage(plain)) return false;
+		if (isPartyJoinedMessage(plain)) {
+			clearFlow();
+			return true;
+		}
+		if (!isPartyInviteMessage(plain)) return false;
 		suppressFlow(System.currentTimeMillis());
 		return true;
 	}
@@ -148,6 +161,12 @@ public final class VanguardParty {
 		synchronized (VanguardParty.class) {
 			long until = now + SUMMON_SUPPRESS_MS;
 			if (until > summonSuppressUntilMs) summonSuppressUntilMs = until;
+		}
+		clearFlow();
+	}
+
+	private static void clearFlow() {
+		synchronized (VanguardParty.class) {
 			pendingMineshaftUntilMs = 0L;
 			windowEndMs = 0L;
 			PENDING.clear();
@@ -156,9 +175,10 @@ public final class VanguardParty {
 		}
 	}
 
-	private static void onMineshaftEntry() {
+	private static void onVanguardEntered() {
 		long now = System.currentTimeMillis();
 		if (now < summonSuppressUntilMs) return; // summoned by party leader recently: do nothing
+		if (hasRecentSuppressionMarker()) return; // joined a party or someone else entered recently
 		synchronized (VanguardParty.class) {
 			pendingMineshaftUntilMs = now + SCOREBOARD_CHECK_MS;
 		}
@@ -167,18 +187,50 @@ public final class VanguardParty {
 	private static void processPendingMineshaft(Minecraft client, long now) {
 		long pendingUntil = pendingMineshaftUntilMs;
 		if (pendingUntil <= 0L) return;
-		if (now < summonSuppressUntilMs) {
+		if (now < summonSuppressUntilMs || hasRecentSuppressionMarker()) {
 			pendingMineshaftUntilMs = 0L;
 			return;
 		}
+		// FAIR_1 on the sidebar is only a bonus: it confirms right away, but is not required.
 		if (isInFairOneLobby(client)) {
 			pendingMineshaftUntilMs = 0L;
 			triggerMineshaft(now);
 			return;
 		}
-		if (now > pendingUntil) {
+		if (now >= pendingUntil) {
 			pendingMineshaftUntilMs = 0L;
+			triggerMineshaft(now);
 		}
+	}
+
+	/** Remembers the last chat lines so recent party joins or mineshaft entries can suppress the announcement. */
+	private static void rememberLine(String plain) {
+		synchronized (VanguardParty.class) {
+			RECENT.addLast(plain);
+			while (RECENT.size() > RECENT_CHAT_LINES) RECENT.removeFirst();
+		}
+	}
+
+	/** True when the last {@value #RECENT_CHAT_LINES} chat lines include a party join or another miner's entry. */
+	static boolean hasRecentSuppressionMarker() {
+		synchronized (VanguardParty.class) {
+			for (String line : RECENT) {
+				if (isOtherMineshaftEntryMessage(line) || isPartyJoinedMessage(line)) return true;
+			}
+		}
+		return false;
+	}
+
+	static void resetRecentForTests() {
+		synchronized (VanguardParty.class) {
+			RECENT.clear();
+		}
+	}
+
+	static void rememberLineForTests(String plain) {
+		if (plain == null) return;
+		String s = stripFormatting(plain);
+		if (!s.isEmpty()) rememberLine(s);
 	}
 
 	private static void triggerMineshaft(long now) {
@@ -198,7 +250,7 @@ public final class VanguardParty {
 		}
 	}
 
-	/** True when the sidebar scoreboard shows the {@code FAIR_1} Vanguard lobby. */
+	/** True when the sidebar scoreboard shows the {@code FAIR_1} Vanguard lobby (optional bonus). */
 	static boolean isInFairOneLobby(Minecraft client) {
 		if (client == null || client.level == null) return false;
 		Scoreboard scoreboard = client.level.getScoreboard();
@@ -291,21 +343,36 @@ public final class VanguardParty {
 	}
 
 	/**
-	 * Detects the server/mods mineshaft entry lines, e.g.
-	 * {@code ⛏ ManaosMan entered the mineshaft!},
+	 * Detects the Vanguard entry lines that trigger the mechanic, e.g.
 	 * {@code [SkyHanni] You entered a Vanguard mineshaft!},
 	 * {@code Entered a Vanguard mineshaft!} or
 	 * {@code [SkyOcean] Corpse Keys | 1V (5 available)}.
 	 * Guild/party/all-chat lines written by players never match because they
 	 * carry a chat prefix.
 	 */
-	static boolean isMineshaftEntryMessage(String plain) {
+	static boolean isVanguardTriggerMessage(String plain) {
 		if (plain == null) return false;
 		String s = stripFormatting(plain);
 		if (s.isEmpty()) return false;
-		return MINESHAFT_ENTERED.matcher(s).matches()
-				|| VANGUARD_ENTERED.matcher(s).matches()
+		return VANGUARD_ENTERED.matcher(s).matches()
 				|| SKYOCEAN_ENTERED.matcher(s).matches();
+	}
+
+	/**
+	 * Detects another player's mineshaft entry, e.g.
+	 * {@code ⛏ ManaosMan entered the mineshaft!}. This is used only to suppress
+	 * the guild announcement when it appeared in the last 30 chat lines.
+	 */
+	static boolean isOtherMineshaftEntryMessage(String plain) {
+		if (plain == null) return false;
+		String s = stripFormatting(plain);
+		if (s.isEmpty()) return false;
+		return OTHER_MINER_ENTERED.matcher(s).matches();
+	}
+
+	/** Any mineshaft entry signal (Vanguard trigger or another miner entry). */
+	static boolean isMineshaftEntryMessage(String plain) {
+		return isVanguardTriggerMessage(plain) || isOtherMineshaftEntryMessage(plain);
 	}
 
 	/**

@@ -245,34 +245,57 @@ public final class CatalogPersistenceTest {
 	}
 
 	private static void testVanguardAndRagnarock() {
-		assertEq("Vanguard mineshaft entry detected", true,
-				VanguardParty.isMineshaftEntryMessage("⛏ ManaosMan entered the mineshaft!"));
-		assertEq("Vanguard mineshaft entry detected with colors", true,
-				VanguardParty.isMineshaftEntryMessage("§6⛏ §fManaosMan §7entered the mineshaft!"));
-		assertEq("Vanguard SkyHanni line detected", true,
-				VanguardParty.isMineshaftEntryMessage("[SkyHanni] You entered a Vanguard mineshaft!"));
-		assertEq("Vanguard Vanguard mineshaft line detected", true,
-				VanguardParty.isMineshaftEntryMessage("Entered a Vanguard mineshaft!"));
-		assertEq("Vanguard Vanguard mineshaft line colored detected", true,
-				VanguardParty.isMineshaftEntryMessage("§aEntered a Vanguard mineshaft!"));
-		assertEq("Vanguard ignores fake guild Vanguard mineshaft", false,
-				VanguardParty.isMineshaftEntryMessage("Guild > [MVP+] Steve: Entered a Vanguard mineshaft!"));
-		assertEq("Vanguard SkyOcean line detected", true,
-				VanguardParty.isMineshaftEntryMessage("[SkyOcean] Corpse Keys | 1V (5 available)"));
-		assertEq("Vanguard SkyOcean line detected without availability", true,
-				VanguardParty.isMineshaftEntryMessage("[SkyOcean] Corpse Keys | 1V"));
+		assertEq("Vanguard SkyHanni line triggers", true,
+				VanguardParty.isVanguardTriggerMessage("[SkyHanni] You entered a Vanguard mineshaft!"));
+		assertEq("Vanguard Vanguard mineshaft line triggers", true,
+				VanguardParty.isVanguardTriggerMessage("Entered a Vanguard mineshaft!"));
+		assertEq("Vanguard Vanguard mineshaft line colored triggers", true,
+				VanguardParty.isVanguardTriggerMessage("§aEntered a Vanguard mineshaft!"));
+		assertEq("Vanguard SkyOcean line triggers", true,
+				VanguardParty.isVanguardTriggerMessage("[SkyOcean] Corpse Keys | 1V (5 available)"));
+		assertEq("Vanguard SkyOcean line without availability triggers", true,
+				VanguardParty.isVanguardTriggerMessage("[SkyOcean] Corpse Keys | 1V"));
 		assertEq("Vanguard SkyOcean other tier ignored", false,
-				VanguardParty.isMineshaftEntryMessage("[SkyOcean] Corpse Keys | 2V (5 available)"));
+				VanguardParty.isVanguardTriggerMessage("[SkyOcean] Corpse Keys | 2V (5 available)"));
+		assertEq("Vanguard ignores fake guild Vanguard mineshaft", false,
+				VanguardParty.isVanguardTriggerMessage("Guild > [MVP+] Steve: Entered a Vanguard mineshaft!"));
 		assertEq("Vanguard ignores fake guild SkyHanni", false,
-				VanguardParty.isMineshaftEntryMessage("Guild > [MVP+] Steve: [SkyHanni] You entered a Vanguard mineshaft!"));
+				VanguardParty.isVanguardTriggerMessage("Guild > [MVP+] Steve: [SkyHanni] You entered a Vanguard mineshaft!"));
+		assertEq("Vanguard other miner entry is not a trigger", false,
+				VanguardParty.isVanguardTriggerMessage("⛏ ManaosMan entered the mineshaft!"));
+
+		assertEq("Vanguard other miner mineshaft entry detected", true,
+				VanguardParty.isOtherMineshaftEntryMessage("⛏ ManaosMan entered the mineshaft!"));
+		assertEq("Vanguard other miner mineshaft entry colored detected", true,
+				VanguardParty.isOtherMineshaftEntryMessage("§6⛏ §fManaosMan §7entered the mineshaft!"));
 		assertEq("Vanguard ignores fake guild mineshaft", false,
-				VanguardParty.isMineshaftEntryMessage("Guild > [MVP+] Steve: ⛏ Steve entered the mineshaft!"));
+				VanguardParty.isOtherMineshaftEntryMessage("Guild > [MVP+] Steve: ⛏ Steve entered the mineshaft!"));
 		assertEq("Vanguard ignores fake party mineshaft", false,
-				VanguardParty.isMineshaftEntryMessage("Party > [VIP] Alex: ⛏ Alex entered the mineshaft!"));
+				VanguardParty.isOtherMineshaftEntryMessage("Party > [VIP] Alex: ⛏ Alex entered the mineshaft!"));
 		assertEq("Vanguard ignores fake all-chat mineshaft", false,
-				VanguardParty.isMineshaftEntryMessage("[123] Steve: ⛏ Steve entered the mineshaft!"));
+				VanguardParty.isOtherMineshaftEntryMessage("[123] Steve: ⛏ Steve entered the mineshaft!"));
 		assertEq("Vanguard ignores random chat", false,
-				VanguardParty.isMineshaftEntryMessage("Guild > Steve: hello"));
+				VanguardParty.isOtherMineshaftEntryMessage("Guild > Steve: hello"));
+
+		VanguardParty.resetRecentForTests();
+		assertEq("Vanguard no recent suppression", false, VanguardParty.hasRecentSuppressionMarker());
+		VanguardParty.rememberLineForTests("You have joined [rango] (usuario)'s party!");
+		for (int i = 0; i < 29; i++) VanguardParty.rememberLineForTests("Guild > [MVP+] Steve: line " + i);
+		assertEq("Vanguard party joined within 30 lines suppresses", true,
+				VanguardParty.hasRecentSuppressionMarker());
+		VanguardParty.rememberLineForTests("Guild > [MVP+] Steve: line 29");
+		assertEq("Vanguard party joined evicted after 30 newer lines", false,
+				VanguardParty.hasRecentSuppressionMarker());
+
+		VanguardParty.resetRecentForTests();
+		VanguardParty.rememberLineForTests("⛏ ManaosMan entered the mineshaft!");
+		for (int i = 0; i < 29; i++) VanguardParty.rememberLineForTests("Guild > [MVP+] Steve: line " + i);
+		assertEq("Vanguard other miner entry within 30 lines suppresses", true,
+				VanguardParty.hasRecentSuppressionMarker());
+		VanguardParty.rememberLineForTests("Guild > [MVP+] Steve: line 29");
+		assertEq("Vanguard other miner entry evicted after 30 newer lines", false,
+				VanguardParty.hasRecentSuppressionMarker());
+		VanguardParty.resetRecentForTests();
 
 		assertEq("Vanguard party summon detected (MVP+)", true,
 				VanguardParty.isPartySummonMessage("Party Leader, [MVP+] zLuis, summoned you to their server."));
