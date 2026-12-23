@@ -40,12 +40,13 @@ public final class VanguardParty {
 	private static final long DETECT_DEBOUNCE_MS = 1000L;
 	private static final long SUMMON_SUPPRESS_MS = 60_000L;
 	private static final long SCOREBOARD_CHECK_MS = 1500L;
+	private static final String BRIDGE_BOT = "Kalihmortime";
 
 	private static final Pattern MINESHAFT_ENTERED = Pattern.compile(
 			"^(?:\\S+\\s+)?([A-Za-z0-9_]{1,16})\\s+entered the mineshaft!?$",
 			Pattern.CASE_INSENSITIVE);
-	private static final Pattern SKYHANNI_ENTERED = Pattern.compile(
-			"^\\[SkyHanni\\]\\s+You entered a Vanguard mineshaft!?$",
+	private static final Pattern VANGUARD_ENTERED = Pattern.compile(
+			"^(?:\\[[^\\]]+\\]\\s*)?(?:You\\s+)?(?:have\\s+)?entered\\s+a\\s+vanguard mineshaft!?$",
 			Pattern.CASE_INSENSITIVE);
 	private static final Pattern SKYOCEAN_ENTERED = Pattern.compile(
 			"^\\[SkyOcean\\]\\s+Corpse Keys\\s*\\|\\s*1V(?:\\s*\\([^)]*\\))?$",
@@ -53,9 +54,20 @@ public final class VanguardParty {
 	private static final Pattern PARTY_SUMMON = Pattern.compile(
 			"^Party Leader,\\s*(?:\\[[^\\]]*\\]\\s*)*([A-Za-z0-9_]{1,16})\\s*,\\s*summoned you to their server\\.?$",
 			Pattern.CASE_INSENSITIVE);
+	private static final Pattern PARTY_INVITE = Pattern.compile(
+			"^(?:\\[[^\\]]*\\]\\s*)*\\(?[A-Za-z0-9_]{1,16}\\)?\\s+has invited you to join their party!?$",
+			Pattern.CASE_INSENSITIVE);
+	private static final Pattern PARTY_INVITE_ACCEPT = Pattern.compile(
+			"^You have 60 seconds to accept\\.?\\s*Click here to join!?$",
+			Pattern.CASE_INSENSITIVE);
+	private static final Pattern PARTY_JOINED = Pattern.compile(
+			"^You have joined (?:\\[[^\\]]*\\]\\s*)*\\(?[A-Za-z0-9_]{1,16}\\)?['\u2019]s party!?$",
+			Pattern.CASE_INSENSITIVE);
 	private static final Pattern CHAT_LINE = Pattern.compile(
 			"^(?:Guild|Party|Officer)\\s*>\\s*(?:\\[[^\\]]*\\]\\s*)*([A-Za-z0-9_]{1,16})(?:\\s*\\[[^\\]]*\\])*\\s*:\\s*(.*)$",
 			Pattern.CASE_INSENSITIVE);
+	private static final Pattern BRIDGE_MESSAGE = Pattern.compile(
+			"^\\[\\d{1,4}\\]\\s*(?:\\[[^\\]]*\\]\\s*)*\\(?([A-Za-z0-9_]{1,16})\\)?\\s*(?:\u00BB|>>)\\s*(.*)$");
 	private static final Pattern INV_TOKEN = Pattern.compile("^inv(?:it\\w*)?$");
 	private static final Pattern YO_TOKEN = Pattern.compile("^yo+$");
 	private static final Pattern ME_TOKEN = Pattern.compile("^me$");
@@ -88,6 +100,7 @@ public final class VanguardParty {
 		if (!Config.vanguardEnabled || raw == null || raw.isEmpty()) return;
 		String plain = stripFormatting(raw);
 		if (plain.isEmpty()) return;
+		if (handlePartySuppression(plain)) return;
 		if (handleSummon(plain)) return;
 		if (isMineshaftEntryMessage(plain)) {
 			onMineshaftEntry();
@@ -102,6 +115,7 @@ public final class VanguardParty {
 		String plain = stripFormatting(raw);
 		if (plain.isEmpty()) return;
 
+		if (handlePartySuppression(plain)) return;
 		if (handleSummon(plain)) return;
 
 		if (isMineshaftEntryMessage(plain)) {
@@ -115,15 +129,31 @@ public final class VanguardParty {
 		handleGuildRequest(plain);
 	}
 
+	/** Remembers a party invite/join so the Vanguard mechanic is suppressed for the next minute. */
+	private static boolean handlePartySuppression(String plain) {
+		if (!isPartyInviteMessage(plain) && !isPartyJoinedMessage(plain)) return false;
+		suppressFlow(System.currentTimeMillis());
+		return true;
+	}
+
 	/** Remembers a party summon so the Vanguard mechanic is ignored for the next minute. */
 	private static boolean handleSummon(String plain) {
 		if (!isPartySummonMessage(plain)) return false;
-		long now = System.currentTimeMillis();
+		suppressFlow(System.currentTimeMillis());
+		return true;
+	}
+
+	/** Suppresses the whole Vanguard flow: no guild announcement and no queued/auto invites. */
+	private static void suppressFlow(long now) {
 		synchronized (VanguardParty.class) {
 			long until = now + SUMMON_SUPPRESS_MS;
 			if (until > summonSuppressUntilMs) summonSuppressUntilMs = until;
+			pendingMineshaftUntilMs = 0L;
+			windowEndMs = 0L;
+			PENDING.clear();
+			INVITED.clear();
+			invitesSent = 0;
 		}
-		return true;
 	}
 
 	private static void onMineshaftEntry() {
@@ -263,7 +293,8 @@ public final class VanguardParty {
 	/**
 	 * Detects the server/mods mineshaft entry lines, e.g.
 	 * {@code ⛏ ManaosMan entered the mineshaft!},
-	 * {@code [SkyHanni] You entered a Vanguard mineshaft!} or
+	 * {@code [SkyHanni] You entered a Vanguard mineshaft!},
+	 * {@code Entered a Vanguard mineshaft!} or
 	 * {@code [SkyOcean] Corpse Keys | 1V (5 available)}.
 	 * Guild/party/all-chat lines written by players never match because they
 	 * carry a chat prefix.
@@ -273,7 +304,7 @@ public final class VanguardParty {
 		String s = stripFormatting(plain);
 		if (s.isEmpty()) return false;
 		return MINESHAFT_ENTERED.matcher(s).matches()
-				|| SKYHANNI_ENTERED.matcher(s).matches()
+				|| VANGUARD_ENTERED.matcher(s).matches()
 				|| SKYOCEAN_ENTERED.matcher(s).matches();
 	}
 
@@ -289,6 +320,29 @@ public final class VanguardParty {
 		return PARTY_SUMMON.matcher(s).matches();
 	}
 
+	/**
+	 * Detects a party invitation, e.g.
+	 * {@code [MVP+] ManaosMan has invited you to join their party!} or
+	 * {@code You have 60 seconds to accept. Click here to join!}.
+	 */
+	static boolean isPartyInviteMessage(String plain) {
+		if (plain == null) return false;
+		String s = stripFormatting(plain);
+		if (s.isEmpty()) return false;
+		return PARTY_INVITE.matcher(s).matches() || PARTY_INVITE_ACCEPT.matcher(s).matches();
+	}
+
+	/**
+	 * Detects joining a party, e.g.
+	 * {@code You have joined [MVP+] ManaosMan's party!}.
+	 */
+	static boolean isPartyJoinedMessage(String plain) {
+		if (plain == null) return false;
+		String s = stripFormatting(plain);
+		if (s.isEmpty()) return false;
+		return PARTY_JOINED.matcher(s).matches();
+	}
+
 	private static boolean looksLikeAnnouncement(String plain) {
 		String s = plain.toLowerCase(Locale.ROOT);
 		return s.contains("vanguard") && s.contains("inv") && (s.contains("escribe") || s.contains("type"));
@@ -298,14 +352,28 @@ public final class VanguardParty {
 	static String extractSender(String plain) {
 		if (plain == null) return null;
 		Matcher m = CHAT_LINE.matcher(stripFormatting(plain).trim());
-		return m.matches() ? m.group(1) : null;
+		if (!m.matches()) return null;
+		String sender = m.group(1);
+		String content = m.group(2).trim();
+		if (BRIDGE_BOT.equalsIgnoreCase(sender)) {
+			Matcher b = BRIDGE_MESSAGE.matcher(content);
+			return b.matches() ? b.group(1) : null;
+		}
+		return sender;
 	}
 
 	/** Extracts the message text after the sender's colon. */
 	static String extractContent(String plain) {
 		if (plain == null) return null;
 		Matcher m = CHAT_LINE.matcher(stripFormatting(plain).trim());
-		return m.matches() ? m.group(2).trim() : null;
+		if (!m.matches()) return null;
+		String sender = m.group(1);
+		String content = m.group(2).trim();
+		if (BRIDGE_BOT.equalsIgnoreCase(sender)) {
+			Matcher b = BRIDGE_MESSAGE.matcher(content);
+			return b.matches() ? b.group(2).trim() : null;
+		}
+		return content;
 	}
 
 	/**

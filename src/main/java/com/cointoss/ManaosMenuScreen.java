@@ -30,7 +30,6 @@ public final class ManaosMenuScreen extends Screen {
 	private boolean draggingRagnarockVolume = false;
 	private boolean draggingRagnarockMageLevel = false;
 	private boolean draggingVanguardPlayers = false;
-	private boolean draggingVoidgloomScale = false;
 	// Drops tab
 	private int dropsCat = 0;
 	private int dropsGroup = 0;
@@ -50,11 +49,9 @@ public final class ManaosMenuScreen extends Screen {
 	private static final int MENU_H = 308;
 	private static final int SIDEBAR_W = 96;
 	private static final int PAD = 10;
-	private static final int RAG_CONTENT_HEIGHT = 316;
+	private static final int RAG_CONTENT_HEIGHT = 350;
 	private static final int RAG_MAGE_LEVEL_MIN = 1;
 	private static final int RAG_MAGE_LEVEL_MAX = 50;
-	private static final int VOIDGLOOM_SCALE_MIN_PERCENT = 40;
-	private static final int VOIDGLOOM_SCALE_MAX_PERCENT = 400;
 	private static final int ACCENT = 0xFFB06CFF;
 	private static final int BG = 0xF0141417;
 	private static final int BG2 = 0xFF101113;
@@ -70,7 +67,9 @@ public final class ManaosMenuScreen extends Screen {
 	public ManaosMenuScreen(Screen parent, int initialTab) {
 		super(Component.literal("Manaos Addons"));
 		this.parent = parent;
-		this.tab = Math.max(0, Math.min(8, initialTab));
+		int requestedTab = Math.max(0, Math.min(8, initialTab));
+		// Tab 5 (Slayer) was removed from the menu.
+		this.tab = requestedTab == 5 ? 0 : requestedTab;
 		this.dropsCat = Math.max(0, Config.lastDropsCat);
 		this.dropsGroup = Math.max(0, Config.lastDropsGroup);
 		this.dropsScroll = Math.max(0, Config.lastDropsScroll);
@@ -258,7 +257,6 @@ public final class ManaosMenuScreen extends Screen {
 		if (draggingRagnarockVolume) { setRagnarockVolumeFromMouse((int) event.x()); return true; }
 		if (draggingRagnarockMageLevel) { setRagnarockMageLevelFromMouse((int) event.x()); return true; }
 		if (draggingVanguardPlayers) { setVanguardPlayersFromMouse((int) event.x()); return true; }
-		if (draggingVoidgloomScale) { setVoidgloomScaleFromMouse((int) event.x()); return true; }
 		return super.mouseDragged(event, dx, dy);
 	}
 
@@ -269,7 +267,6 @@ public final class ManaosMenuScreen extends Screen {
 		draggingRagnarockVolume = false;
 		draggingRagnarockMageLevel = false;
 		draggingVanguardPlayers = false;
-		draggingVoidgloomScale = false;
 		return super.mouseReleased(event);
 	}
 
@@ -312,7 +309,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 103 -> { tab = 2; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // History
 			case 117 -> { tab = 3; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Vanguard
 			case 118 -> { tab = 4; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Ragnarock
-			case 119 -> { tab = 5; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Voidgloom HUD
+			// 119 (Slayer tab) removed
 			case 101 -> { tab = 6; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Boop
 			case 102 -> { tab = 7; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Info
 			case 115 -> { tab = 8; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Language
@@ -337,16 +334,9 @@ public final class ManaosMenuScreen extends Screen {
 			case 311 -> { Config.ragnarockSound = RagnarockSound.cycle(Config.ragnarockSound, 1).key(); Config.save(); }
 			case 312 -> Sfx.playRagnarockSound(Config.ragnarockSound, Config.ragnarockVolumePercent);
 			case 330 -> { Config.ragnarockMageEnabled = !Config.ragnarockMageEnabled; Config.save(); }
+			case 307 -> { Config.ragnarockMuteDefaultHowl = !Config.ragnarockMuteDefaultHowl; Config.save(); }
 			case 331 -> { draggingRagnarockMageLevel = true; setRagnarockMageLevelFromMouse(mouseX); }
 			case 320 -> { draggingVanguardPlayers = true; setVanguardPlayersFromMouse(mouseX); }
-			case 340 -> { Config.voidgloomHudEnabled = !Config.voidgloomHudEnabled; Config.save(); }
-			case 341 -> { draggingVoidgloomScale = true; setVoidgloomScaleFromMouse(mouseX); }
-			case 342 -> {
-				saveMenuState();
-				if (this.minecraft != null) {
-					this.minecraft.setScreenAndShow(new VoidgloomHudPositionScreen(this));
-				}
-			}
 			case 104 -> { historyPage = Math.max(0, historyPage - 1); confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
 			case 105 -> { historyPage++; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
 			case 200 -> { dropsCat = Math.max(0, dropsCat - 1); dropsGroup = 0; dropsScroll = 0; saveMenuState(); }
@@ -422,6 +412,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 197 -> pendingMinusDelName = null;
 			case 130,131,132,133,134,135,136 -> copyHistoryEntry(action - 130);
 			case 1 -> { Config.enabled = !Config.enabled; if (!Config.enabled) { ChatFilter.clearPending(); CoinFlipOverlay.INSTANCE.stopAll(); } Config.save(); }
+			case 9 -> { Config.femmeSouleEnabled = !Config.femmeSouleEnabled; if (!Config.femmeSouleEnabled) FemmeSoule.clear(); Config.save(); }
 			case 2 -> { Config.partyAnnounce = !Config.partyAnnounce; Config.save(); }
 			case 8 -> { Config.guildAnnounce = !Config.guildAnnounce; Config.save(); }
 			case 3, 4 -> { /* removed: sounds/effects are always on */ }
@@ -456,17 +447,6 @@ public final class ManaosMenuScreen extends Screen {
 		int level = rangeSliderValueFromMouse(mouseX, RAG_MAGE_LEVEL_MIN, RAG_MAGE_LEVEL_MAX);
 		if (Config.ragnarockMageLevel != level) {
 			Config.ragnarockMageLevel = level;
-			Config.save();
-		}
-	}
-
-	private void setVoidgloomScaleFromMouse(int mouseX) {
-		int percent = rangeSliderValueFromMouse(mouseX, VOIDGLOOM_SCALE_MIN_PERCENT, VOIDGLOOM_SCALE_MAX_PERCENT);
-		percent = Math.round(percent / 5f) * 5;
-		percent = Math.max(VOIDGLOOM_SCALE_MIN_PERCENT, Math.min(VOIDGLOOM_SCALE_MAX_PERCENT, percent));
-		double scale = percent / 100.0;
-		if (Config.voidgloomHudScale != scale) {
-			Config.voidgloomHudScale = scale;
 			Config.save();
 		}
 	}
@@ -550,12 +530,11 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, y + 96, SIDEBAR_W - 16, 20, I18n.tabHistory(), tab == 2, 103);
 		drawTab(graphics, x + 8, y + 120, SIDEBAR_W - 16, 20, I18n.tabVanguard(), tab == 3, 117);
 		drawTab(graphics, x + 8, y + 144, SIDEBAR_W - 16, 20, I18n.tabRagnarock(), tab == 4, 118);
-		drawTab(graphics, x + 8, y + 168, SIDEBAR_W - 16, 20, I18n.tabVoidgloom(), tab == 5, 119);
-		drawTab(graphics, x + 8, y + 192, SIDEBAR_W - 16, 20, I18n.tabBoop(), tab == 6, 101);
+		drawTab(graphics, x + 8, y + 168, SIDEBAR_W - 16, 20, I18n.tabBoop(), tab == 6, 101);
 		// Info abajo, separado
-		drawTab(graphics, x + 8, y + 216, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
+		drawTab(graphics, x + 8, y + 192, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
 		// Idioma/Language justo debajo de Info
-		drawTab(graphics, x + 8, y + 240, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
+		drawTab(graphics, x + 8, y + 216, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
 		Paint.text(graphics, this.font, "v1.1.4", x + 12, y + MENU_H - 12, MUTED, false, 0);
 
 		// Header/content area
@@ -577,6 +556,7 @@ public final class ManaosMenuScreen extends Screen {
 			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.partyAnnounce(), I18n.partyAnnounceDesc(), Config.partyAnnounce, 2);
 			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.guildAnnounce(), I18n.guildAnnounceDesc(), Config.guildAnnounce, 8);
 			rowY = drawSliderRow(graphics, cx, rowY, cw, I18n.coinVolume(), I18n.coinVolumeDesc(), Config.coinVolumePercent, 100, "%", 5);
+			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.femmeSoule(), I18n.femmeSouleDesc(), Config.femmeSouleEnabled, 9);
 		} else if (tab == 1) {
 			drawDrops(graphics, cx, rowY, cw);
 		} else if (tab == 2) {
@@ -585,8 +565,6 @@ public final class ManaosMenuScreen extends Screen {
 			drawVanguard(graphics, cx, rowY, cw);
 		} else if (tab == 4) {
 			drawRagnarock(graphics, cx, rowY, cw);
-		} else if (tab == 5) {
-			drawVoidgloom(graphics, cx, rowY, cw);
 		} else if (tab == 6) {
 			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.boopNotifier(), I18n.boopNotifierDesc(), Config.boopEnabled, 6);
 			rowY = drawSliderRow(graphics, cx, rowY, cw, I18n.boopVolume(), I18n.boopVolumeDesc(), Config.boopVolumePercent, 100, "%", 7);
@@ -638,7 +616,6 @@ public final class ManaosMenuScreen extends Screen {
 			case 2 -> I18n.titleHistory();
 			case 3 -> I18n.titleVanguard();
 			case 4 -> I18n.titleRagnarock();
-			case 5 -> I18n.titleVoidgloom();
 			case 6 -> I18n.titleBoop();
 			case 7 -> I18n.titleInfo();
 			case 8 -> I18n.titleLanguage();
@@ -652,24 +629,11 @@ public final class ManaosMenuScreen extends Screen {
 			case 2 -> I18n.subHistory();
 			case 3 -> I18n.subVanguard();
 			case 4 -> I18n.subRagnarock();
-			case 5 -> I18n.subVoidgloom();
 			case 6 -> I18n.subBoop();
 			case 7 -> I18n.subInfo();
 			case 8 -> I18n.subLanguage();
 			default -> I18n.subCoin();
 		};
-	}
-
-	/** Voidgloom tab: enable toggle, scale slider and draggable HUD button. */
-	private void drawVoidgloom(GuiGraphicsExtractor g, int x, int y, int w) {
-		int rowY = drawToggleRow(g, x, y, w, I18n.voidgloomEnabled(), I18n.voidgloomEnabledDesc(),
-				Config.voidgloomHudEnabled, 340);
-		int percent = (int) Math.round(VoidgloomHud.hudScale() * 100.0);
-		percent = Math.max(VOIDGLOOM_SCALE_MIN_PERCENT, Math.min(VOIDGLOOM_SCALE_MAX_PERCENT, percent));
-		rowY = drawRangeSliderRow(g, x, rowY, w, I18n.voidgloomScale(), I18n.voidgloomScaleDesc(),
-				percent, VOIDGLOOM_SCALE_MIN_PERCENT, VOIDGLOOM_SCALE_MAX_PERCENT, "%", 341);
-		int dragW = Math.max(110, this.font.width(I18n.voidgloomDragHud()) + 24);
-		drawButton(g, x, rowY, dragW, 20, I18n.voidgloomDragHud(), false, 342);
 	}
 
 	/** Vanguard tab: enable toggle and 1-3 players slider. */
@@ -755,6 +719,7 @@ public final class ManaosMenuScreen extends Screen {
 
 		rowY = drawToggleRow(g, x, rowY, w, I18n.ragShowBuff(), I18n.ragShowBuffDesc(), Config.ragnarockShowBuff, 302);
 		rowY = drawToggleRow(g, x, rowY, w, I18n.ragShowCooldown(), I18n.ragCooldownDesc(), Config.ragnarockShowCooldown, 303);
+		rowY = drawToggleRow(g, x, rowY, w, I18n.ragMuteDefault(), I18n.ragMuteDefaultDesc(), Config.ragnarockMuteDefaultHowl, 307);
 		int dragHudW = Math.max(110, this.font.width(I18n.ragDragHud()) + 24);
 		int dragTextW = Math.max(110, this.font.width(I18n.ragDragText()) + 24);
 		drawButton(g, x, rowY, dragHudW, 20, I18n.ragDragHud(), false, 304);
@@ -816,9 +781,22 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		drawScopeButton(g, x + sessionW + 4, y, totalW, 16, I18n.total(), !session, 108);
 		String scopeHint = session ? I18n.sinceOpened() : I18n.allSaved();
 		int hintX = x + sessionW + 4 + totalW + 8;
-		Paint.fittedText(g, this.font, scopeHint, hintX, y + 4, Math.max(1, w - (hintX - x)), MUTED, false, 0);
 		String copyHint = I18n.clickToCopy();
-		Paint.fittedText(g, this.font, copyHint, x + 2, y + 20, Math.max(1, w - 4), 0xFFBDBDBD, false, 0);
+		float copyScale = 1.7f;
+		int copyBaseW = Math.max(1, this.font.width(copyHint));
+		int copyMaxW = Math.max(1, Math.round(w * 0.58f));
+		if (copyBaseW * copyScale > copyMaxW) copyScale = copyMaxW / (float) copyBaseW;
+		int copyDrawW = Math.round(copyBaseW * copyScale);
+		int copyRight = x + w - 2;
+		int copyY = y - 1;
+		int hintMax = Math.max(1, copyRight - copyDrawW - 10 - hintX);
+		Paint.fittedText(g, this.font, scopeHint, hintX, y + 4, hintMax, MUTED, false, 0);
+		// Much larger copy hint, right-aligned and vertically centered in the header row.
+		g.pose().pushMatrix();
+		g.pose().translate(copyRight - copyDrawW, copyY);
+		g.pose().scale(copyScale, copyScale);
+		Paint.text(g, this.font, copyHint, 0, 0, 0xFFE8E8E8, true, 0xAA000000);
+		g.pose().popMatrix();
 
 		int listY = y + 30;
 

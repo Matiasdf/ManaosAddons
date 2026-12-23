@@ -18,7 +18,6 @@ public final class I18n {
 	public static String tabHistory() { return tr("Historial", "History"); }
 	public static String tabVanguard() { return tr("Vanguard", "Vanguard"); }
 	public static String tabRagnarock() { return tr("Ragnarock", "Ragnarock"); }
-	public static String tabVoidgloom() { return tr("Slayer", "Slayer"); }
 	public static String tabBoop() { return tr("Boop", "Boop"); }
 	public static String tabInfo() { return tr("Info", "Info"); }
 	public static String tabLanguage() { return tr("Idioma", "Language"); }
@@ -28,7 +27,6 @@ public final class I18n {
 	public static String titleHistory() { return tr("Historial", "History"); }
 	public static String titleVanguard() { return tr("Vanguard Party", "Vanguard Party"); }
 	public static String titleRagnarock() { return tr("Ragnarock", "Ragnarock"); }
-	public static String titleVoidgloom() { return tr("Slayer Boss", "Slayer Boss"); }
 	public static String titleBoop() { return tr("Boop", "Boop"); }
 	public static String titleInfo() { return tr("Info", "Info"); }
 	public static String titleLanguage() { return tr("Idioma", "Language"); }
@@ -38,14 +36,15 @@ public final class I18n {
 	public static String subHistory() { return tr("Duplicados y borrados por item", "Duplicated and deleted per item"); }
 	public static String subVanguard() { return tr("Detecta la entrada al mineshaft con FAIR_1 en la scoreboard e invita a los que dicen 'inv' o 'yo'", "Detects mineshaft entry with FAIR_1 on the scoreboard and invites those who say 'inv' or 'me'"); }
 	public static String subRagnarock() { return tr("HUD y textos de la habilidad Ragnarock", "Ragnarock ability HUD and texts"); }
-	public static String subVoidgloom() { return tr("HUD con la vida y los golpes de tu Slayer Boss (todos los slayers)", "HUD with your Slayer Boss HP and hits (all slayers)"); }
 	public static String subBoop() { return tr("Tarjeta y sonido de boop", "Boop card and sound"); }
 	public static String subInfo() { return tr("Comandos y archivos", "Commands and files"); }
 	public static String subLanguage() { return tr("Cambia el idioma de todo el mod", "Change the language of the whole mod"); }
 
 	// Coin tab
-	public static String modEnabled() { return tr("Mod activado", "Mod enabled"); }
-	public static String modEnabledDesc() { return tr("Activa o desactiva el mod", "Enable or disable the mod"); }
+	public static String modEnabled() { return tr("50/50 activado", "50/50 enabled"); }
+	public static String modEnabledDesc() { return tr("Solo activa/desactiva la detección y animación del 50/50 (no afecta a Vanguard, Ragnarock, Boop...)", "Only enables/disables 50/50 detection and animation (does not affect Vanguard, Ragnarock, Boop...)"); }
+	public static String femmeSoule() { return "Femme Soule Mode"; }
+	public static String femmeSouleDesc() { return tr("Al ganar un 50/50 aparece un personaje; se acumulan y explotan al fallar", "On a 50/50 win a character appears; they accumulate and explode on a loss"); }
 	public static String partyAnnounce() { return tr("Anunciar en party", "Announce in party"); }
 	public static String partyAnnounceDesc() { return tr("Envía /pc con el resultado del 50/50", "Sends /pc with the 50/50 result"); }
 	public static String guildAnnounce() { return tr("Anunciar en guild", "Announce in guild"); }
@@ -83,7 +82,7 @@ public final class I18n {
 	public static String ragEnabledDesc() { return tr("Muestra el HUD de daño/cooldown y el texto al lanzar la habilidad (sonido de lobo)", "Shows the damage/cooldown HUD and text when the ability is cast (wolf sound)"); }
 	public static String ragText() { return tr("Texto", "Text"); }
 	public static String ragColorHint() {
-		return es() ? "(puedes usar &&cC&6O&eL&aO&bR&dE&5S&e!&r)" : "(you can use &&cC&6O&eL&aO&bR&dS&e!&r)";
+		return es() ? "(puedes usar & &cC&6O&eL&aO&bR&dE&5S&e!&r)" : "(you can use & &cC&6O&eL&aO&bR&dS&e!&r)";
 	}
 	public static String ragTextDuration() { return tr("Duración texto (s)", "Text duration (s)"); }
 	public static String ragMageEnabled() { return tr("Mage en Dungeons", "Mage in Dungeons"); }
@@ -106,24 +105,10 @@ public final class I18n {
 	public static String ragDragTextHint() { return tr("Arrastra el texto. Rueda del mouse o +/-: tamaño", "Drag the text. Mouse wheel or +/-: size"); }
 	public static String ragDragSize(double scale) { return tr("Tamaño: ", "Size: ") + Math.round(scale * 100.0) + "%"; }
 	public static String ragDragSave() { return tr("Guardar posición", "Save position"); }
+	public static String ragMuteDefault() { return "silenciar sonido de ragnarock default"; }
+	public static String ragMuteDefaultDesc() { return tr("Silencia el aullido de lobo por defecto tras 'CASTING IN 1s' (unos 4s)", "Mutes the default wolf howl after 'CASTING IN 1s' (for about 4s)"); }
 	public static String ragBuff(double seconds) { return tr("Daño: ", "Damage: ") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)); }
 	public static String ragCooldown(double seconds) { return tr("Cooldown: ", "Cooldown: ") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)); }
-
-	// Slayer Boss HUD (config keys keep the historical "voidgloom" prefix)
-	public static String voidgloomEnabled() { return tr("HUD de Slayer", "Slayer HUD"); }
-	public static String voidgloomEnabledDesc() { return tr("Detecta el spawn y las nametags de tu Slayer Boss (todos los slayers)", "Detects your Slayer Boss spawn and nametags (all slayers)"); }
-	public static String voidgloomScale() { return tr("Escala del HUD", "HUD scale"); }
-	public static String voidgloomScaleDesc() { return tr("Tamaño del HUD (40% - 400%)", "HUD size (40% - 400%)"); }
-	public static String voidgloomDragHud() { return tr("Arrastrar HUD", "Drag HUD"); }
-	public static String voidgloomDragTitle() { return tr("Arrastrar HUD de Slayer", "Drag Slayer HUD"); }
-	public static String voidgloomDragHint() { return tr("Arrastra el HUD. Rueda del mouse o +/-: tamaño", "Drag the HUD. Mouse wheel or +/-: size"); }
-	public static String voidgloomHp(long current, long max) {
-		return "HP: " + String.format(java.util.Locale.ROOT, "%,d", Math.max(0L, current))
-				+ "/" + String.format(java.util.Locale.ROOT, "%,d", Math.max(0L, max));
-	}
-	public static String voidgloomHits(int hits) {
-		return tr("Golpes: ", "Hits: ") + Math.max(0, hits);
-	}
 
 	// Info
 	public static String infoMenu() { return tr("Menú", "Menu"); }

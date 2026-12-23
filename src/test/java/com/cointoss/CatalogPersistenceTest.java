@@ -251,6 +251,12 @@ public final class CatalogPersistenceTest {
 				VanguardParty.isMineshaftEntryMessage("§6⛏ §fManaosMan §7entered the mineshaft!"));
 		assertEq("Vanguard SkyHanni line detected", true,
 				VanguardParty.isMineshaftEntryMessage("[SkyHanni] You entered a Vanguard mineshaft!"));
+		assertEq("Vanguard Vanguard mineshaft line detected", true,
+				VanguardParty.isMineshaftEntryMessage("Entered a Vanguard mineshaft!"));
+		assertEq("Vanguard Vanguard mineshaft line colored detected", true,
+				VanguardParty.isMineshaftEntryMessage("§aEntered a Vanguard mineshaft!"));
+		assertEq("Vanguard ignores fake guild Vanguard mineshaft", false,
+				VanguardParty.isMineshaftEntryMessage("Guild > [MVP+] Steve: Entered a Vanguard mineshaft!"));
 		assertEq("Vanguard SkyOcean line detected", true,
 				VanguardParty.isMineshaftEntryMessage("[SkyOcean] Corpse Keys | 1V (5 available)"));
 		assertEq("Vanguard SkyOcean line detected without availability", true,
@@ -279,6 +285,21 @@ public final class CatalogPersistenceTest {
 		assertEq("Vanguard party summon ignores fake guild line", false,
 				VanguardParty.isPartySummonMessage("Guild > [MVP+] zLuis: Party Leader, [MVP+] zLuis, summoned you to their server."));
 
+		assertEq("Vanguard party invite detected", true,
+				VanguardParty.isPartyInviteMessage("[MVP+] (ManaosMan) has invited you to join their party!"));
+		assertEq("Vanguard party invite detected (placeholder)", true,
+				VanguardParty.isPartyInviteMessage("[rango] (usuario) has invited you to join their party!"));
+		assertEq("Vanguard party invite accept line detected", true,
+				VanguardParty.isPartyInviteMessage("You have 60 seconds to accept. Click here to join!"));
+		assertEq("Vanguard party invite ignores normal chat", false,
+				VanguardParty.isPartyInviteMessage("Guild > Steve: has invited you to join their party!"));
+		assertEq("Vanguard party joined detected", true,
+				VanguardParty.isPartyJoinedMessage("You have joined [MVP+] (ManaosMan)'s party!"));
+		assertEq("Vanguard party joined detected (placeholder)", true,
+				VanguardParty.isPartyJoinedMessage("You have joined [rango] (usuario)'s party!"));
+		assertEq("Vanguard party joined ignores normal chat", false,
+				VanguardParty.isPartyJoinedMessage("Guild > Steve: You have joined my party!"));
+
 		assertEq("Scoreboard FAIR_1 detected", true, VanguardParty.mentionsFairOne("Lobby: FAIR_1"));
 		assertEq("Scoreboard FAIR_1 colored detected", true, VanguardParty.mentionsFairOne("§eFAIR_1"));
 		assertEq("Scoreboard other lobby not detected", false, VanguardParty.mentionsFairOne("Lobby: FAIR_2"));
@@ -301,6 +322,21 @@ public final class CatalogPersistenceTest {
 				VanguardParty.extractContent("Guild > [MVP+] Steve: inv"));
 		assertEq("Vanguard party content", "yoooo",
 				VanguardParty.extractContent("Party > [VIP] Alex: yoooo"));
+		assertEq("Vanguard guild sender real example", "ManaosMan",
+				VanguardParty.extractSender("Guild > [MVP+] ManaosMan [GM]: inv"));
+		assertEq("Vanguard guild content real example", "inv",
+				VanguardParty.extractContent("Guild > [MVP+] ManaosMan [GM]: inv"));
+		assertEq("Vanguard guild colored line sender", "ManaosMan",
+				VanguardParty.extractSender("§2Guild > §r[MVP+] ManaosMan [GM]: inv"));
+		assertEq("Vanguard guild &2 colored line sender", "ManaosMan",
+				VanguardParty.extractSender("&2Guild > &r[MVP+] ManaosMan [GM]: inv"));
+		assertEq("Vanguard bridge bot sender", "ManaosMan",
+				VanguardParty.extractSender("Guild > [VIP+] Kalihmortime [Staff]: [622]ManaosMan » inv"));
+		assertEq("Vanguard bridge bot content", "inv",
+				VanguardParty.extractContent("Guild > [VIP+] Kalihmortime [Staff]: [622]ManaosMan » inv"));
+		assertEq("Vanguard bridge bot request accepted", true,
+				VanguardParty.isInviteRequest(
+						VanguardParty.extractContent("Guild > [VIP+] Kalihmortime [Staff]: [622]ManaosMan » inv")));
 		assertEq("Vanguard ignores announce", false,
 				VanguardParty.isInviteRequest("UN VANGUARD! Para que te invite escribe inv o yo :D"));
 		assertEq("Vanguard ignores english announce", false,
@@ -348,6 +384,35 @@ public final class CatalogPersistenceTest {
 		boolean oldRagEnabled = Config.ragnarockEnabled;
 		double oldRagTextSeconds = Config.ragnarockTextSeconds;
 		boolean oldRagMage = Config.ragnarockMageEnabled;
+		boolean oldRagMute = Config.ragnarockMuteDefaultHowl;
+		try {
+			Config.ragnarockEnabled = true;
+			Config.ragnarockMuteDefaultHowl = false;
+			RagnarockHud.resetTimersForTests();
+			RagnarockHud.onActionbarAt("CASTING IN 1s", 1_000L);
+			assertEq("Ragnarock howl mute off by default", false,
+					RagnarockHud.shouldMuteWolfHowlAt("minecraft:entity.wolf.howl1", 2_000L));
+			Config.ragnarockMuteDefaultHowl = true;
+			RagnarockHud.resetTimersForTests();
+			RagnarockHud.onActionbarAt("CASTING IN 2s", 1_000L);
+			assertEq("Ragnarock howl mute not armed by 2s", false,
+					RagnarockHud.shouldMuteWolfHowlAt("minecraft:entity.wolf.howl1", 1_500L));
+			RagnarockHud.onActionbarAt("CASTING IN 1s", 2_000L);
+			assertEq("Ragnarock howl mute window armed", 6_000L, RagnarockHud.muteHowlUntilMsForTests());
+			assertEq("Ragnarock howl1 muted", true,
+					RagnarockHud.shouldMuteWolfHowlAt("wolf.howl1", 2_500L));
+			assertEq("Ragnarock howl2 muted", true,
+					RagnarockHud.shouldMuteWolfHowlAt("minecraft:sounds/mob/wolf/howl2.ogg", 2_500L));
+			assertEq("Ragnarock entity.wolf.howl muted", true,
+					RagnarockHud.shouldMuteWolfHowlAt("minecraft:entity.wolf.howl", 2_500L));
+			assertEq("Ragnarock other sound not muted", false,
+					RagnarockHud.shouldMuteWolfHowlAt("minecraft:entity.cow.ambient", 2_500L));
+			assertEq("Ragnarock howl mute expires", false,
+					RagnarockHud.shouldMuteWolfHowlAt("wolf.howl1", 6_001L));
+		} finally {
+			Config.ragnarockMuteDefaultHowl = oldRagMute;
+			RagnarockHud.resetTimersForTests();
+		}
 		try {
 			Config.ragnarockEnabled = true;
 			Config.ragnarockTextSeconds = 1.5;
@@ -376,50 +441,44 @@ public final class CatalogPersistenceTest {
 		String oldLang = Config.language;
 		try {
 			Config.language = "es";
-			assertEq("Ragnarock ES color hint", "(puedes usar &COLORES!)",
+			assertEq("Ragnarock ES color hint", "(puedes usar & COLORES!)",
 					Paint.legacyComponent(I18n.ragColorHint()).getString());
 			Config.language = "en";
-			assertEq("Ragnarock EN color hint", "(you can use &COLORS!)",
+			assertEq("Ragnarock EN color hint", "(you can use & COLORS!)",
 					Paint.legacyComponent(I18n.ragColorHint()).getString());
 		} finally {
 			Config.language = oldLang;
 		}
 
+		boolean oldFemme = Config.femmeSouleEnabled;
+		try {
+			Config.femmeSouleEnabled = false;
+			FemmeSoule.clearForTests();
+			FemmeSoule.onResultAt(true, 1_000L);
+			assertEq("Femme Soule disabled adds nothing", 0, FemmeSoule.characterCountForTests());
+
+			Config.femmeSouleEnabled = true;
+			FemmeSoule.clearForTests();
+			FemmeSoule.onResultAt(true, 1_000L);
+			assertEq("Femme Soule win adds one character", 1, FemmeSoule.characterCountForTests());
+			FemmeSoule.onResultAt(true, 2_000L);
+			assertEq("Femme Soule wins accumulate", 2, FemmeSoule.characterCountForTests());
+			FemmeSoule.onResultAt(false, 10_000L);
+			assertEq("Femme Soule loss freezes all", 2, FemmeSoule.frozenCountForTests(11_000L));
+			assertEq("Femme Soule loss schedules all explosions", 2, FemmeSoule.scheduledExplosionsForTests());
+			assertEq("Femme Soule freeze lasts 2s", 12_000L, FemmeSoule.firstExplodeAtForTests());
+			assertEq("Femme Soule frozen before explode", 2, FemmeSoule.frozenCountForTests(11_999L));
+
+			assertEq("Femme Soule gif frames", 9, FemmeSoule.decodedFrameCountForTests());
+			assertEq("Femme Soule gif width", 498, FemmeSoule.decodedWidthForTests());
+			assertEq("Femme Soule gif height", 448, FemmeSoule.decodedHeightForTests());
+		} finally {
+			FemmeSoule.clearForTests();
+			Config.femmeSouleEnabled = oldFemme;
+		}
+
 		assertEq("History shows 7 rows (total)", 7, ManaosMenuScreen.historyMaxVisible(198, 28));
 		assertEq("History shows 7 rows (session)", 7, ManaosMenuScreen.historyMaxVisible(198, 27));
-
-		assertEq("Voidgloom own boss tag", true,
-				VoidgloomHud.isOwnBossTagLine("\u00A75ManaosMan's SLAYER BOSS", "ManaosMan"));
-		assertEq("Slayer own boss tag with level prefix", true,
-				VoidgloomHud.isOwnBossTagLine("[Lv100] \u00A75ManaosMan's Slayer Boss", "ManaosMan"));
-		assertEq("Voidgloom other boss tag ignored", false,
-				VoidgloomHud.isOwnBossTagLine("Steve's SLAYER BOSS", "ManaosMan"));
-		assertEq("Slayer similar owner name ignored", false,
-				VoidgloomHud.isOwnBossTagLine("ManaosMan2's SLAYER BOSS", "ManaosMan"));
-		assertEq("Slayer spawn message boss name", "Voidgloom Seraph",
-				VoidgloomHud.extractSlayerBossName("\u00A7c\u00A7lSLAYER BOSS! \u00A7r\u00A7cThe Voidgloom Seraph spawned!"));
-		assertEq("Slayer spawn message other boss", "Revenant Horror",
-				VoidgloomHud.extractSlayerBossName("SLAYER BOSS! The Revenant Horror spawned!"));
-		assertEq("Slayer spawn message ignores normal chat", null,
-				VoidgloomHud.extractSlayerBossName("Guild > Steve: hello"));
-		assertEq("Voidgloom hits parsed", 7,
-				VoidgloomHud.parseHitsLine("\u00A7c7 Hits"));
-		assertEq("Voidgloom hits invalid ignored", -1,
-				VoidgloomHud.parseHitsLine("hello"));
-		long[] hp = VoidgloomHud.parseHpLine("\u00A7c10,000/20,000 HP\u2764");
-		assertEq("Voidgloom hp parsed current", 10000L, hp == null ? null : hp[0]);
-		assertEq("Voidgloom hp parsed max", 20000L, hp == null ? null : hp[1]);
-		long[] hp2 = VoidgloomHud.parseHpLine("100/200\u2764 HP");
-		assertEq("Voidgloom hp alternate heart parsed", 100L, hp2 == null ? null : hp2[0]);
-		long[] shortHp = VoidgloomHud.parseHpLine("\u00A7c1.5M/2M\u2764");
-		assertEq("Slayer shortened hp parsed current", 1500000L, shortHp == null ? null : shortHp[0]);
-		assertEq("Slayer shortened hp parsed max", 2000000L, shortHp == null ? null : shortHp[1]);
-		assertEq("Voidgloom invalid line ignored", null, VoidgloomHud.parseHpLine("nothing"));
-		VoidgloomHud.BossStats stats = VoidgloomHud.parseStatsLines(List.of(
-				"\u00A7c10,000/20,000 HP\u2764", "\u00A7c7 Hits"));
-		assertEq("Slayer ordered stats hp", 10000L, stats.hpCurrent());
-		assertEq("Slayer ordered stats max", 20000L, stats.hpMax());
-		assertEq("Slayer ordered stats hits", 7, stats.hits());
 	}
 
 	private static double round2(double value) {
@@ -486,6 +545,7 @@ public final class CatalogPersistenceTest {
 		int oldDropsGroup = Config.lastDropsGroup, oldDropsScroll = Config.lastDropsScroll, oldHistoryPage = Config.lastHistoryPage;
 		String oldLang = Config.language, oldScope = Config.lastHistoryScope;
 		boolean oldVanguard = Config.vanguardEnabled, oldRag = Config.ragnarockEnabled;
+		boolean oldFemme = Config.femmeSouleEnabled, oldRagMute = Config.ragnarockMuteDefaultHowl;
 		int oldVanguardMax = Config.vanguardMaxInvites;
 		boolean oldRagBuff = Config.ragnarockShowBuff, oldRagCd = Config.ragnarockShowCooldown;
 		String oldRagText = Config.ragnarockText;
@@ -508,6 +568,7 @@ public final class CatalogPersistenceTest {
 			Config.enabled = false;
 			Config.partyAnnounce = false;
 			Config.guildAnnounce = true;
+			Config.femmeSouleEnabled = true;
 			Config.boopEnabled = false;
 			Config.coinVolumePercent = 35;
 			Config.boopVolumePercent = 80;
@@ -539,6 +600,7 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockVolumePercent = 65;
 			Config.ragnarockMageEnabled = true;
 			Config.ragnarockMageLevel = 37;
+			Config.ragnarockMuteDefaultHowl = true;
 			Config.voidgloomHudEnabled = false;
 			Config.voidgloomHudScale = 2.25;
 			Config.voidgloomHudX = 77;
@@ -553,6 +615,7 @@ public final class CatalogPersistenceTest {
 			assertEq("saved has lastDropsScroll", true, saved.contains("lastDropsScroll=7"));
 			assertEq("saved has lastHistoryScope", true, saved.contains("lastHistoryScope=SESSION"));
 			assertEq("saved has lastHistoryPage", true, saved.contains("lastHistoryPage=5"));
+			assertEq("saved has femme soule", true, saved.contains("femmeSouleEnabled=true"));
 			assertEq("saved has boop volume", true, saved.contains("boopVolumePercent=80"));
 			assertEq("saved has vanguard", true, saved.contains("vanguardEnabled=false"));
 			assertEq("saved has vanguard max invites", true, saved.contains("vanguardMaxInvites=2"));
@@ -567,6 +630,7 @@ public final class CatalogPersistenceTest {
 			assertEq("saved has ragnarock volume", true, saved.contains("ragnarockVolumePercent=65"));
 			assertEq("saved has ragnarock mage", true,
 					saved.contains("ragnarockMageEnabled=true") && saved.contains("ragnarockMageLevel=37"));
+			assertEq("saved has ragnarock mute howl", true, saved.contains("ragnarockMuteDefaultHowl=true"));
 			assertEq("saved has voidgloom hud", true,
 					saved.contains("voidgloomHudEnabled=false") && saved.contains("voidgloomHudScale=2.25")
 							&& saved.contains("voidgloomHudX=77") && saved.contains("voidgloomHudY=88"));
@@ -574,6 +638,7 @@ public final class CatalogPersistenceTest {
 			Config.enabled = true;
 			Config.partyAnnounce = true;
 			Config.guildAnnounce = false;
+			Config.femmeSouleEnabled = false;
 			Config.boopEnabled = true;
 			Config.coinVolumePercent = 50;
 			Config.boopVolumePercent = 50;
@@ -602,6 +667,7 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockVolumePercent = 80;
 			Config.ragnarockMageEnabled = false;
 			Config.ragnarockMageLevel = 50;
+			Config.ragnarockMuteDefaultHowl = false;
 			Config.voidgloomHudEnabled = true;
 			Config.voidgloomHudScale = 1.0;
 			Config.voidgloomHudX = -1;
@@ -611,6 +677,7 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded enabled", false, Config.enabled);
 			assertEq("loaded party", false, Config.partyAnnounce);
 			assertEq("loaded guild", true, Config.guildAnnounce);
+			assertEq("loaded femme soule", true, Config.femmeSouleEnabled);
 			assertEq("loaded boop", false, Config.boopEnabled);
 			assertEq("loaded coin volume", 35, Config.coinVolumePercent);
 			assertEq("loaded boop volume", 80, Config.boopVolumePercent);
@@ -643,6 +710,7 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded ragnarock volume", 65, Config.ragnarockVolumePercent);
 			assertEq("loaded ragnarock mage", true, Config.ragnarockMageEnabled);
 			assertEq("loaded ragnarock mage level", 37, Config.ragnarockMageLevel);
+			assertEq("loaded ragnarock mute howl", true, Config.ragnarockMuteDefaultHowl);
 			assertEq("loaded voidgloom hud", false, Config.voidgloomHudEnabled);
 			assertEq("loaded voidgloom scale", 2.25, Config.voidgloomHudScale);
 			assertEq("loaded voidgloom x", 77, Config.voidgloomHudX);
@@ -652,6 +720,8 @@ public final class CatalogPersistenceTest {
 			Config.enabled = oldEnabled;
 			Config.partyAnnounce = oldParty;
 			Config.guildAnnounce = oldGuild;
+			Config.femmeSouleEnabled = oldFemme;
+			Config.ragnarockMuteDefaultHowl = oldRagMute;
 			Config.boopEnabled = oldBoop;
 			Config.coinVolumePercent = oldCoinVol;
 			Config.boopVolumePercent = oldBoopVol;

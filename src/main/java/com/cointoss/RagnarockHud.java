@@ -39,15 +39,18 @@ public final class RagnarockHud implements HudElement {
 	private static final int MAGE_LEVEL_MIN = 1;
 	private static final int MAGE_LEVEL_MAX = 50;
 	private static final long CASTING_WINDOW_MS = 3000L;
+	private static final long MUTE_HOWL_WINDOW_MS = 4000L;
 	private static final double MIN_SCALE = 0.4;
 	private static final double MAX_SCALE = 4.0;
 
 	private static final Pattern CASTING_ACTIONBAR = Pattern.compile("casting\\s+in\\s+\\d+\\s*s", Pattern.CASE_INSENSITIVE);
+	private static final Pattern CASTING_ONE_SECOND = Pattern.compile("casting\\s+in\\s+1\\s*s", Pattern.CASE_INSENSITIVE);
 
 	private static volatile long lastCastingMs = 0L;
 	private static volatile long castTextEndMs = 0L;
 	private static volatile long buffEndMs = 0L;
 	private static volatile long cooldownEndMs = 0L;
+	private static volatile long muteHowlUntilMs = 0L;
 
 	private RagnarockHud() {}
 
@@ -71,6 +74,7 @@ public final class RagnarockHud implements HudElement {
 	private static void tick(Minecraft client) {
 		if (!Config.ragnarockEnabled || client == null || client.player == null || client.level == null) {
 			lastCastingMs = 0L;
+			muteHowlUntilMs = 0L;
 		}
 	}
 
@@ -93,6 +97,11 @@ public final class RagnarockHud implements HudElement {
 				lastCastingMs = now;
 				if (now >= cooldownEndMs) {
 					cooldownEndMs = now + cooldownMs();
+				}
+				// Only the "CASTING IN 1s" action bar arms the default wolf howl mute
+				// (for the next ~4 seconds) when the option is enabled.
+				if (Config.ragnarockMuteDefaultHowl && CASTING_ONE_SECOND.matcher(plain).find()) {
+					muteHowlUntilMs = now + MUTE_HOWL_WINDOW_MS;
 				}
 			}
 		}
@@ -148,7 +157,12 @@ public final class RagnarockHud implements HudElement {
 			castTextEndMs = 0L;
 			buffEndMs = 0L;
 			cooldownEndMs = 0L;
+			muteHowlUntilMs = 0L;
 		}
+	}
+
+	static long muteHowlUntilMsForTests() {
+		return muteHowlUntilMs;
 	}
 
 	/**
@@ -187,6 +201,57 @@ public final class RagnarockHud implements HudElement {
 		if (id == null || id.isEmpty()) return false;
 		String s = id.toLowerCase(Locale.ROOT);
 		return s.contains("wolf") || s.contains("howl") || s.contains("ragna");
+	}
+
+	/**
+	 * True for the vanilla/default wolf howl sounds ({@code wolf.howl1},
+	 * {@code wolf.howl2} and the {@code entity.wolf.howl} sound event).
+	 */
+	static boolean isDefaultWolfHowlId(String id) {
+		if (id == null || id.isEmpty()) return false;
+		String s = id.toLowerCase(Locale.ROOT);
+		return s.contains("wolf.howl")
+				|| s.contains("wolf/howl")
+				|| s.contains("wolf_howl")
+				|| s.contains("entity.wolf.howl");
+	}
+
+	/**
+	 * True when the default wolf howl should be muted right now: the option is
+	 * enabled, a {@code CASTING IN 1s} action bar was seen in the last ~4s and
+	 * the sound is the default wolf howl.
+	 */
+	static boolean shouldMuteWolfHowlAt(String id, long now) {
+		if (!Config.ragnarockEnabled || !Config.ragnarockMuteDefaultHowl) return false;
+		long until = muteHowlUntilMs;
+		if (until <= 0L || now > until) return false;
+		return isDefaultWolfHowlId(id);
+	}
+
+	/** Sound-instance variant used by the sound playback mixin. */
+	public static boolean shouldMuteDefaultWolfHowl(SoundInstance sound, long now) {
+		if (!Config.ragnarockEnabled || !Config.ragnarockMuteDefaultHowl) return false;
+		long until = muteHowlUntilMs;
+		if (until <= 0L || now > until || sound == null) return false;
+		try {
+			Identifier id = sound.getIdentifier();
+			if (id != null && isDefaultWolfHowlId(id.toString())) return true;
+			Sound resolved = sound.getSound();
+			if (resolved != null) {
+				if (resolved.getLocation() != null && isDefaultWolfHowlId(resolved.getLocation().toString())) return true;
+				if (resolved.getPath() != null && isDefaultWolfHowlId(resolved.getPath().toString())) return true;
+			}
+		} catch (Exception ignored) {
+		}
+		return false;
+	}
+
+	/**
+	 * Called by the sound mixin right before cancelling a muted default wolf
+	 * howl: the howl is not played, but it still counts as the Ragnarock cast.
+	 */
+	public static void onDefaultWolfHowlMuted(long now) {
+		triggerCastAt(now);
 	}
 
 	/** Parses a decimal number of seconds, accepting a comma as separator. */

@@ -208,6 +208,7 @@ public final class CoinFlipOverlay implements HudElement {
 			Sfx.land(win, dyeMode);
 			postCurrentMessage();
 			ChatFilter.sendPartyResult(win, itemName);
+			FemmeSoule.onResult(win);
 		}
 
 		if (landed && win) {

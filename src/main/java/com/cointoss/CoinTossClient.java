@@ -24,7 +24,7 @@ public final class CoinTossClient implements ClientModInitializer {
 		ChatFilter.register();
 		VanguardParty.register();
 		RagnarockHud.register();
-		VoidgloomHud.register();
+		// Slayer HUD (VoidgloomHud) is disabled: not registered on purpose.
 		BoopNotifier.register();
 
 		HudElementRegistry.attachElementAfter(
@@ -32,6 +32,7 @@ public final class CoinTossClient implements ClientModInitializer {
 				Identifier.fromNamespaceAndPath(MOD_ID, "coin_flip"),
 				CoinFlipOverlay.INSTANCE
 		);
+		FemmeSoule.register();
 
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
 			dispatcher.register(ClientCommands.literal("coinstop").executes(context -> {

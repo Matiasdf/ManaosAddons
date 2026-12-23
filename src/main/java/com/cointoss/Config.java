@@ -20,6 +20,7 @@ public final class Config {
 	public static boolean enabled = true;
 	public static boolean partyAnnounce = true;
 	public static boolean guildAnnounce = false;
+	public static boolean femmeSouleEnabled = false; // Femme Soule Mode (50/50 tab)
 	// Always on (no menu toggles).
 	public static boolean soundsEnabled = true;
 	public static boolean showEffects = true;
@@ -58,9 +59,10 @@ public final class Config {
 	public static int ragnarockTextY = -1;
 	public static String ragnarockSound = RagnarockSound.DEFAULT_KEY;
 	public static int ragnarockVolumePercent = 80;
+	public static boolean ragnarockMuteDefaultHowl = false; // mute wolf.howl1/howl2 after CASTING IN 1s
 
-	// Voidgloom Seraph boss HUD
-	public static boolean voidgloomHudEnabled = true;
+	// Slayer Boss HUD (kept for config compatibility; permanently disabled)
+	public static boolean voidgloomHudEnabled = false;
 	public static double voidgloomHudScale = 1.0;
 	public static int voidgloomHudX = -1; // -1 => default centered position
 	public static int voidgloomHudY = -1;
@@ -96,6 +98,7 @@ public final class Config {
 			enabled = getBool(map, "enabled", enabled);
 			partyAnnounce = getBool(map, "partyAnnounce", partyAnnounce);
 			guildAnnounce = getBool(map, "guildAnnounce", guildAnnounce);
+			femmeSouleEnabled = getBool(map, "femmeSouleEnabled", femmeSouleEnabled);
 			// Forced on by design
 			soundsEnabled = true;
 			showEffects = true;
@@ -106,7 +109,9 @@ public final class Config {
 			language = getString(map, "language", language);
 			if (!"en".equalsIgnoreCase(language)) language = "es";
 			loadDisabledItems(map.get("disableditems"));
-			lastMenuTab = clampInt(getInt(map, "lastMenuTab", lastMenuTab), 0, 8);
+			// Tab 5 (Slayer) was removed; never land on it.
+			int savedTab = clampInt(getInt(map, "lastMenuTab", lastMenuTab), 0, 8);
+			lastMenuTab = savedTab == 5 ? 0 : savedTab;
 			lastDropsCat = Math.max(0, getInt(map, "lastDropsCat", lastDropsCat));
 			lastDropsGroup = Math.max(0, getInt(map, "lastDropsGroup", lastDropsGroup));
 			lastDropsScroll = Math.max(0, getInt(map, "lastDropsScroll", lastDropsScroll));
@@ -136,8 +141,10 @@ public final class Config {
 			ragnarockTextY = rty < 0 ? -1 : rty;
 			ragnarockSound = RagnarockSound.byKey(getString(map, "ragnarockSound", ragnarockSound)).key();
 			ragnarockVolumePercent = clampInt(getInt(map, "ragnarockVolumePercent", ragnarockVolumePercent), 0, 100);
+			ragnarockMuteDefaultHowl = getBool(map, "ragnarockMuteDefaultHowl", ragnarockMuteDefaultHowl);
 
-			voidgloomHudEnabled = getBool(map, "voidgloomHudEnabled", voidgloomHudEnabled);
+			// Slayer HUD is disabled regardless of any old saved value.
+			voidgloomHudEnabled = false;
 			voidgloomHudScale = clampDouble(getDouble(map, "voidgloomHudScale", voidgloomHudScale), 0.4, 4.0);
 			int vx = getInt(map, "voidgloomHudX", voidgloomHudX);
 			int vy = getInt(map, "voidgloomHudY", voidgloomHudY);
@@ -150,12 +157,14 @@ public final class Config {
 
 	public static void save() {
 		if (file == null) return;
+		voidgloomHudEnabled = false;
 		try {
 			String out = ""
 					+ "# ManaosAddons config\n"
 					+ "enabled=" + enabled + "\n"
 					+ "partyAnnounce=" + partyAnnounce + "\n"
 					+ "guildAnnounce=" + guildAnnounce + "\n"
+					+ "femmeSouleEnabled=" + femmeSouleEnabled + "\n"
 					+ "soundsEnabled=" + soundsEnabled + "\n"
 					+ "showEffects=" + showEffects + "\n"
 					+ "boopEnabled=" + boopEnabled + "\n"
@@ -186,6 +195,7 @@ public final class Config {
 					+ "ragnarockTextY=" + ragnarockTextY + "\n"
 					+ "ragnarockSound=" + (ragnarockSound == null ? RagnarockSound.DEFAULT_KEY : ragnarockSound) + "\n"
 					+ "ragnarockVolumePercent=" + ragnarockVolumePercent + "\n"
+					+ "ragnarockMuteDefaultHowl=" + ragnarockMuteDefaultHowl + "\n"
 					+ "voidgloomHudEnabled=" + voidgloomHudEnabled + "\n"
 					+ "voidgloomHudScale=" + voidgloomHudScale + "\n"
 					+ "voidgloomHudX=" + voidgloomHudX + "\n"

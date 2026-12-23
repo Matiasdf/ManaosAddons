@@ -205,12 +205,12 @@ public final class Paint {
 		return new LegacyRun(text, argb, style, width);
 	}
 
-	private static void drawLegacyRun(GuiGraphicsExtractor g, Font font, LegacyRun run, int x, int y, int argb) {
+	private static void drawLegacyRun(GuiGraphicsExtractor g, Font font, LegacyRun run, int x, int y, int argb, boolean shadow) {
 		if (argb == 0) return;
 		if (run.style().equals(Style.EMPTY)) {
-			g.text(font, run.text(), x, y, argb, false);
+			g.text(font, run.text(), x, y, argb, shadow);
 		} else {
-			g.text(font, Component.literal(run.text()).setStyle(run.style()), x, y, argb, false);
+			g.text(font, Component.literal(run.text()).setStyle(run.style()), x, y, argb, shadow);
 		}
 	}
 
@@ -226,13 +226,10 @@ public final class Paint {
 		int cursorX = x;
 		for (LegacyRun run : runs) {
 			int mainColor = run.argb() != 0 ? run.argb() : color;
-			if (shadow) {
-				int shadowArgb = run.argb() != 0
-						? ((shadowColor & 0xFF000000) | (run.argb() & 0x00FFFFFF))
-						: shadowColor;
-				drawLegacyRun(g, font, run, cursorX + 1, y + 1, shadowArgb);
-			}
-			drawLegacyRun(g, font, run, cursorX, y, mainColor);
+			// Use the vanilla drop shadow: it derives an opaque dark shadow from the
+			// text colour (ARGB.scaleRGB) instead of drawing a translucent coloured
+			// copy, so coloured legacy runs stay completely solid.
+			drawLegacyRun(g, font, run, cursorX, y, mainColor, shadow);
 			cursorX += run.width();
 		}
 	}
