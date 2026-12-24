@@ -607,6 +607,10 @@ public final class Rarity {
 		put("Fire Protection VII", ChatFormatting.DARK_PURPLE);
 		put("Projectile Protection VII", ChatFormatting.DARK_PURPLE);
 		put("Blast Protection VII", ChatFormatting.DARK_PURPLE);
+		put("Protection VII", ChatFormatting.DARK_PURPLE);
+		put("Magma Urchin", ChatFormatting.DARK_PURPLE);
+		put("Vicious III", ChatFormatting.WHITE);
+		put("Counter-Strike V", ChatFormatting.GREEN);
 				put("Fire Protection VI", ChatFormatting.BLUE);
 				put("Projectile Protection VI", ChatFormatting.BLUE);
 				put("Blast Protection VI", ChatFormatting.BLUE);

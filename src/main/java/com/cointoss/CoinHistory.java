@@ -2,14 +2,19 @@ package com.cointoss;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
@@ -24,6 +29,7 @@ public final class CoinHistory {
 	// "Total" is persisted to disk. "Session" lives only in memory (since game launch).
 	private static final Map<String, Entry> ENTRIES = new LinkedHashMap<>();
 	private static final Map<String, Entry> SESSION = new LinkedHashMap<>();
+	private static final Set<String> FAVORITES = new HashSet<>();
 	// Cached sorted snapshots: the menu renders every frame, so it must not sort thousands of items.
 	private static List<Entry> totalCache;
 	private static List<Entry> sessionCache;
@@ -60,6 +66,7 @@ public final class CoinHistory {
 			}
 		} catch (Exception exception) {
 			LOGGER.warn("Could not read the coin history", exception);
+			backupDamagedFile();
 		}
 	}
 
@@ -108,10 +115,40 @@ public final class CoinHistory {
 
 	private static List<Entry> sorted(Map<String, Entry> src) {
 		List<Entry> out = new ArrayList<>(src.values());
-		out.sort(Comparator.comparingInt(Entry::total).reversed()
+		out.sort(Comparator.comparing((Entry e) -> !isFavoriteKey(normalize(e.name())))
+				.thenComparing(Comparator.comparingInt(Entry::total).reversed())
 				.thenComparing(Comparator.comparingInt((Entry e) -> Rarity.rank(e.name())).reversed())
 				.thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER));
-		return java.util.Collections.unmodifiableList(out);
+		return Collections.unmodifiableList(out);
+	}
+
+	/** True when the entry's star is active. */
+	public static synchronized boolean isFavorite(String itemName) {
+		String key = normalize(cleanName(itemName));
+		return !key.isEmpty() && FAVORITES.contains(key);
+	}
+
+	private static boolean isFavoriteKey(String key) {
+		return key != null && !key.isEmpty() && FAVORITES.contains(key);
+	}
+
+	/** Toggles the star of an item and persists it. */
+	public static synchronized boolean toggleFavorite(String itemName) {
+		String display = cleanName(itemName);
+		String key = normalize(display);
+		if (key.isEmpty()) return false;
+		boolean nowFavorite;
+		if (FAVORITES.contains(key)) {
+			FAVORITES.remove(key);
+			nowFavorite = false;
+		} else {
+			FAVORITES.add(key);
+			nowFavorite = true;
+		}
+		totalCache = null;
+		sessionCache = null;
+		save();
+		return nowFavorite;
 	}
 
 	/** Removes a single item entry (all counts) from the selected scope. */
@@ -121,7 +158,9 @@ public final class CoinHistory {
 		if (scope == Scope.SESSION) {
 			if (SESSION.remove(key) != null) sessionCache = null;
 		} else {
-			if (ENTRIES.remove(key) != null) {
+			boolean changed = ENTRIES.remove(key) != null;
+			if (FAVORITES.remove(key)) changed = true;
+			if (changed) {
 				totalCache = null;
 				save();
 			}
@@ -175,6 +214,7 @@ public final class CoinHistory {
 			sessionCache = null;
 		} else {
 			ENTRIES.clear();
+			FAVORITES.clear();
 			totalCache = null;
 			save();
 		}
@@ -202,10 +242,20 @@ public final class CoinHistory {
 		boolean changed = false;
 		try {
 			ENTRIES.clear();
+			FAVORITES.clear();
 			totalCache = null;
 			for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
 				String t = line.trim();
-				if (t.isEmpty() || t.startsWith("#")) {
+				if (t.isEmpty()) {
+					continue;
+				}
+				if (t.startsWith("#fav\t") || t.startsWith("#fav ")) {
+					String favName = cleanName(t.substring(5));
+					String favKey = normalize(favName);
+					if (!favKey.isEmpty()) FAVORITES.add(favKey);
+					continue;
+				}
+				if (t.startsWith("#")) {
 					continue;
 				}
 				String[] parts = t.split("\\t", -1);
@@ -251,26 +301,59 @@ public final class CoinHistory {
 				if (renamed) changed = true;
 				ENTRIES.put(key, new Entry(name, dup, del, color));
 			}
-		} catch (IOException exception) {
-			LOGGER.warn("Could not load the coin history", exception);
+		} catch (Exception exception) {
+			LOGGER.warn("Could not load the coin history; backing up the damaged file", exception);
+			backupDamagedFile();
+			return;
 		}
 		if (changed) save();
+	}
+
+	/** Preserves a damaged history file next to it before anything can overwrite it. */
+	private static void backupDamagedFile() {
+		if (file == null || !Files.exists(file)) return;
+		try {
+			String stamp = String.valueOf(System.currentTimeMillis());
+			Path backup = file.resolveSibling("history-corrupt-" + stamp + ".txt");
+			Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
+			LOGGER.warn("Preserved damaged coin history as {}", backup.getFileName());
+		} catch (Exception backupError) {
+			LOGGER.warn("Could not back up the damaged coin history", backupError);
+		}
 	}
 
 	private static void save() {
 		if (file == null) {
 			return;
 		}
+		Path tmp = null;
 		try {
 			StringBuilder out = new StringBuilder("# Manaos Addons / historial de 50/50 (local)\n");
+			List<String> favs = new ArrayList<>(FAVORITES);
+			Collections.sort(favs);
+			for (String fav : favs) {
+				out.append("#fav\t").append(fav).append('\n');
+			}
 			for (Entry e : ENTRIES.values()) {
 				out.append(e.name()).append('\t').append(e.duplicated()).append('\t')
 						.append(e.deleted()).append('\t')
 						.append(String.format(Locale.ROOT, "%08X", e.color())).append('\n');
 			}
-			Files.writeString(file, out.toString(), StandardCharsets.UTF_8);
+			if (file.getParent() != null) Files.createDirectories(file.getParent());
+			tmp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.writeString(tmp, out.toString(), StandardCharsets.UTF_8);
+			try {
+				Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+			} catch (AtomicMoveNotSupportedException ignored) {
+				Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+			}
+			tmp = null;
 		} catch (IOException exception) {
 			LOGGER.warn("Could not save the coin history", exception);
+		} finally {
+			if (tmp != null) {
+				try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
+			}
 		}
 	}
 

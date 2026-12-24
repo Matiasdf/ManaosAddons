@@ -58,10 +58,10 @@ public final class EnderDragonDetectionTest {
 	}
 
 	private static void testStyledComponents() {
-		Component epicWin = ChatFilter.buildTestMessage(true, "Ender Dragon", ChatFormatting.DARK_PURPLE, true);
-		Component epicLoss = ChatFilter.buildTestMessage(false, "Ender Dragon", ChatFormatting.DARK_PURPLE, true);
-		Component legWin = ChatFilter.buildTestMessage(true, "Ender Dragon", ChatFormatting.GOLD, true);
-		Component legLoss = ChatFilter.buildTestMessage(false, "Ender Dragon", ChatFormatting.GOLD, true);
+		Component epicWin = buildTestMessage(true, "Ender Dragon", ChatFormatting.DARK_PURPLE, true);
+		Component epicLoss = buildTestMessage(false, "Ender Dragon", ChatFormatting.DARK_PURPLE, true);
+		Component legWin = buildTestMessage(true, "Ender Dragon", ChatFormatting.GOLD, true);
+		Component legLoss = buildTestMessage(false, "Ender Dragon", ChatFormatting.GOLD, true);
 
 		assertEq("findPetNameColor(styled epic win)", ChatFormatting.DARK_PURPLE, ChatFilter.findPetNameColor(epicWin));
 		assertEq("findPetNameColor(styled epic loss)", ChatFormatting.DARK_PURPLE, ChatFilter.findPetNameColor(epicLoss));
@@ -87,8 +87,8 @@ public final class EnderDragonDetectionTest {
 	}
 
 	private static void testColorizedOutput() {
-		Component epicWin = ChatFilter.buildTestMessage(true, "Ender Dragon", ChatFormatting.DARK_PURPLE, true);
-		Component legWin = ChatFilter.buildTestMessage(true, "Ender Dragon", ChatFormatting.GOLD, true);
+		Component epicWin = buildTestMessage(true, "Ender Dragon", ChatFormatting.DARK_PURPLE, true);
+		Component legWin = buildTestMessage(true, "Ender Dragon", ChatFormatting.GOLD, true);
 
 		Component epicOut = ChatFilter.colorize(epicWin);
 		Component legOut = ChatFilter.colorize(legWin);
@@ -120,6 +120,24 @@ public final class EnderDragonDetectionTest {
 			return java.util.Optional.empty();
 		}, Style.EMPTY);
 		return found[0];
+	}
+
+	private static Component buildTestMessage(boolean win, String item, ChatFormatting color, boolean includeLevel) {
+		MutableComponent out = Component.empty();
+		if (win) {
+			out.append(Component.literal("JACKPOT! ").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD));
+			out.append(Component.literal("You just ").withStyle(ChatFormatting.YELLOW));
+			out.append(Component.literal("DOUBLED ").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD));
+			out.append(Component.literal("a ").withStyle(ChatFormatting.YELLOW));
+		} else {
+			out.append(Component.literal("WOMP WOMP! ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+			out.append(Component.literal("You just ").withStyle(ChatFormatting.YELLOW));
+			out.append(Component.literal("DELETED ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+			out.append(Component.literal("a ").withStyle(ChatFormatting.YELLOW));
+		}
+		if (includeLevel) out.append(Component.literal("[Lvl 1] ").withStyle(ChatFormatting.GRAY));
+		out.append(Component.literal(item).withStyle(color));
+		return out;
 	}
 
 	private static void assertEq(String name, Object expected, Object actual) {

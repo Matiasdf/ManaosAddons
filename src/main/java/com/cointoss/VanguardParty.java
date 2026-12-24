@@ -1,6 +1,6 @@
 package com.cointoss;
 
-import java.text.Normalizer;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.scores.DisplaySlot;
@@ -21,25 +22,25 @@ import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 
 /**
- * Vanguard party helper.
+ * Mineshaft / Vanguard party helper.
  *
  * <p>When a Vanguard entry line appears in chat
  * ({@code [SkyHanni] You entered a Vanguard mineshaft!} or
  * {@code [SkyOcean] Corpse Keys | 1V (...)}), the client sends the guild
- * announcement and invites players who ask for an invite in guild chat
- * ({@code Guild > [rank] user [guildRank]: inv/invita/yo.../me}), up to the
- * configurable amount (1, 2 or 3 players). The {@code FAIR_1} or
- * {@code Mineshaft} sidebar scoreboard is only an optional accelerator: it
- * confirms immediately but is never required.
+ * announcement and invites players who ask for an invite in guild chat by typing
+ * exactly {@code !inv}, up to the configurable amount (1, 2 or 3 players).
+ *
+ * <p>Every {@code entered Glacite Mineshafts} chat line also starts the movable
+ * 30-second Mineshaft cooldown text HUD.
  *
  * <p>A second Vanguard line arriving within 15 seconds of an announcement does
  * not send it again.
  *
- * <p>If the last 30 chat lines contain a party join
- * ({@code You have joined ... party!}) or another mineshaft entry
- * ({@code ⛏ user entered the mineshaft!}), the announcement is not sent.
- * A {@code Party Leader, [rank] user, summoned you to their server.} line
- * also suppresses the mechanic for a minute.
+ * <p>If the last 30 chat lines (and last 30 seconds) contain a party join
+ * ({@code You have joined ... party!}) or another miner's mineshaft entry
+ * ({@code user entered the mineshaft!}, ignoring our own name), the announcement
+ * is not sent. A {@code Party Leader, [rank] user, summoned you to their server.}
+ * line also suppresses the mechanic for a minute.
  */
 public final class VanguardParty {
 	private static final long WINDOW_MS = 50_000L;
@@ -48,8 +49,9 @@ public final class VanguardParty {
 	private static final long SUMMON_SUPPRESS_MS = 60_000L;
 	private static final long SCOREBOARD_CHECK_MS = 1500L;
 	private static final long ANNOUNCE_COOLDOWN_MS = 15_000L;
+	private static final long SUPPRESSION_WINDOW_MS = 30_000L;
 	private static final int RECENT_CHAT_LINES = 30;
-	private static final String BRIDGE_BOT = "Kalihmortime";
+	private static final String DEFAULT_BRIDGE_BOT = "Kalihmortime";
 
 	/** Another player entered the mineshaft; used as a suppression signal, not a trigger. */
 	private static final Pattern OTHER_MINER_ENTERED = Pattern.compile(
@@ -60,6 +62,9 @@ public final class VanguardParty {
 			Pattern.CASE_INSENSITIVE);
 	private static final Pattern SKYOCEAN_ENTERED = Pattern.compile(
 			"^\\[SkyOcean\\]\\s+Corpse Keys\\s*\\|\\s*1V(?:\\s*\\([^)]*\\))?$",
+			Pattern.CASE_INSENSITIVE);
+	private static final Pattern GLACITE_ENTERED = Pattern.compile(
+			"^(?:[^A-Za-z0-9\\[]*)(?:\\[[^\\]]*\\]\\s*)?(?:\\([^)]*\\)\\s*)?(?:[A-Za-z0-9_]{1,16}\\s+)?entered\\s+Glacite\\s+Mineshafts!?$",
 			Pattern.CASE_INSENSITIVE);
 	private static final Pattern PARTY_SUMMON = Pattern.compile(
 			"^Party Leader,\\s*(?:\\[[^\\]]*\\]\\s*)*([A-Za-z0-9_]{1,16})\\s*,\\s*summoned you to their server\\.?$",
@@ -78,15 +83,13 @@ public final class VanguardParty {
 			Pattern.CASE_INSENSITIVE);
 	private static final Pattern BRIDGE_MESSAGE = Pattern.compile(
 			"^\\[\\d{1,4}\\]\\s*(?:\\[[^\\]]*\\]\\s*)*\\(?([A-Za-z0-9_]{1,16})\\)?\\s*(?:\u00BB|>>)\\s*(.*)$");
-	private static final Pattern INV_TOKEN = Pattern.compile("^inv(?:it\\w*)?$");
-	private static final Pattern YO_TOKEN = Pattern.compile("^yo+$");
-	private static final Pattern ME_TOKEN = Pattern.compile("^me$");
 
 	private record PendingInvite(String name, long sendAt) {}
+	private record RecentLine(String text, long at) {}
 
 	private static final List<PendingInvite> PENDING = new ArrayList<>();
 	private static final Set<String> INVITED = new HashSet<>();
-	private static final java.util.ArrayDeque<String> RECENT = new java.util.ArrayDeque<>();
+	private static final ArrayDeque<RecentLine> RECENT = new ArrayDeque<>();
 	private static volatile long windowEndMs = 0L;
 	private static volatile long lastMineshaftMs = 0L;
 	private static volatile long lastAnnounceMs = 0L;
@@ -97,6 +100,7 @@ public final class VanguardParty {
 	private VanguardParty() {}
 
 	public static void register() {
+		MineshaftHud.register();
 		// Player chat: can request an invite, but can NEVER trigger the mineshaft detection.
 		ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, chatType, timestamp) ->
 				onPlayerChat(message == null ? "" : message.getString()));
@@ -106,12 +110,17 @@ public final class VanguardParty {
 			onServerMessage(message == null ? "" : message.getString());
 		});
 		ClientTickEvents.END_CLIENT_TICK.register(client -> tick(client));
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> onDisconnect());
 	}
 
 	private static void onPlayerChat(String raw) {
-		if (!Config.vanguardEnabled || raw == null || raw.isEmpty()) return;
+		if (raw == null || raw.isEmpty()) return;
 		String plain = stripFormatting(raw);
 		if (plain.isEmpty()) return;
+		if (isGlaciteMineshaftEntryMessage(plain)) {
+			MineshaftHud.startAt(System.currentTimeMillis());
+		}
+		if (!Config.vanguardEnabled) return;
 		rememberLine(plain);
 		if (handlePartySuppression(plain)) return;
 		if (handleSummon(plain)) return;
@@ -124,9 +133,14 @@ public final class VanguardParty {
 	}
 
 	private static void onServerMessage(String raw) {
-		if (!Config.vanguardEnabled || raw == null || raw.isEmpty()) return;
+		if (raw == null || raw.isEmpty()) return;
 		String plain = stripFormatting(raw);
 		if (plain.isEmpty()) return;
+
+		if (isGlaciteMineshaftEntryMessage(plain)) {
+			MineshaftHud.startAt(System.currentTimeMillis());
+		}
+		if (!Config.vanguardEnabled) return;
 
 		rememberLine(plain);
 
@@ -181,6 +195,18 @@ public final class VanguardParty {
 		}
 	}
 
+	/** Clears every pending invitation/flow when leaving the server/world. */
+	static void onDisconnect() {
+		clearFlow();
+		synchronized (VanguardParty.class) {
+			RECENT.clear();
+			lastMineshaftMs = 0L;
+			lastAnnounceMs = 0L;
+			summonSuppressUntilMs = 0L;
+		}
+		MineshaftHud.reset();
+	}
+
 	private static void onVanguardEntered() {
 		long now = System.currentTimeMillis();
 		if (now < summonSuppressUntilMs) return; // summoned by party leader recently: do nothing
@@ -211,20 +237,54 @@ public final class VanguardParty {
 
 	/** Remembers the last chat lines so recent party joins or mineshaft entries can suppress the announcement. */
 	private static void rememberLine(String plain) {
+		rememberLineAt(plain, System.currentTimeMillis());
+	}
+
+	private static void rememberLineAt(String plain, long at) {
 		synchronized (VanguardParty.class) {
-			RECENT.addLast(plain);
+			RECENT.addLast(new RecentLine(plain, at));
 			while (RECENT.size() > RECENT_CHAT_LINES) RECENT.removeFirst();
 		}
 	}
 
-	/** True when the last {@value #RECENT_CHAT_LINES} chat lines include a party join or another miner's entry. */
+	/** True when the last 30 chat lines (within 30 seconds) include a party join or another miner's entry. */
 	static boolean hasRecentSuppressionMarker() {
+		long now = System.currentTimeMillis();
+		String ownName = ownPlayerName();
 		synchronized (VanguardParty.class) {
-			for (String line : RECENT) {
-				if (isOtherMineshaftEntryMessage(line) || isPartyJoinedMessage(line)) return true;
+			for (RecentLine line : RECENT) {
+				if (now - line.at() > SUPPRESSION_WINDOW_MS) continue;
+				if (isPartyJoinedMessage(line.text())) return true;
+				if (isOtherMineshaftEntryFor(line.text(), ownName)) return true;
 			}
 		}
 		return false;
+	}
+
+	private static String ownPlayerName() {
+		try {
+			Minecraft mc = Minecraft.getInstance();
+			if (mc != null && mc.player != null && mc.player.getGameProfile() != null) {
+				return mc.player.getGameProfile().name();
+			}
+		} catch (Throwable ignored) {
+		}
+		return null;
+	}
+
+	private static boolean isOtherMineshaftEntryFor(String plain, String ownName) {
+		String miner = otherMineshaftEntryName(plain);
+		if (miner == null) return false;
+		if (ownName != null && !ownName.isEmpty() && miner.equalsIgnoreCase(ownName)) return false;
+		return true;
+	}
+
+	private static String otherMineshaftEntryName(String plain) {
+		if (plain == null) return null;
+		String s = stripFormatting(plain);
+		if (s.isEmpty()) return null;
+		Matcher m = OTHER_MINER_ENTERED.matcher(s);
+		return m.matches() ? m.group(1) : null;
 	}
 
 	static void resetRecentForTests() {
@@ -234,9 +294,13 @@ public final class VanguardParty {
 	}
 
 	static void rememberLineForTests(String plain) {
+		rememberLineAtForTests(plain, System.currentTimeMillis());
+	}
+
+	static void rememberLineAtForTests(String plain, long at) {
 		if (plain == null) return;
 		String s = stripFormatting(plain);
-		if (!s.isEmpty()) rememberLine(s);
+		if (!s.isEmpty()) rememberLineAt(s, at);
 	}
 
 	private static void triggerMineshaft(long now) {
@@ -318,6 +382,7 @@ public final class VanguardParty {
 	}
 
 	private static void handleGuildRequest(String plain) {
+		if (!isGuildChatLine(plain)) return;
 		String sender = extractSender(plain);
 		String content = extractContent(plain);
 		if (sender == null || content == null) return;
@@ -341,6 +406,12 @@ public final class VanguardParty {
 			INVITED.add(key);
 			PENDING.add(new PendingInvite(sender, now + INVITE_DELAY_MS));
 		}
+	}
+
+	private static boolean isGuildChatLine(String plain) {
+		if (plain == null) return false;
+		String s = stripFormatting(plain).trim().toLowerCase(Locale.ROOT);
+		return s.startsWith("guild >") || s.startsWith("guild>");
 	}
 
 	private static void tick(Minecraft client) {
@@ -386,6 +457,14 @@ public final class VanguardParty {
 				|| SKYOCEAN_ENTERED.matcher(s).matches();
 	}
 
+	/** True for the Glacite Mineshafts entry chat line (starts the 30s cooldown HUD). */
+	static boolean isGlaciteMineshaftEntryMessage(String plain) {
+		if (plain == null) return false;
+		String s = stripFormatting(plain);
+		if (s.isEmpty()) return false;
+		return GLACITE_ENTERED.matcher(s).matches();
+	}
+
 	/**
 	 * Detects another player's mineshaft entry, e.g.
 	 * {@code ⛏ ManaosMan entered the mineshaft!}. This is used only to suppress
@@ -393,14 +472,12 @@ public final class VanguardParty {
 	 */
 	static boolean isOtherMineshaftEntryMessage(String plain) {
 		if (plain == null) return false;
-		String s = stripFormatting(plain);
-		if (s.isEmpty()) return false;
-		return OTHER_MINER_ENTERED.matcher(s).matches();
+		return otherMineshaftEntryName(plain) != null;
 	}
 
 	/** Any mineshaft entry signal (Vanguard trigger or another miner entry). */
 	static boolean isMineshaftEntryMessage(String plain) {
-		return isVanguardTriggerMessage(plain) || isOtherMineshaftEntryMessage(plain);
+		return isVanguardTriggerMessage(plain) || isOtherMineshaftEntryMessage(plain) || isGlaciteMineshaftEntryMessage(plain);
 	}
 
 	/**
@@ -440,7 +517,13 @@ public final class VanguardParty {
 
 	private static boolean looksLikeAnnouncement(String plain) {
 		String s = plain.toLowerCase(Locale.ROOT);
-		return s.contains("vanguard") && s.contains("inv") && (s.contains("escribe") || s.contains("type"));
+		return s.contains("vanguard") && s.contains("!inv") && (s.contains("escribe") || s.contains("type"));
+	}
+
+	private static String configuredBridgeBot() {
+		String bot = Config.bridgeBotName;
+		if (bot == null || bot.isBlank()) return DEFAULT_BRIDGE_BOT;
+		return bot.trim();
 	}
 
 	/** Extracts the player name from a Guild/Party/Officer chat line. */
@@ -450,7 +533,7 @@ public final class VanguardParty {
 		if (!m.matches()) return null;
 		String sender = m.group(1);
 		String content = m.group(2).trim();
-		if (BRIDGE_BOT.equalsIgnoreCase(sender)) {
+		if (configuredBridgeBot().equalsIgnoreCase(sender)) {
 			Matcher b = BRIDGE_MESSAGE.matcher(content);
 			return b.matches() ? b.group(1) : null;
 		}
@@ -464,7 +547,7 @@ public final class VanguardParty {
 		if (!m.matches()) return null;
 		String sender = m.group(1);
 		String content = m.group(2).trim();
-		if (BRIDGE_BOT.equalsIgnoreCase(sender)) {
+		if (configuredBridgeBot().equalsIgnoreCase(sender)) {
 			Matcher b = BRIDGE_MESSAGE.matcher(content);
 			return b.matches() ? b.group(2).trim() : null;
 		}
@@ -472,27 +555,15 @@ public final class VanguardParty {
 	}
 
 	/**
-	 * True when the message contains an invite request word: inv, invite,
-	 * invita/invitación with any suffix, yo with any number of extra O's, or me.
-	 * Case-insensitive; punctuation is ignored.
+	 * True only when the message is exactly {@code !inv} (case-insensitive,
+	 * surrounding whitespace ignored). Ordinary "inv", "invita", "yo" or "me"
+	 * messages are deliberately ignored.
 	 */
 	static boolean isInviteRequest(String message) {
 		if (message == null) return false;
-		String s = stripFormatting(message);
+		String s = stripFormatting(message).trim();
 		if (s.isEmpty()) return false;
-		s = Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
-		String lower = s.toLowerCase(Locale.ROOT);
-		if (looksLikeAnnouncement(lower)) return false;
-		String[] tokens = lower.split("[^a-z0-9]+");
-		for (String token : tokens) {
-			if (token.isEmpty()) continue;
-			if (INV_TOKEN.matcher(token).matches()
-					|| YO_TOKEN.matcher(token).matches()
-					|| ME_TOKEN.matcher(token).matches()) {
-				return true;
-			}
-		}
-		return false;
+		return s.equalsIgnoreCase("!inv");
 	}
 
 	private static String stripFormatting(String value) {

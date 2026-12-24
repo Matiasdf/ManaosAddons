@@ -5,34 +5,36 @@
 - `WOMP WOMP! You just DELETED a ...` → the coin spins and lands on a red **X**.
 - `JACKPOT! You just DOUBLED a ...` → the coin spins and lands on a green **$**.
 
-The original result messages are hidden **only on your client** while the coin is spinning. When the coin lands and the result is shown, the **original message is posted back to chat**. Apart from the optional `/pc` and `/gc` announcements, the Vanguard guild notice/party invites, and the Boop notifier, the mod does not send commands or automate gameplay.
+The original result messages are hidden **only on your client** while the coin is spinning. When the coin lands and the result is shown, the **original message is posted back to chat**. The mod can also send optional `/pc` and `/gc` announcements, the Mineshaft/Vanguard guild notice and party invites, and Boop sounds; everything else stays local.
 
-If Hypixel sends **multiple results at once**, they are queued and animated **one by one** in the order received. Each one is posted back to chat when it lands.
+If Hypixel sends **multiple results at once**, they are queued and animated **one by one** in the order received. Each one is posted back to chat when it lands. Stopping the animation or a render error returns hidden/queued messages to chat instead of swallowing them.
 
 ## Requirements
 
 - Minecraft **26.2** or **26.3**
 - **Fabric Loader 0.20.1 or higher**
-- **Fabric API**: `0.161.1+26.2` for Minecraft 26.2, or `0.161.0+26.3` for Minecraft 26.3
+- **Fabric API**: `0.161.1+26.2` (or newer 26.2 build) for Minecraft 26.2, or `0.161.0+26.3` for Minecraft 26.3
 
 ## Installation
 
 1. Install Fabric for your Minecraft version (26.2 or 26.3) from the launcher.
-2. Copy `ManaosAddons-1.1.4.jar` and the matching Fabric API jar into `%APPDATA%\.minecraft\mods`.
+2. Copy `ManaosAddons-1.1.5.jar` and the matching Fabric API jar into `%APPDATA%\.minecraft\mods`.
 3. Launch the game with the Fabric 26.2 or 26.3 profile.
 
 ## Features
 
 - Coin flip animation for your own 50/50 results.
-- Burst handling: results detected within a 2-second window are grouped and played in order.
-- Own follow-up messages are hidden: `Miraculously, this item was DOUBLED by their High Class Archfiend Helmet!` and `Tragically, this item was DELETED by their High Class Archfiend Helmet!` (and any other `Miraculously...DOUBLED` / `Tragically...DELETED` variant). They are held briefly and only hidden when a matching own `JACKPOT!` / `WOMP WOMP!` was detected; **follow-ups from other players are shown in chat** after a tiny delay (~0.2 s).
+- Burst handling: results arriving in the same instant/tick are grouped and played in order.
+- Own follow-up messages are hidden: `Miraculously, this item was DOUBLED by their High Class Archfiend Helmet!` and `Tragically, this item was DELETED by their High Class Archfiend Helmet!` (and any other `Miraculously...DOUBLED` / `Tragically...DELETED` variant that starts with the marker). Follow-ups from other players are shown in chat after a tiny delay (~0.2 s).
+- Corpse profit filter: hides `[Skyblocker] Corpse Profit: ...` and `[SkyHanni] Profit for Lapis/Umber/Tungsten/Vanguard Corpse: ...` while a coin flip is rolling so the result is not spoiled; those lines are replayed to chat if no animation triggers, and are not replayed when they would spoil the result.
 - Drop names always use their real rarity colour while the coin spins and when the result lands (dragon fragments are Epic, stacked drops such as slayer drops keep their rarity colour).
-- Local result history (session/total), showing up to 5 items at once and scrollable.
+- Local result history (session/total), showing up to 5 items at once and scrollable, with search, a clickable star under each count to favorite items (favorites are saved and sorted above everything else), click-to-copy and delete-all.
+- Femme Soule Mode (50/50 tab): on a win, a larger animated character spawns at the same fixed spot directly left of the coin, picks a random GIF animation/direction, and plays its audio; on a loss, everything freezes for 2 seconds, switches to the loss GIF with a serious face, then explodes character by character with a creeper explosion sound.
 - Selectable drops screen: choose which 50/50 items trigger the animation (saved across restarts), with a search box to find any drop and toggle it.
 - Optional party/guild announce (`/pc`, and `/gc` 1 second after `/pc` when both are enabled). Ender Dragon announcements and result messages keep their rarity (`EPIC` / `LEGENDARY`).
-- Vanguard helper: detects the mineshaft entry line (`⛏ <name> entered the mineshaft!`), checks the sidebar scoreboard for the `FAIR_1` Vanguard lobby and only then sends the guild notice once. During the next 50 seconds it automatically party-invites (1 second after the message) players asking in Guild chat with `inv`/`invite`/`invita...`/`invitación` (any variant), `yo...`, or `me`, up to a configurable 1, 2 or 3 people. If a `Party Leader, [rank] user, summoned you to their server.` message was seen in the previous minute, the Vanguard mechanic is skipped.
-- Ragnarock HUD: detects the action bar `CASTING IN 3s/2s/1s` followed by the wolf howl sound. On cast, at the exact same instant, it shows the movable damage/cooldown HUD (only the fixed 10s damage countdown and 20s cooldown countdown) and a separate big movable cast text with configurable text, duration (supports milliseconds) and size. Both can be dragged independently and resized with the mouse wheel or `+`/`-`. Includes a Ragnarock volume slider, a selector with Minecraft sounds (`block.amethyst.break1`, `sounds.note.bell`, `sounds.note.bit`, `sounds.note.harp`, `sounds.note.iron_xylophone`, `entity.wolf.hurt1`, `entity.cat.meow3`, `entity.cat.meow4`, `block.bell.bell_use01`) and a small Play button to test the sound and volume from the menu.
-- Curated drops catalog with Slayer fragments (`Revenant`, `Tarantula`, `Sven`, `Voidgloom`, `Inferno`) and no external price list.
+- Mineshaft / Vanguard helper (Mineshaft tab): detects Vanguard mineshaft entry lines, checks the sidebar scoreboard for the Mineshaft lobby (optional confirmation, not required), sends the guild notice once with a 15-second duplicate cooldown, and during the next 50 seconds automatically party-invites players who write **exactly** `!inv` in Guild chat (1 second after the message), up to a configurable 1, 2 or 3 people. The bridge bot name is configurable (default `Kalihmortime`). If a party join, another miner's mineshaft entry in the last 30 chat lines/30 seconds (own name ignored), or a `Party Leader, [rank] user, summoned you to their server.` message in the previous minute was seen, the mechanic is skipped; queued invitations are cleared on disconnect. A movable/resizable 30-second cooldown HUD starts after the `[rank] (user) entered Glacite Mineshafts` chat line.
+- Ragnarock HUD: detects the action bar `CASTING IN 3s/2s/1s` followed by the wolf howl sound. The movable damage/cooldown HUD shows the casting countdown (`3... 2... 1...`), fixed 10s damage countdown and 20s cooldown countdown, and shows `CANCELLED` when the server reports `Ragnarock was cancelled due to taking damage!`. A separate big movable cast text has configurable text, duration (supports milliseconds) and size. Both can be dragged independently and resized with the mouse wheel or `+`/`-`. Includes a Ragnarock volume slider, a selector with Minecraft sounds (`block.amethyst.break1`, `sounds.note.bell`, `sounds.note.bit`, `sounds.note.harp`, `sounds.note.iron_xylophone`, `entity.wolf.hurt1`, `entity.cat.meow3`, `entity.cat.meow4`, `block.bell.bell_use01`), a Play button, and an option to mute the default wolf howl.
+- Curated drops catalog with Slayer fragments (`Revenant`, `Tarantula`, `Sven`, `Voidgloom`, `Inferno`), `Kuudra/Nether` drops and the End category, and no external price list.
 - Boop notifier: shows the `boop.png` image with a pink `Boop!` caption when someone boops you, and plays its own local boop sound.
 - In-game menu with Spanish/English language switch; remembers the last tab and menu location across restarts.
 - Coin and Boop volume sliders separate from Minecraft's volume.
@@ -43,20 +45,22 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 | --- | --- |
 | `/ma` or `/manaosaddons` | Opens the mod menu. |
 | `/coinhistorial` | Opens the history tab. |
-| `/coinstop` | Stops the current animation and clears the queue. |
+| `/coinstop` | Stops the current animation, returns queued messages to chat, and clears the queue. |
 
 ## How it works
 
 | Part | File | Description |
 | --- | --- | --- |
-| Mod entrypoint | `src/main/java/com/cointoss/CoinTossClient.java` | Registers chat filter, HUD overlay, commands, and config loading. |
-| Detection | `src/main/java/com/cointoss/ChatFilter.java` | Listens to server messages, detects `WOMP WOMP!` / `JACKPOT!`, extracts the item name, hides the message, groups bursts, and replays it to chat on landing. |
+| Mod entrypoint | `src/main/java/com/cointoss/CoinTossClient.java` | Registers chat filter, HUD overlays, commands, and config loading. |
+| Detection | `src/main/java/com/cointoss/ChatFilter.java` | Listens to server messages, detects `WOMP WOMP!` / `JACKPOT!`, extracts the item name, hides the message, groups bursts, and replays it to chat on landing. Also filters corpse profit results and follow-ups. |
 | Item names | `src/main/java/com/cointoss/ItemNames.java` | Normalizes and cleans item names (glyphs, enchanted-book wrappers). |
-| Vanguard | `src/main/java/com/cointoss/VanguardParty.java` | Mineshaft entry + `FAIR_1` scoreboard detection, party summon suppression, guild notice and delayed party invites. |
-| Ragnarock | `src/main/java/com/cointoss/RagnarockHud.java` / `RagnarockHudPositionScreen.java` / `RagnarockSound.java` | Action bar + wolf sound detection, separate movable damage/cooldown HUD and big cast text, configurable cast sound/volume. |
+| History | `src/main/java/com/cointoss/CoinHistory.java` | Session/total history, favorites, sorting, and atomic saving with damaged-file backup. |
+| Mineshaft / Vanguard | `src/main/java/com/cointoss/VanguardParty.java` / `MineshaftHud.java` / `MineshaftHudPositionScreen.java` | Mineshaft entry detection, party summon suppression, guild notice, delayed `!inv` party invites, and the 30-second cooldown HUD. |
+| Femme Soule | `src/main/java/com/cointoss/FemmeSoule.java` | Femme Soule spawn, loss, and explosion animation on coin results. |
+| Ragnarock | `src/main/java/com/cointoss/RagnarockHud.java` / `RagnarockHudPositionScreen.java` / `RagnarockSound.java` | Action bar + wolf sound detection, casting/cancelled state, separate movable damage/cooldown HUD and big cast text, configurable cast sound/volume. |
 | Animation | `src/main/java/com/cointoss/CoinFlipOverlay.java` | Result queue, coin drawing, spin/landing animation, effects, and result labels. |
 | Drawing | `src/main/java/com/cointoss/Paint.java` | Color, shape, and text helpers. |
-| Sound | `src/main/java/com/cointoss/Sfx.java` / `DirectAudio.java` | Local slot-like ticks and win/loss sounds, played with mod-controlled volume. |
+| Sound | `src/main/java/com/cointoss/Sfx.java` / `DirectAudio.java` | Local slot-like ticks and win/loss sounds, played with mod-controlled volume off the render thread. |
 | Menu/UI text | `src/main/java/com/cointoss/ManaosMenuScreen.java` / `I18n.java` | In-game menu and Spanish/English strings. |
 
 ### How the coin is drawn
@@ -108,7 +112,7 @@ moment the result is shown).
 
 Burst rules:
 
-1. Messages arriving within **2 seconds** (from the first detected message) are grouped.
+1. Messages arriving in the same instant/tick burst are grouped.
 2. They are animated in a queue in arrival order.
 3. When each coin lands, its original message appears in chat.
 4. If there are more items in the queue, the overlay shows the next item(s) on the side.
@@ -123,7 +127,7 @@ You need **JDK 25 or higher** (the build targets Java 25).
 gradlew.bat build
 ```
 
-The jar is generated at `build/libs/ManaosAddons-1.1.4.jar`.
+The jar is generated at `build/libs/ManaosAddons-1.1.5.jar`.
 
 For an automatic preview (launches the client, enters a world, and simulates a
 3-result burst every 20 seconds, without sending anything to the server):
@@ -132,8 +136,12 @@ For an automatic preview (launches the client, enters a world, and simulates a
 gradlew.bat runClient -Pdemo -PquickWorld=worldName
 ```
 
-> Note: the project uses Loom `1.19-SNAPSHOT` + Gradle 9.4.1 (Fabric template setup for 26.2). The first build downloads Minecraft and mappings (it can take a few minutes).
+> Note: the project uses Loom `1.19.7` + Gradle `9.8.2` (Fabric setup for 26.2/26.3). The first build downloads Minecraft and mappings (it can take a few minutes).
+>
+> To build explicitly for Minecraft 26.3: `gradlew.bat build -Pminecraft_version=26.3 -Pfabric_api_version=0.161.0+26.3`
 
 ## Notice
 
-This is a client-side quality-of-life mod (similar to Skytils/NEU chat filters). It does not modify server gameplay, does not send packets by itself, and does not automate any action. The only optional server commands are `/pc` and `/gc` result announcements when you enable them in the menu.
+This is a client-side quality-of-life mod (similar to Skytils/NEU chat filters). It does not modify server gameplay. The only server commands it sends are the ones triggered by features you enable in the menu: optional `/pc` and `/gc` result announcements, the optional Mineshaft/Vanguard guild notice and party invites (`/p <name>`).
+
+Una versión en español de las instrucciones de instalación está disponible en `INSTALAR.txt`.

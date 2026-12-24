@@ -38,9 +38,14 @@ public final class Config {
 	public static String lastHistoryScope = "TOTAL"; // SESSION | TOTAL
 	public static int lastHistoryPage = 0;
 
-	// Vanguard party mechanic
+	// Mineshaft / Vanguard party mechanic
+	public static boolean mineshaftHudEnabled = true;
+	public static double mineshaftHudScale = 1.0;
+	public static int mineshaftHudX = -1; // -1 => default centered position
+	public static int mineshaftHudY = -1;
 	public static boolean vanguardEnabled = true;
 	public static int vanguardMaxInvites = 3; // 1..3 players invited per vanguard
+	public static String bridgeBotName = "Kalihmortime";
 
 	// Ragnarock mechanic
 	public static boolean ragnarockEnabled = true;
@@ -60,12 +65,6 @@ public final class Config {
 	public static String ragnarockSound = RagnarockSound.DEFAULT_KEY;
 	public static int ragnarockVolumePercent = 80;
 	public static boolean ragnarockMuteDefaultHowl = false; // mute wolf.howl1/howl2 after CASTING IN 1s
-
-	// Slayer Boss HUD (kept for config compatibility; permanently disabled)
-	public static boolean voidgloomHudEnabled = false;
-	public static double voidgloomHudScale = 1.0;
-	public static int voidgloomHudX = -1; // -1 => default centered position
-	public static int voidgloomHudY = -1;
 
 	private Config() {
 	}
@@ -119,8 +118,16 @@ public final class Config {
 			lastHistoryScope = "SESSION".equalsIgnoreCase(hs) ? "SESSION" : "TOTAL";
 			lastHistoryPage = Math.max(0, getInt(map, "lastHistoryPage", lastHistoryPage));
 
+			mineshaftHudEnabled = getBool(map, "mineshaftHudEnabled", mineshaftHudEnabled);
+			mineshaftHudScale = clampDouble(getDouble(map, "mineshaftHudScale", mineshaftHudScale), 0.4, 4.0);
+			int mhx = getInt(map, "mineshaftHudX", mineshaftHudX);
+			int mhy = getInt(map, "mineshaftHudY", mineshaftHudY);
+			mineshaftHudX = mhx < 0 ? -1 : mhx;
+			mineshaftHudY = mhy < 0 ? -1 : mhy;
 			vanguardEnabled = getBool(map, "vanguardEnabled", vanguardEnabled);
 			vanguardMaxInvites = clampInt(getInt(map, "vanguardMaxInvites", vanguardMaxInvites), 1, 3);
+			String bot = getString(map, "bridgeBotName", bridgeBotName);
+			bridgeBotName = (bot == null || bot.isBlank()) ? "Kalihmortime" : bot.trim();
 
 			ragnarockEnabled = getBool(map, "ragnarockEnabled", ragnarockEnabled);
 			ragnarockText = getString(map, "ragnarockText", ragnarockText);
@@ -142,14 +149,6 @@ public final class Config {
 			ragnarockSound = RagnarockSound.byKey(getString(map, "ragnarockSound", ragnarockSound)).key();
 			ragnarockVolumePercent = clampInt(getInt(map, "ragnarockVolumePercent", ragnarockVolumePercent), 0, 100);
 			ragnarockMuteDefaultHowl = getBool(map, "ragnarockMuteDefaultHowl", ragnarockMuteDefaultHowl);
-
-			// Slayer HUD is disabled regardless of any old saved value.
-			voidgloomHudEnabled = false;
-			voidgloomHudScale = clampDouble(getDouble(map, "voidgloomHudScale", voidgloomHudScale), 0.4, 4.0);
-			int vx = getInt(map, "voidgloomHudX", voidgloomHudX);
-			int vy = getInt(map, "voidgloomHudY", voidgloomHudY);
-			voidgloomHudX = vx < 0 ? -1 : vx;
-			voidgloomHudY = vy < 0 ? -1 : vy;
 		} catch (IOException e) {
 			LOGGER.warn("Could not read config", e);
 		}
@@ -157,7 +156,6 @@ public final class Config {
 
 	public static void save() {
 		if (file == null) return;
-		voidgloomHudEnabled = false;
 		try {
 			String out = ""
 					+ "# ManaosAddons config\n"
@@ -178,8 +176,13 @@ public final class Config {
 					+ "lastDropsScroll=" + lastDropsScroll + "\n"
 					+ "lastHistoryScope=" + lastHistoryScope + "\n"
 					+ "lastHistoryPage=" + lastHistoryPage + "\n"
+					+ "mineshaftHudEnabled=" + mineshaftHudEnabled + "\n"
+					+ "mineshaftHudScale=" + mineshaftHudScale + "\n"
+					+ "mineshaftHudX=" + mineshaftHudX + "\n"
+					+ "mineshaftHudY=" + mineshaftHudY + "\n"
 					+ "vanguardEnabled=" + vanguardEnabled + "\n"
 					+ "vanguardMaxInvites=" + vanguardMaxInvites + "\n"
+					+ "bridgeBotName=" + (bridgeBotName == null ? "" : bridgeBotName) + "\n"
 					+ "ragnarockEnabled=" + ragnarockEnabled + "\n"
 					+ "ragnarockText=" + (ragnarockText == null ? "" : ragnarockText) + "\n"
 					+ "ragnarockTextSeconds=" + ragnarockTextSeconds + "\n"
@@ -195,11 +198,7 @@ public final class Config {
 					+ "ragnarockTextY=" + ragnarockTextY + "\n"
 					+ "ragnarockSound=" + (ragnarockSound == null ? RagnarockSound.DEFAULT_KEY : ragnarockSound) + "\n"
 					+ "ragnarockVolumePercent=" + ragnarockVolumePercent + "\n"
-					+ "ragnarockMuteDefaultHowl=" + ragnarockMuteDefaultHowl + "\n"
-					+ "voidgloomHudEnabled=" + voidgloomHudEnabled + "\n"
-					+ "voidgloomHudScale=" + voidgloomHudScale + "\n"
-					+ "voidgloomHudX=" + voidgloomHudX + "\n"
-					+ "voidgloomHudY=" + voidgloomHudY + "\n";
+					+ "ragnarockMuteDefaultHowl=" + ragnarockMuteDefaultHowl + "\n";
 			Files.writeString(file, out, StandardCharsets.UTF_8);
 		} catch (IOException e) {
 			LOGGER.warn("Could not save config", e);

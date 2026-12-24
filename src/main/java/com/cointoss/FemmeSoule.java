@@ -4,8 +4,10 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 import javax.imageio.ImageIO;
@@ -30,18 +32,42 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 
 /**
- * Femme Soule Mode (50/50 tab): on every coin win a small animated character
- * appears on the right side of the screen with sparkles; after ~2 seconds it
- * starts floating slowly in a random direction and bounces off the screen
- * edges like a DVD logo. Characters accumulate on consecutive wins. On a loss
- * every character freezes for 2 seconds and then explodes one by one.
+ * Femme Soule Mode (50/50 tab).
+ *
+ * <p>On every coin win a larger animated character spawns at the fixed spot directly
+ * left of the coin (mirroring the queue position on the right), with a bright flashy
+ * spawn effect and a random GIF. After the spawn animation it floats in a random
+ * direction and bounces off the screen edges. On a loss every character freezes for
+ * two seconds, switches to the drunken goddess GIF, shows the serious face while
+ * stationary, and then explodes one by one with a creeper explosion sound.
  */
 public final class FemmeSoule implements HudElement {
 	public static final FemmeSoule INSTANCE = new FemmeSoule();
 
-	private static final String GIF_RESOURCE = "/assets/cointoss/textures/gui/femme.gif";
-	private static final float DISPLAY_HEIGHT = 60f;
+	private static final String GUI = "/assets/cointoss/textures/gui/";
+	// Five spawn entries: the four GIFs from Downloads plus the bundled femme.gif.
+	// The bundled and downloaded femme.gif are the same picture, so listing it last
+	// also gives it the same weight as the other files in the random pick.
+	private static final String[] ALL_GIF_RESOURCES = {
+			GUI + "femme.gif",
+			GUI + "femme2.gif",
+			GUI + "femme4.gif",
+			GUI + "femme4-nobg.gif",
+			GUI + "femme.gif",
+			GUI + "drunken-goddess-reflux-femme-soule-nobg.gif"
+	};
+	private static final int SPAWN_GIF_COUNT = 5;
+	private static final int DRUNKEN_GIF_INDEX = 5;
+	private static final String SERIOUS_RESOURCE = GUI + "femme_serious.png";
+
+	// Fixed spawn spot: immediately to the left of the coin (same place every win).
+	private static final float COIN_CENTER_X_FRACTION = 0.5f;
+	private static final float COIN_CENTER_Y_FRACTION = 0.34f;
+	private static final float COIN_RADIUS = 34f;
+	private static final float SPAWN_COIN_GAP = 12f;
+	private static final float DISPLAY_HEIGHT = 74f;
 	private static final long SPARKLE_MS = 2000L;
+	private static final long SPAWN_BURST_MS = 800L;
 	private static final long FREEZE_MS = 2000L;
 	private static final long EXPLODE_STAGGER_MS = 220L;
 	private static final long EXPLODE_MS = 500L;
@@ -57,25 +83,37 @@ public final class FemmeSoule implements HudElement {
 		float vy;
 		boolean placed;
 		boolean moving;
+		int gifIndex;
 		long spawnAt;
 		long animMs;
 		long frozenUntil;
 		long explodeAt; // 0 => not exploding
 		int explodeSeed;
+		boolean explosionSoundPlayed;
+	}
+
+	private static final class GifData {
+		int width;
+		int height;
+		int[][] framePixels;
+		int[] frameDelaysMs;
+		int totalAnimMs = 1;
+		List<Identifier> frameTextures;
+		boolean textureAttempted;
 	}
 
 	private static final List<Character> CHARACTERS = new ArrayList<>();
 	private static final Random RANDOM = new Random();
 	private static long lastFrameNanos = 0L;
 
-	// Decoded GIF frames (full canvas, ARGB) and per-frame durations in ms.
+	private static final Map<String, GifData> GIF_DATA = new HashMap<>();
 	private static boolean decodeAttempted;
-	private static int gifWidth = 0;
-	private static int gifHeight = 0;
-	private static int[][] framePixels;
-	private static int[] frameDelaysMs;
-	private static int totalAnimMs = 1;
-	private static List<Identifier> frameTextures;
+	// Default (first) GIF dimensions/frames, kept for the offline tests.
+	private static GifData defaultGif;
+	private static boolean seriousAttempted;
+	private static Identifier seriousTexture;
+	private static int seriousWidth = 498;
+	private static int seriousHeight = 448;
 
 	private FemmeSoule() {}
 
@@ -102,14 +140,17 @@ public final class FemmeSoule implements HudElement {
 
 	static void onResultAt(boolean win, long now) {
 		if (!Config.femmeSouleEnabled) return;
+		boolean spawned = false;
 		synchronized (CHARACTERS) {
 			if (win) {
 				if (CHARACTERS.size() >= MAX_CHARACTERS) CHARACTERS.remove(0);
 				Character c = new Character();
 				c.spawnAt = now;
-				c.animMs = totalAnimMs > 0 ? RANDOM.nextInt(totalAnimMs) : 0L;
+				c.animMs = 0L;
+				c.gifIndex = RANDOM.nextInt(SPAWN_GIF_COUNT);
 				c.explodeSeed = RANDOM.nextInt(100_000);
 				CHARACTERS.add(c);
+				spawned = true;
 			} else {
 				if (CHARACTERS.isEmpty()) return;
 				long freezeEnd = now + FREEZE_MS;
@@ -118,10 +159,14 @@ public final class FemmeSoule implements HudElement {
 					c.frozenUntil = freezeEnd;
 					c.explodeAt = freezeEnd + index * EXPLODE_STAGGER_MS;
 					c.moving = false;
+					c.gifIndex = DRUNKEN_GIF_INDEX;
+					c.animMs = 0L;
+					c.explosionSoundPlayed = false;
 					index++;
 				}
 			}
 		}
+		if (spawned) Sfx.femmeSpawn();
 	}
 
 	@Override
@@ -153,13 +198,7 @@ public final class FemmeSoule implements HudElement {
 		}
 		lastFrameNanos = nowNanos;
 
-		float aspect = gifHeight <= 0 ? 1f : gifWidth / (float) gifHeight;
 		float displayH = Math.min(DISPLAY_HEIGHT, screenH * 0.25f);
-		float displayW = displayH * aspect;
-		int drawW = Math.max(1, Math.round(displayW));
-		int drawH = Math.max(1, Math.round(displayH));
-		float maxX = Math.max(0f, screenW - displayW);
-		float maxY = Math.max(0f, screenH - displayH);
 
 		synchronized (CHARACTERS) {
 			if (CHARACTERS.isEmpty()) return;
@@ -168,21 +207,36 @@ public final class FemmeSoule implements HudElement {
 			Iterator<Character> it = CHARACTERS.iterator();
 			while (it.hasNext()) {
 				Character c = it.next();
+				GifData gif = gifForIndex(c.gifIndex);
+				float aspect = gif == null || gif.height <= 0 ? 1f : gif.width / (float) gif.height;
+				float displayW = displayH * aspect;
+				float maxX = Math.max(0f, screenW - displayW);
+				float maxY = Math.max(0f, screenH - displayH);
+
 				if (!c.placed) {
 					c.placed = true;
-					c.x = Math.max(EDGE_MARGIN, screenW - displayW - 14f - RANDOM.nextInt(8));
-					float spawnY = screenH * 0.16f + RANDOM.nextFloat() * Math.max(1f, screenH * 0.56f);
-					c.y = Math.max(EDGE_MARGIN, Math.min(Math.max(EDGE_MARGIN, maxY - EDGE_MARGIN), spawnY));
+					// Fixed spot directly to the left of the coin, centered vertically on it.
+					float coinCx = screenW * COIN_CENTER_X_FRACTION;
+					float coinCy = screenH * COIN_CENTER_Y_FRACTION;
+					c.x = Math.max(EDGE_MARGIN, coinCx - COIN_RADIUS - SPAWN_COIN_GAP - displayW);
+					c.y = Math.max(EDGE_MARGIN, Math.min(maxY, coinCy - displayH / 2f));
 				}
 
 				if (c.explodeAt > 0L) {
-					if (now >= c.explodeAt && now - c.explodeAt >= EXPLODE_MS) {
-						it.remove();
-						continue;
+					if (now >= c.explodeAt) {
+						if (!c.explosionSoundPlayed) {
+							c.explosionSoundPlayed = true;
+							Sfx.femmeExplosion();
+						}
+						if (now - c.explodeAt >= EXPLODE_MS) {
+							it.remove();
+							continue;
+						}
 					}
 					// Frozen until explodeAt, then exploding (no movement/animation).
 				} else if (c.frozenUntil > now) {
 					// Frozen by a loss; wait for the 2 second freeze.
+					c.animMs += Math.round(dt * 1000f);
 				} else {
 					c.animMs += Math.round(dt * 1000f);
 					if (!c.moving) {
@@ -211,41 +265,65 @@ public final class FemmeSoule implements HudElement {
 
 			// Draw characters.
 			for (Character c : CHARACTERS) {
-				drawCharacter(graphics, c, now, displayW, displayH, drawW, drawH);
+				drawCharacter(graphics, c, now, displayH);
 			}
 		}
 	}
 
-	private static void drawCharacter(GuiGraphicsExtractor g, Character c, long now,
-			float displayW, float displayH, int drawW, int drawH) {
+	private static void drawCharacter(GuiGraphicsExtractor g, Character c, long now, float displayH) {
+		GifData gif = gifForIndex(c.gifIndex);
+		float aspect = gif == null || gif.height <= 0 ? 1f : gif.width / (float) gif.height;
+		float displayW = displayH * aspect;
+		float drawScale = 1f;
 		float alpha = 1f;
-		float scale = 1f;
 		boolean exploding = false;
 		if (c.explodeAt > 0L && now >= c.explodeAt) {
 			exploding = true;
 			float p = Paint.clamp((now - c.explodeAt) / (float) EXPLODE_MS, 0f, 1f);
 			alpha = 1f - p;
-			scale = 1f + p * 0.30f;
-		}
-
-		if (alpha > 0.01f) {
-			Identifier tex = textureForFrame(frameIndexAt(c.animMs));
-			if (tex != null) {
-				float cx = c.x + displayW / 2f;
-				float cy = c.y + displayH / 2f;
-				g.pose().pushMatrix();
-				g.pose().translate(cx, cy);
-				g.pose().scale(scale, scale);
-				RenderCompat.blit(g, tex, -drawW / 2, -drawH / 2, 0f, 0f,
-						drawW, drawH, gifWidth, gifHeight, gifWidth, gifHeight, ARGB.white(alpha));
-				g.pose().popMatrix();
-			}
+			drawScale = 1f + p * 0.30f;
 		}
 
 		float cx = c.x + displayW / 2f;
 		float cy = c.y + displayH / 2f;
+
+		// Flashy spawn pop: a brief scale-in bounce.
+		if (c.explodeAt <= 0L && now >= c.spawnAt && now - c.spawnAt < SPAWN_BURST_MS) {
+			float p = (now - c.spawnAt) / (float) SPAWN_BURST_MS;
+			drawScale *= 0.62f + 0.38f * Paint.clamp(p * 3.2f, 0f, 1f)
+					+ 0.08f * (float) Math.sin(p * Math.PI * 2.5f) * (1f - p);
+		}
+
+		boolean frozenLoss = c.explodeAt > 0L && now < c.explodeAt;
+		// While frozen/stationary after a loss the character shows the serious face.
+		boolean showSerious = frozenLoss && seriousTexture != null;
+
+		if (alpha > 0.01f) {
+			if (showSerious) {
+				int drawW = Math.max(1, Math.round(displayW * drawScale));
+				int drawH = Math.max(1, Math.round(displayH * drawScale));
+				RenderCompat.blit(g, seriousTexture, Math.round(cx - drawW / 2f), Math.round(cy - drawH / 2f),
+						0f, 0f, drawW, drawH, seriousWidth, seriousHeight,
+						seriousWidth, seriousHeight, ARGB.white(alpha));
+			} else if (gif != null) {
+				Identifier tex = textureForFrame(gif, frameIndexAt(gif, c.animMs));
+				if (tex != null) {
+					int drawW = Math.max(1, Math.round(displayW * drawScale));
+					int drawH = Math.max(1, Math.round(displayH * drawScale));
+					g.pose().pushMatrix();
+					g.pose().translate(cx, cy);
+					g.pose().scale(drawScale, drawScale);
+					RenderCompat.blit(g, tex, -drawW / 2, -drawH / 2, 0f, 0f,
+							drawW, drawH, gif.width, gif.height, gif.width, gif.height, ARGB.white(alpha));
+					g.pose().popMatrix();
+				}
+			}
+		}
+
 		boolean frozen = c.frozenUntil > now || (c.explodeAt > 0L && now < c.explodeAt);
 		if (!frozen && !exploding && now - c.spawnAt < SPARKLE_MS) {
+			long since = now - c.spawnAt;
+			if (since < SPAWN_BURST_MS) drawSpawnBurst(g, cx, cy, displayW, displayH, since);
 			drawSparkles(g, cx, cy, displayW, displayH, now);
 		}
 		if (exploding) {
@@ -254,22 +332,53 @@ public final class FemmeSoule implements HudElement {
 		}
 	}
 
+	private static void drawSpawnBurst(GuiGraphicsExtractor g, float cx, float cy, float w, float h, long elapsedMs) {
+		float p = Paint.clamp(elapsedMs / (float) SPAWN_BURST_MS, 0f, 1f);
+		float fade = 1f - p;
+		float r = Math.max(w, h) * (0.35f + p * 0.65f);
+		// Bright expanding ring.
+		int ringColor = Paint.argb(fade * 0.85f, 255, 245, 190);
+		int dots = 24;
+		for (int i = 0; i < dots; i++) {
+			double angle = i * Math.PI * 2.0 / dots;
+			float px = cx + (float) Math.cos(angle) * r;
+			float py = cy + (float) Math.sin(angle) * r * 0.8f;
+			Paint.ellipse(g, px, py, 2.2f + fade * 1.8f, 2.2f + fade * 1.8f, ringColor);
+		}
+		// Cross-shaped glow flash and rays.
+		int core = Paint.argb(fade * 0.55f, 255, 255, 235);
+		Paint.ellipse(g, cx, cy, w * 0.55f * (0.5f + p * 0.5f), h * 0.55f * (0.5f + p * 0.5f), core);
+		if (p < 0.55f) {
+			float rayFade = 1f - p / 0.55f;
+			int rayColor = Paint.argb(rayFade, 255, 250, 210);
+			float len = Math.max(w, h) * (0.55f + p * 0.9f);
+			int ix = Math.round(cx);
+			int iy = Math.round(cy);
+			g.fill(Math.round(cx - len), iy, Math.round(cx - len * 0.45f), iy + 1, rayColor);
+			g.fill(Math.round(cx + len * 0.45f), iy, Math.round(cx + len), iy + 1, rayColor);
+			g.fill(ix, Math.round(cy - len * 0.8f), ix + 1, Math.round(cy - len * 0.35f), rayColor);
+			g.fill(ix, Math.round(cy + len * 0.35f), ix + 1, Math.round(cy + len * 0.8f), rayColor);
+		}
+	}
+
 	private static void drawSparkles(GuiGraphicsExtractor g, float cx, float cy, float w, float h, long now) {
-		for (int i = 0; i < 6; i++) {
-			double angle = i * Math.PI * 2.0 / 6.0 + now * 0.0012;
-			float radius = Math.max(w, h) * (0.58f + 0.08f * (float) Math.sin(now * 0.006 + i));
+		for (int i = 0; i < 12; i++) {
+			double angle = i * Math.PI * 2.0 / 12.0 + now * 0.0018;
+			float radius = Math.max(w, h) * (0.58f + 0.11f * (float) Math.sin(now * 0.007 + i));
 			float sx = cx + (float) Math.cos(angle) * radius;
 			float sy = cy + (float) Math.sin(angle) * radius * 0.8f;
-			float twinkle = 0.5f + 0.5f * (float) Math.sin(now * 0.012 + i * 1.7);
-			if (twinkle < 0.18f) continue;
-			int color = Paint.argb(twinkle, 255, 235, 160);
-			int len = 2 + Math.round(twinkle * 2f);
+			float twinkle = 0.5f + 0.5f * (float) Math.sin(now * 0.014 + i * 1.7);
+			if (twinkle < 0.12f) continue;
+			int color = (i % 3 == 0)
+					? Paint.argb(twinkle, 255, 255, 255)
+					: (i % 3 == 1 ? Paint.argb(twinkle, 255, 238, 140) : Paint.argb(twinkle, 160, 240, 255));
+			int len = 2 + Math.round(twinkle * 3f);
 			int ix = Math.round(sx);
 			int iy = Math.round(sy);
 			g.fill(ix - len, iy, ix + len + 1, iy + 1, color);
 			g.fill(ix, iy - len, ix + 1, iy + len + 1, color);
-			if (twinkle > 0.65f) {
-				Paint.ellipse(g, sx, sy, 1.2f, 1.2f, Paint.argb(twinkle, 255, 255, 255));
+			if (twinkle > 0.55f) {
+				Paint.ellipse(g, sx, sy, 1.6f, 1.6f, Paint.argb(twinkle, 255, 255, 255));
 			}
 		}
 	}
@@ -277,13 +386,13 @@ public final class FemmeSoule implements HudElement {
 	private static void drawExplosion(GuiGraphicsExtractor g, float cx, float cy, float p, int seed) {
 		float fade = 1f - Paint.clamp(p, 0f, 1f);
 		if (fade <= 0.01f) return;
-		Paint.ellipse(g, cx, cy, 6f + p * 26f, 6f + p * 26f,
+		Paint.ellipse(g, cx, cy, 6f + p * 30f, 6f + p * 30f,
 				Paint.argb(fade * 0.45f, 255, 210, 122));
 		Random r = new Random(seed);
 		int[] colors = {0xFFFFE08A, 0xFFFF8AC8, 0xFFFFFFFF, 0xFFFF5A5A, 0xFFB06CFF};
-		for (int i = 0; i < 14; i++) {
+		for (int i = 0; i < 18; i++) {
 			double angle = r.nextDouble() * Math.PI * 2.0;
-			float dist = 6f + p * (18f + r.nextFloat() * 34f);
+			float dist = 6f + p * (18f + r.nextFloat() * 38f);
 			float px = cx + (float) Math.cos(angle) * dist;
 			float py = cy + (float) Math.sin(angle) * dist;
 			float size = 2f + r.nextFloat() * 2.5f * (1f - p * 0.5f);
@@ -293,35 +402,43 @@ public final class FemmeSoule implements HudElement {
 		}
 	}
 
-	private static Identifier textureForFrame(int frame) {
-		if (frameTextures == null || frameTextures.isEmpty()) return null;
-		int idx = Math.max(0, Math.min(frameTextures.size() - 1, frame));
-		return frameTextures.get(idx);
+	private static GifData gifForIndex(int index) {
+		if (index < 0 || index >= ALL_GIF_RESOURCES.length) index = 0;
+		return ensureGif(ALL_GIF_RESOURCES[index]);
 	}
 
-	private static int frameIndexAt(long animMs) {
-		if (frameDelaysMs == null || frameDelaysMs.length == 0 || totalAnimMs <= 0) return 0;
-		long t = Math.floorMod(animMs, (long) totalAnimMs);
+	private static Identifier textureForFrame(GifData gif, int frame) {
+		if (gif == null || gif.frameTextures == null || gif.frameTextures.isEmpty()) return null;
+		int idx = Math.max(0, Math.min(gif.frameTextures.size() - 1, frame));
+		return gif.frameTextures.get(idx);
+	}
+
+	private static int frameIndexAt(GifData gif, long animMs) {
+		if (gif == null || gif.frameDelaysMs == null || gif.frameDelaysMs.length == 0 || gif.totalAnimMs <= 0) return 0;
+		long t = Math.floorMod(animMs, (long) gif.totalAnimMs);
 		int acc = 0;
-		for (int i = 0; i < frameDelaysMs.length; i++) {
-			acc += frameDelaysMs[i];
+		for (int i = 0; i < gif.frameDelaysMs.length; i++) {
+			acc += gif.frameDelaysMs[i];
 			if (t < acc) return i;
 		}
-		return frameDelaysMs.length - 1;
+		return gif.frameDelaysMs.length - 1;
 	}
 
-	private static synchronized void ensureDecoded() {
-		if (decodeAttempted) return;
-		decodeAttempted = true;
-		try (InputStream in = FemmeSoule.class.getResourceAsStream(GIF_RESOURCE)) {
-			if (in == null) return;
-			decodeGif(in.readAllBytes());
+	private static synchronized GifData ensureGif(String resource) {
+		GifData existing = GIF_DATA.get(resource);
+		if (existing != null) return existing;
+		GifData data = new GifData();
+		GIF_DATA.put(resource, data);
+		try (InputStream in = FemmeSoule.class.getResourceAsStream(resource)) {
+			if (in != null) decodeGif(in.readAllBytes(), data);
 		} catch (Throwable ignored) {
-			framePixels = null;
+			data.framePixels = null;
 		}
+		if (resource.equals(ALL_GIF_RESOURCES[0])) defaultGif = data;
+		return data;
 	}
 
-	private static void decodeGif(byte[] bytes) throws Exception {
+	private static void decodeGif(byte[] bytes, GifData data) throws Exception {
 		ImageReader reader = ImageIO.getImageReadersByFormatName("gif").next();
 		try (ImageInputStream iis = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
 			reader.setInput(iis, false, false);
@@ -394,11 +511,11 @@ public final class FemmeSoule implements HudElement {
 
 			int total = 0;
 			for (int d : delays) total += d;
-			gifWidth = canvasW;
-			gifHeight = canvasH;
-			framePixels = frames;
-			frameDelaysMs = delays;
-			totalAnimMs = Math.max(1, total);
+			data.width = canvasW;
+			data.height = canvasH;
+			data.framePixels = frames;
+			data.frameDelaysMs = delays;
+			data.totalAnimMs = Math.max(1, total);
 		} finally {
 			reader.dispose();
 		}
@@ -417,35 +534,64 @@ public final class FemmeSoule implements HudElement {
 		}
 	}
 
-	private static synchronized boolean ensureTextures() {
-		if (frameTextures != null && !frameTextures.isEmpty()) return true;
-		ensureDecoded();
-		if (framePixels == null || framePixels.length == 0 || gifWidth <= 0 || gifHeight <= 0) return false;
+	private static boolean ensureTextures() {
+		GifData first = gifForIndex(0);
+		if (first == null || first.framePixels == null || first.framePixels.length == 0) return false;
+		// Lazily upload only the GIFs that actually exist; missing optional GIFs are skipped.
+		for (int i = 0; i < ALL_GIF_RESOURCES.length; i++) {
+			GifData gif = ensureGif(ALL_GIF_RESOURCES[i]);
+			if (gif == null || gif.framePixels == null || gif.framePixels.length == 0) continue;
+			ensureGifTextures(gif, ALL_GIF_RESOURCES[i]);
+		}
+		ensureSeriousTexture();
+		return first.frameTextures != null && !first.frameTextures.isEmpty();
+	}
+
+	private static synchronized void ensureGifTextures(GifData gif, String resource) {
+		if (gif.textureAttempted) return;
+		gif.textureAttempted = true;
+		if (gif.framePixels == null || gif.width <= 0 || gif.height <= 0) return;
 		Minecraft mc = Minecraft.getInstance();
-		if (mc == null) return false;
+		if (mc == null) return;
 		TextureManager tm = mc.getTextureManager();
-		if (tm == null) return false;
-		List<Identifier> ids = new ArrayList<>(framePixels.length);
-		for (int i = 0; i < framePixels.length; i++) {
+		if (tm == null) return;
+		String key = Integer.toHexString(resource.hashCode());
+		List<Identifier> ids = new ArrayList<>(gif.framePixels.length);
+		for (int i = 0; i < gif.framePixels.length; i++) {
 			try {
-				NativeImage image = new NativeImage(NativeImage.Format.RGBA, gifWidth, gifHeight, false);
-				int[] px = framePixels[i];
-				for (int y = 0; y < gifHeight; y++) {
-					int row = y * gifWidth;
-					for (int x = 0; x < gifWidth; x++) {
+				NativeImage image = new NativeImage(NativeImage.Format.RGBA, gif.width, gif.height, false);
+				int[] px = gif.framePixels[i];
+				for (int y = 0; y < gif.height; y++) {
+					int row = y * gif.width;
+					for (int x = 0; x < gif.width; x++) {
 						image.setPixel(x, y, px[row + x]);
 					}
 				}
-				Identifier id = Identifier.fromNamespaceAndPath(CoinTossClient.MOD_ID, "femme/frame_" + i);
-				String frameName = "cointoss_femme_" + i;
+				Identifier id = Identifier.fromNamespaceAndPath(CoinTossClient.MOD_ID, "femme/" + key + "_" + i);
+				String frameName = "cointoss_femme_" + key + "_" + i;
 				tm.register(id, new DynamicTexture(() -> frameName, image));
 				ids.add(id);
 			} catch (Throwable ignored) {
 			}
 		}
-		if (ids.isEmpty()) return false;
-		frameTextures = ids;
-		return true;
+		if (!ids.isEmpty()) gif.frameTextures = ids;
+	}
+
+	private static synchronized void ensureSeriousTexture() {
+		if (seriousAttempted) return;
+		seriousAttempted = true;
+		try (InputStream in = FemmeSoule.class.getResourceAsStream(SERIOUS_RESOURCE)) {
+			if (in == null) return;
+			Minecraft mc = Minecraft.getInstance();
+			if (mc == null || mc.getTextureManager() == null) return;
+			NativeImage image = NativeImage.read(in);
+			seriousWidth = Math.max(1, image.getWidth());
+			seriousHeight = Math.max(1, image.getHeight());
+			Identifier id = Identifier.fromNamespaceAndPath(CoinTossClient.MOD_ID, "femme/serious");
+			mc.getTextureManager().register(id, new DynamicTexture(() -> "cointoss_femme_serious", image));
+			seriousTexture = id;
+		} catch (Throwable ignored) {
+		}
 	}
 
 	// ---------- Offline test helpers ----------
@@ -491,17 +637,23 @@ public final class FemmeSoule implements HudElement {
 	}
 
 	static int decodedFrameCountForTests() {
-		ensureDecoded();
-		return framePixels == null ? 0 : framePixels.length;
+		decodeDefault();
+		return defaultGif == null || defaultGif.framePixels == null ? 0 : defaultGif.framePixels.length;
 	}
 
 	static int decodedWidthForTests() {
-		ensureDecoded();
-		return gifWidth;
+		decodeDefault();
+		return defaultGif == null ? 0 : defaultGif.width;
 	}
 
 	static int decodedHeightForTests() {
-		ensureDecoded();
-		return gifHeight;
+		decodeDefault();
+		return defaultGif == null ? 0 : defaultGif.height;
+	}
+
+	private static void decodeDefault() {
+		if (decodeAttempted) return;
+		decodeAttempted = true;
+		ensureGif(ALL_GIF_RESOURCES[0]);
 	}
 }

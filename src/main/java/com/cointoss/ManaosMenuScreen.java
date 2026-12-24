@@ -23,6 +23,12 @@ public final class ManaosMenuScreen extends Screen {
 	private String pendingPlusDelName = null;
 	private String pendingMinusDelName = null;
 	private final java.util.List<String> historyRowNames = new java.util.ArrayList<>();
+	private EditBox historySearchBox;
+	private String historyQuery = "";
+	private List<CoinHistory.Entry> cachedHistorySource;
+	private String cachedHistoryQuery = null;
+	private List<CoinHistory.Entry> cachedHistoryFiltered = null;
+	private EditBox bridgeBotBox;
 	private String copyToast = "";
 	private long copyToastUntil = 0L;
 	private boolean draggingCoinVolume = false;
@@ -140,6 +146,27 @@ public final class ManaosMenuScreen extends Screen {
 		});
 		ragDurationBox.setVisible(false);
 		addRenderableWidget(ragDurationBox);
+
+		historySearchBox = new EditBox(this.font, 0, 0, 156, 16, Component.literal(""));
+		historySearchBox.setMaxLength(50);
+		historySearchBox.setHint(Component.literal(I18n.historySearchHint()));
+		historySearchBox.setResponder(value -> {
+			historyQuery = value == null ? "" : value;
+			historyPage = 0;
+		});
+		historySearchBox.setValue(historyQuery);
+		historySearchBox.setVisible(false);
+		addRenderableWidget(historySearchBox);
+
+		bridgeBotBox = new EditBox(this.font, 0, 0, 180, 16, Component.literal(""));
+		bridgeBotBox.setMaxLength(32);
+		bridgeBotBox.setValue(Config.bridgeBotName == null ? "" : Config.bridgeBotName);
+		bridgeBotBox.setResponder(value -> {
+			Config.bridgeBotName = value == null ? "" : value.trim();
+			Config.save();
+		});
+		bridgeBotBox.setVisible(false);
+		addRenderableWidget(bridgeBotBox);
 	}
 
 	private static String formatSeconds(double value) {
@@ -152,9 +179,23 @@ public final class ManaosMenuScreen extends Screen {
 	}
 
 	private EditBox focusedRagBox() {
-		if (ragTextBox != null && ragTextBox.isFocused()) return ragTextBox;
-		if (ragDurationBox != null && ragDurationBox.isFocused()) return ragDurationBox;
+		if (tab == 4 && ragTextBox != null && ragTextBox.isFocused()) return ragTextBox;
+		if (tab == 4 && ragDurationBox != null && ragDurationBox.isFocused()) return ragDurationBox;
 		return null;
+	}
+
+	private boolean clickEditBoxIfInside(EditBox box, MouseButtonEvent event, boolean doubled) {
+		if (box == null || !box.isVisible()) return false;
+		int mx = (int) event.x();
+		int my = (int) event.y();
+		int sx = box.getX();
+		int sy = box.getY();
+		if (mx >= sx && mx < sx + box.getWidth() && my >= sy && my < sy + box.getHeight()) {
+			this.setFocused(box);
+			box.mouseClicked(event, doubled);
+			return true;
+		}
+		return false;
 	}
 
 	private boolean clickRagBoxIfInside(MouseButtonEvent event, boolean doubled) {
@@ -188,6 +229,26 @@ public final class ManaosMenuScreen extends Screen {
 			if (dropsSearchBox.keyPressed(event)) return true;
 			return true;
 		}
+		if (tab == 2 && historySearchBox != null && historySearchBox.isFocused()) {
+			if (event.isEscape()) {
+				if (!historyQuery.isEmpty()) {
+					historySearchBox.setValue("");
+				} else {
+					this.setFocused(null);
+				}
+				return true;
+			}
+			if (historySearchBox.keyPressed(event)) return true;
+			return true;
+		}
+		if (tab == 3 && bridgeBotBox != null && bridgeBotBox.isFocused()) {
+			if (event.isEscape()) {
+				this.setFocused(null);
+				return true;
+			}
+			if (bridgeBotBox.keyPressed(event)) return true;
+			return true;
+		}
 		if (tab == 4) {
 			EditBox focused = focusedRagBox();
 			if (focused != null) {
@@ -218,10 +279,22 @@ public final class ManaosMenuScreen extends Screen {
 				return true;
 			}
 		}
+		if (clickEditBoxIfInside(historySearchBox, event, doubled)) {
+			return true;
+		}
+		if (clickEditBoxIfInside(bridgeBotBox, event, doubled)) {
+			return true;
+		}
 		if (clickRagBoxIfInside(event, doubled)) {
 			return true;
 		}
 		if (dropsSearchBox != null && dropsSearchBox.isFocused()) {
+			this.setFocused(null);
+		}
+		if (historySearchBox != null && historySearchBox.isFocused()) {
+			this.setFocused(null);
+		}
+		if (bridgeBotBox != null && bridgeBotBox.isFocused()) {
 			this.setFocused(null);
 		}
 		if (focusedRagBox() != null) {
@@ -262,11 +335,14 @@ public final class ManaosMenuScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
+		boolean sliderChanged = draggingCoinVolume || draggingBoopVolume || draggingRagnarockVolume
+				|| draggingRagnarockMageLevel || draggingVanguardPlayers;
 		draggingCoinVolume = false;
 		draggingBoopVolume = false;
 		draggingRagnarockVolume = false;
 		draggingRagnarockMageLevel = false;
 		draggingVanguardPlayers = false;
+		if (sliderChanged) Config.save();
 		return super.mouseReleased(event);
 	}
 
@@ -336,6 +412,13 @@ public final class ManaosMenuScreen extends Screen {
 			case 330 -> { Config.ragnarockMageEnabled = !Config.ragnarockMageEnabled; Config.save(); }
 			case 307 -> { Config.ragnarockMuteDefaultHowl = !Config.ragnarockMuteDefaultHowl; Config.save(); }
 			case 331 -> { draggingRagnarockMageLevel = true; setRagnarockMageLevelFromMouse(mouseX); }
+			case 340 -> { Config.mineshaftHudEnabled = !Config.mineshaftHudEnabled; Config.save(); }
+			case 341 -> {
+				saveMenuState();
+				if (this.minecraft != null) {
+					this.minecraft.setScreenAndShow(new MineshaftHudPositionScreen(this));
+				}
+			}
 			case 320 -> { draggingVanguardPlayers = true; setVanguardPlayersFromMouse(mouseX); }
 			case 104 -> { historyPage = Math.max(0, historyPage - 1); confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
 			case 105 -> { historyPage++; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
@@ -411,6 +494,12 @@ public final class ManaosMenuScreen extends Screen {
 			case 196 -> { if (pendingMinusDelName != null) { CoinHistory.removeOne(historyScope, pendingMinusDelName, false); pendingMinusDelName = null; } }
 			case 197 -> pendingMinusDelName = null;
 			case 130,131,132,133,134,135,136 -> copyHistoryEntry(action - 130);
+			case 180,181,182,183,184,185,186 -> {
+				int idx = action - 180;
+				if (idx >= 0 && idx < historyRowNames.size()) {
+					CoinHistory.toggleFavorite(historyRowNames.get(idx));
+				}
+			}
 			case 1 -> { Config.enabled = !Config.enabled; if (!Config.enabled) { ChatFilter.clearPending(); CoinFlipOverlay.INSTANCE.stopAll(); } Config.save(); }
 			case 9 -> { Config.femmeSouleEnabled = !Config.femmeSouleEnabled; if (!Config.femmeSouleEnabled) FemmeSoule.clear(); Config.save(); }
 			case 2 -> { Config.partyAnnounce = !Config.partyAnnounce; Config.save(); }
@@ -430,24 +519,20 @@ public final class ManaosMenuScreen extends Screen {
 
 	private void setCoinVolumeFromMouse(int mouseX) {
 		Config.coinVolumePercent = sliderValueFromMouse(mouseX);
-		Config.save();
 	}
 
 	private void setBoopVolumeFromMouse(int mouseX) {
 		Config.boopVolumePercent = sliderValueFromMouse(mouseX);
-		Config.save();
 	}
 
 	private void setRagnarockVolumeFromMouse(int mouseX) {
 		Config.ragnarockVolumePercent = sliderValueFromMouse(mouseX);
-		Config.save();
 	}
 
 	private void setRagnarockMageLevelFromMouse(int mouseX) {
 		int level = rangeSliderValueFromMouse(mouseX, RAG_MAGE_LEVEL_MIN, RAG_MAGE_LEVEL_MAX);
 		if (Config.ragnarockMageLevel != level) {
 			Config.ragnarockMageLevel = level;
-			Config.save();
 		}
 	}
 
@@ -473,7 +558,6 @@ public final class ManaosMenuScreen extends Screen {
 		v = Math.max(1, Math.min(3, v));
 		if (Config.vanguardMaxInvites != v) {
 			Config.vanguardMaxInvites = v;
-			Config.save();
 		}
 	}
 
@@ -503,6 +587,16 @@ public final class ManaosMenuScreen extends Screen {
 		if (dropsSearchBox != null) {
 			dropsSearchBox.setVisible(tab == 1);
 			if (tab != 1 && dropsSearchBox.isFocused()) this.setFocused(null);
+		}
+		if (historySearchBox != null) {
+			boolean historyTab = tab == 2;
+			historySearchBox.setVisible(historyTab);
+			if (!historyTab && historySearchBox.isFocused()) this.setFocused(null);
+		}
+		if (bridgeBotBox != null) {
+			boolean mineshaftTab = tab == 3;
+			bridgeBotBox.setVisible(mineshaftTab);
+			if (!mineshaftTab && bridgeBotBox.isFocused()) this.setFocused(null);
 		}
 		boolean ragTab = tab == 4;
 		if (ragTextBox != null) ragTextBox.setVisible(ragTab);
@@ -535,7 +629,7 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, y + 192, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
 		// Idioma/Language justo debajo de Info
 		drawTab(graphics, x + 8, y + 216, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
-		Paint.text(graphics, this.font, "v1.1.4", x + 12, y + MENU_H - 12, MUTED, false, 0);
+		Paint.text(graphics, this.font, "v1.1.5", x + 12, y + MENU_H - 12, MUTED, false, 0);
 
 		// Header/content area
 		int cx = x + SIDEBAR_W + PAD;
@@ -597,8 +691,32 @@ public final class ManaosMenuScreen extends Screen {
 				+ " | " + I18n.deleted() + " (" + e.deleted() + ") " + e.deletePercent() + "%";
 	}
 
+	/** History entries for the current scope, filtered by the history search box. */
+	private List<CoinHistory.Entry> historyEntries() {
+		List<CoinHistory.Entry> source = CoinHistory.list(historyScope);
+		String query = historyQuery == null ? "" : historyQuery.trim().toLowerCase(java.util.Locale.ROOT);
+		if (source == cachedHistorySource && query.equals(cachedHistoryQuery) && cachedHistoryFiltered != null) {
+			return cachedHistoryFiltered;
+		}
+		List<CoinHistory.Entry> filtered;
+		if (query.isEmpty()) {
+			filtered = source;
+		} else {
+			filtered = new ArrayList<>();
+			for (CoinHistory.Entry entry : source) {
+				if (entry.name() != null && entry.name().toLowerCase(java.util.Locale.ROOT).contains(query)) {
+					filtered.add(entry);
+				}
+			}
+		}
+		cachedHistorySource = source;
+		cachedHistoryQuery = query;
+		cachedHistoryFiltered = filtered;
+		return filtered;
+	}
+
 	private void copyHistoryEntry(int visibleIndex) {
-		List<CoinHistory.Entry> entries = CoinHistory.list(historyScope);
+		List<CoinHistory.Entry> entries = historyEntries();
 		int idx = Math.max(0, historyPage) + visibleIndex; // historyPage = scroll offset
 		if (idx < 0 || idx >= entries.size()) return;
 		CoinHistory.Entry e = entries.get(idx);
@@ -636,13 +754,29 @@ public final class ManaosMenuScreen extends Screen {
 		};
 	}
 
-	/** Vanguard tab: enable toggle and 1-3 players slider. */
+	/** Mineshaft tab: cooldown HUD toggle/editor, Vanguard Party toggle, invite limit and bridge bot. */
 	private void drawVanguard(GuiGraphicsExtractor g, int x, int y, int w) {
-		int rowY = drawToggleRow(g, x, y, w, I18n.vanguardEnabled(), I18n.vanguardEnabledDesc(), Config.vanguardEnabled, 300);
-		drawVanguardPlayersSlider(g, x, rowY, w);
+		int rowY = drawToggleRow(g, x, y, w, I18n.mineshaftHudEnabled(), I18n.mineshaftHudEnabledDesc(), Config.mineshaftHudEnabled, 340);
+		int hudBtnW = Math.max(120, Math.min(w - 4, this.font.width(I18n.mineshaftDragHud()) + 24));
+		drawButton(g, x, rowY, hudBtnW, 20, I18n.mineshaftDragHud(), false, 341);
+		rowY += 24;
+		rowY = drawToggleRow(g, x, rowY, w, I18n.vanguardEnabled(), I18n.vanguardEnabledDesc(), Config.vanguardEnabled, 300);
+		rowY = drawVanguardPlayersSlider(g, x, rowY, w);
+		int rowH = 46;
+		drawRound(g, x, rowY, w, rowH, PANEL);
+		drawOutline(g, x, rowY, w, rowH, 0xFF2A2D31);
+		Paint.fittedText(g, this.font, I18n.bridgeBot(), x + 8, rowY + 5, Math.max(10, w - 16), TEXT, false, 0);
+		Paint.fittedText(g, this.font, I18n.bridgeBotDesc(), x + 8, rowY + 17, Math.max(10, w - 16), MUTED, false, 0);
+		if (bridgeBotBox != null) {
+			bridgeBotBox.setX(x + 8);
+			bridgeBotBox.setY(rowY + 28);
+			bridgeBotBox.setWidth(Math.min(200, Math.max(40, w - 16)));
+			bridgeBotBox.setHeight(14);
+			bridgeBotBox.setVisible(true);
+		}
 	}
 
-	private void drawVanguardPlayersSlider(GuiGraphicsExtractor g, int x, int y, int w) {
+	private int drawVanguardPlayersSlider(GuiGraphicsExtractor g, int x, int y, int w) {
 		int h = 38;
 		drawRound(g, x, y, w, h, PANEL);
 		drawOutline(g, x, y, w, h, 0xFF2A2D31);
@@ -668,6 +802,7 @@ public final class ManaosMenuScreen extends Screen {
 		}
 		drawOutline(g, trackX + fillW - 2, trackY - 2, 4, trackH + 4, 0xFF7A45A8);
 		clicks.add(new Rect(x, y, w, h, 320));
+		return y + h + 4;
 	}
 
 	/** Ragnarock tab: scrollable list of text/duration, mage, volume/sound, toggles and drag buttons. */
@@ -782,25 +917,35 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		String scopeHint = session ? I18n.sinceOpened() : I18n.allSaved();
 		int hintX = x + sessionW + 4 + totalW + 8;
 		String copyHint = I18n.clickToCopy();
-		float copyScale = 1.7f;
-		int copyBaseW = Math.max(1, this.font.width(copyHint));
-		int copyMaxW = Math.max(1, Math.round(w * 0.58f));
-		if (copyBaseW * copyScale > copyMaxW) copyScale = copyMaxW / (float) copyBaseW;
-		int copyDrawW = Math.round(copyBaseW * copyScale);
+		List<String> copyLines = splitIntoTwoLines(this.font, copyHint);
+		int copyWidest = 1;
+		for (String line : copyLines) copyWidest = Math.max(copyWidest, this.font.width(line));
+		int copyMaxW = Math.max(60, Math.round(w * 0.44f));
+		float copyScale = 1.35f;
+		if (copyWidest * copyScale > copyMaxW) copyScale = copyMaxW / (float) copyWidest;
+		copyScale = Math.max(0.65f, copyScale);
+		int copyDrawW = Math.round(copyWidest * copyScale);
 		int copyRight = x + w - 2;
-		int copyY = y - 1;
-		int hintMax = Math.max(1, copyRight - copyDrawW - 10 - hintX);
+		int copyLeft = copyRight - copyDrawW;
+		int hintMax = Math.max(1, copyLeft - 8 - hintX);
 		Paint.fittedText(g, this.font, scopeHint, hintX, y + 4, hintMax, MUTED, false, 0);
-		// Much larger copy hint, right-aligned and vertically centered in the header row.
-		g.pose().pushMatrix();
-		g.pose().translate(copyRight - copyDrawW, copyY);
-		g.pose().scale(copyScale, copyScale);
-		Paint.text(g, this.font, copyHint, 0, 0, 0xFFE8E8E8, true, 0xAA000000);
-		g.pose().popMatrix();
+		// Light-green copy hint, right-aligned and wrapped to 2 lines when needed.
+		int copyLineStep = Math.max(8, Math.round(9.5f * copyScale));
+		int copyBlockH = copyLines.size() * copyLineStep;
+		int copyY = y + Math.max(0, (16 - copyBlockH) / 2);
+		for (int li = 0; li < copyLines.size(); li++) {
+			String line = copyLines.get(li);
+			int lineW = Math.round(this.font.width(line) * copyScale);
+			g.pose().pushMatrix();
+			g.pose().translate(copyRight - lineW, copyY + li * copyLineStep);
+			g.pose().scale(copyScale, copyScale);
+			Paint.text(g, this.font, line, 0, 0, 0xFF9FE6A8, false, 0);
+			g.pose().popMatrix();
+		}
 
 		int listY = y + 30;
 
-		List<CoinHistory.Entry> entries = CoinHistory.list(historyScope);
+		List<CoinHistory.Entry> entries = historyEntries();
 		boolean showControls = (historyScope == CoinHistory.Scope.TOTAL);
 		int rowH = showControls ? 26 : 25;
 		int rowStep = showControls ? 28 : 27;
@@ -824,7 +969,17 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				drawRound(g, x, ry, w, rowH, PANEL);
 				drawOutline(g, x, ry, w, rowH, 0xFF2A2D31);
 
-				Paint.text(g, this.font, "x" + e.total(), x + 7, ry + 3, 0xFFFFFFFF, true, 0xAA000000);
+				String countLabel = "x" + e.total();
+				Paint.text(g, this.font, countLabel, x + 7, ry + 3, 0xFFFFFFFF, true, 0xAA000000);
+				historyRowNames.add(e.name());
+				int idxRow = historyRowNames.size() - 1;
+				int countW = this.font.width(countLabel);
+				int starCx = x + 7 + Math.round(countW / 2f);
+				int starCy = ry + 18;
+				drawStar(g, starCx, starCy, CoinHistory.isFavorite(e.name()), 5.2f);
+				// Added before the copy-row hitbox so the star wins when clicked.
+				clicks.add(new Rect(starCx - 6, ry + 12, 12, 13, 180 + idxRow));
+
 				int nameX = x + 38;
 				int nameMax = w - (showControls ? 56 : 46);
 				Paint.fittedText(g, this.font, e.name(), nameX, ry + 3, Math.max(10, nameMax), e.color(), false, 0);
@@ -833,8 +988,6 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				String del = I18n.deleted() + " (" + e.deleted() + ") " + e.deletePercent() + "%";
 
 				if (showControls) {
-					historyRowNames.add(e.name());
-					int idxRow = historyRowNames.size() - 1;
 					int by = ry + 13;
 					int bW = 10;
 					int bH = 10;
@@ -889,16 +1042,23 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 			}
 		}
 
-		// Bottom (scrollable, no page arrows)
+		// Bottom row: search box bottom-left; delete-all moved right (before the close button).
 		int navY = my() + MENU_H - 18 - 10;
-		if (maxScroll > 0) {
-			String scrollInfo = (from + 1) + "-" + to + "/" + entries.size();
-			Paint.text(g, this.font, scrollInfo, x, navY + 4, MUTED, false, 0);
+		int searchBoxW = 156;
+		if (historySearchBox != null) {
+			historySearchBox.setX(x + 18);
+			historySearchBox.setY(navY + 1);
+			historySearchBox.setWidth(searchBoxW);
+			historySearchBox.setHeight(16);
+			historySearchBox.setVisible(true);
 		}
-		int clearX = x + (maxScroll > 0 ? this.font.width((from + 1) + "-" + to + "/" + entries.size()) + 10 : 0);
+		drawSearchIcon(g, x + 10, navY + 8, 0xFFD8C8FF);
 		if (pendingDeleteHistoryName == null && pendingPlusDupName == null && pendingMinusDupName == null && pendingPlusDelName == null && pendingMinusDelName == null && !confirmClearHistory) {
 			String clearLabel = I18n.deleteAll();
 			int clearW = Math.max(84, this.font.width(clearLabel) + 14);
+			int closeW = Math.max(68, this.font.width(I18n.close()) + 16);
+			int closeStart = mx() + MENU_W - closeW - 10;
+			int clearX = closeStart - clearW - 8;
 			drawDangerButton(g, clearX, navY, clearW, 17, clearLabel, 106);
 		}
 
@@ -922,7 +1082,72 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		} else if (confirmClearHistory) {
 			drawConfirmPopup(g, I18n.clearHistoryTitle(), I18n.clearHistoryBody(session), 109, 110);
 		}
-	}	private static boolean hasShiftDown() {
+	}
+
+	/** Splits a short hint into at most two balanced lines (by rendered width). */
+	private static List<String> splitIntoTwoLines(net.minecraft.client.gui.Font font, String text) {
+		if (text == null || text.isBlank()) return List.of("");
+		String[] words = text.trim().split("\\s+");
+		if (words.length <= 1) return List.of(words[0]);
+		List<String> best = null;
+		int bestWidth = Integer.MAX_VALUE;
+		for (int split = 1; split < words.length; split++) {
+			String first = String.join(" ", java.util.Arrays.copyOfRange(words, 0, split));
+			String second = String.join(" ", java.util.Arrays.copyOfRange(words, split, words.length));
+			int width = Math.max(font.width(first), font.width(second));
+			if (width < bestWidth) {
+				bestWidth = width;
+				best = List.of(first, second);
+			}
+		}
+		return best == null ? List.of(text) : best;
+	}
+
+	/** Draws a small five-pointed yellow star (filled = favorite, outline = not favorite). */
+	private static void drawStar(GuiGraphicsExtractor g, float cx, float cy, boolean filled, float radius) {
+		if (filled) {
+			fillStar(g, cx, cy, radius, 0xFFFFD84A);
+		} else {
+			fillStar(g, cx, cy, radius, 0xFFFFD84A);
+			fillStar(g, cx, cy, radius * 0.60f, PANEL);
+		}
+	}
+
+	private static void fillStar(GuiGraphicsExtractor g, float cx, float cy, float radius, int color) {
+		float inner = radius * 0.45f;
+		double[] xs = new double[10];
+		double[] ys = new double[10];
+		for (int i = 0; i < 10; i++) {
+			double ang = -Math.PI / 2.0 + i * Math.PI / 5.0;
+			double r = (i & 1) == 0 ? radius : inner;
+			xs[i] = cx + Math.cos(ang) * r;
+			ys[i] = cy + Math.sin(ang) * r;
+		}
+		int minX = (int) Math.floor(cx - radius - 1);
+		int maxX = (int) Math.ceil(cx + radius + 1);
+		int minY = (int) Math.floor(cy - radius - 1);
+		int maxY = (int) Math.ceil(cy + radius + 1);
+		for (int py = minY; py <= maxY; py++) {
+			for (int px = minX; px <= maxX; px++) {
+				if (pointInPolygon(px + 0.5, py + 0.5, xs, ys)) {
+					g.fill(px, py, px + 1, py + 1, color);
+				}
+			}
+		}
+	}
+
+	private static boolean pointInPolygon(double x, double y, double[] xs, double[] ys) {
+		boolean inside = false;
+		int n = xs.length;
+		for (int i = 0, j = n - 1; i < n; j = i++) {
+			boolean crosses = ((ys[i] > y) != (ys[j] > y))
+					&& (x < (xs[j] - xs[i]) * (y - ys[i]) / (ys[j] - ys[i]) + xs[i]);
+			if (crosses) inside = !inside;
+		}
+		return inside;
+	}
+
+	private static boolean hasShiftDown() {
 		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
 		return mc != null && mc.hasShiftDown();
 	}
@@ -1108,7 +1333,7 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		drawOutline(g, cx, cy, cb, cb, on ? 0xFF7FE07F : 0xFF555555);
 		if (on) {
 			// Small checkmark-like mark (verified style)
-			Paint.text(g, this.font, "✔", cx + 1, cy + 0, 0xFFDFFFE0, false, 0);
+			Paint.text(g, this.font, "âœ”", cx + 1, cy + 0, 0xFFDFFFE0, false, 0);
 		}
 		int nameX = cx + cb + 8;
 		String src = (source == null) ? "" : source;

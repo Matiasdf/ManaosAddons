@@ -5,7 +5,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /** Full-screen editor to drag the Ragnarock HUD or its big cast text, resize it and remember it. */
 public final class RagnarockHudPositionScreen extends Screen {
@@ -87,12 +86,13 @@ public final class RagnarockHudPositionScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
-		int key = event.key();
-		if (key == GLFW.GLFW_KEY_EQUAL || key == GLFW.GLFW_KEY_KP_ADD) {
+		// Use the raw key code from KeyEvent.input() so this compiles and works on 26.2 and 26.3.
+		int key = event.input();
+		if (key == 61 || key == 334) { // = / keypad +
 			adjustScale(0.1);
 			return true;
 		}
-		if (key == GLFW.GLFW_KEY_MINUS || key == GLFW.GLFW_KEY_KP_SUBTRACT) {
+		if (key == 45 || key == 333) { // - / keypad -
 			adjustScale(-0.1);
 			return true;
 		}

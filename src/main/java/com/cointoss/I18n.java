@@ -16,7 +16,7 @@ public final class I18n {
 	public static String tabCoin() { return tr("50/50", "50/50"); }
 	public static String tabItems() { return tr("Drops", "Drops"); }
 	public static String tabHistory() { return tr("Historial", "History"); }
-	public static String tabVanguard() { return tr("Vanguard", "Vanguard"); }
+	public static String tabVanguard() { return tr("Mineshaft", "Mineshaft"); }
 	public static String tabRagnarock() { return tr("Ragnarock", "Ragnarock"); }
 	public static String tabBoop() { return tr("Boop", "Boop"); }
 	public static String tabInfo() { return tr("Info", "Info"); }
@@ -25,7 +25,7 @@ public final class I18n {
 	public static String titleCoin() { return tr("Moneda 50/50", "50/50 Coin"); }
 	public static String titleItems() { return tr("Drops del 50/50", "50/50 Drops"); }
 	public static String titleHistory() { return tr("Historial", "History"); }
-	public static String titleVanguard() { return tr("Vanguard Party", "Vanguard Party"); }
+	public static String titleVanguard() { return tr("Mineshaft", "Mineshaft"); }
 	public static String titleRagnarock() { return tr("Ragnarock", "Ragnarock"); }
 	public static String titleBoop() { return tr("Boop", "Boop"); }
 	public static String titleInfo() { return tr("Info", "Info"); }
@@ -34,7 +34,7 @@ public final class I18n {
 	public static String subCoin() { return tr("Opciones de la moneda 50/50", "50/50 coin options"); }
 	public static String subItems() { return tr("Elige qué drops activan la animación", "Choose which drops trigger the animation"); }
 	public static String subHistory() { return tr("Duplicados y borrados por item", "Duplicated and deleted per item"); }
-	public static String subVanguard() { return tr("Detecta la entrada a un Vanguard (SkyHanni/SkyOcean) e invita a los que dicen 'inv' o 'yo'", "Detects Vanguard entry (SkyHanni/SkyOcean) and invites those who say 'inv' or 'me'"); }
+	public static String subVanguard() { return tr("Detecta la entrada al Mineshaft e invita a los que escriben !inv", "Detects Mineshaft entry and invites those who type !inv"); }
 	public static String subRagnarock() { return tr("HUD y textos de la habilidad Ragnarock", "Ragnarock ability HUD and texts"); }
 	public static String subBoop() { return tr("Tarjeta y sonido de boop", "Boop card and sound"); }
 	public static String subInfo() { return tr("Comandos y archivos", "Commands and files"); }
@@ -42,9 +42,9 @@ public final class I18n {
 
 	// Coin tab
 	public static String modEnabled() { return tr("50/50 activado", "50/50 enabled"); }
-	public static String modEnabledDesc() { return tr("Solo activa/desactiva la detección y animación del 50/50 (no afecta a Vanguard, Ragnarock, Boop...)", "Only enables/disables 50/50 detection and animation (does not affect Vanguard, Ragnarock, Boop...)"); }
+	public static String modEnabledDesc() { return tr("Solo activa/desactiva la detección y animación del 50/50 (no afecta a Mineshaft, Ragnarock, Boop...)", "Only enables/disables 50/50 detection and animation (does not affect Mineshaft, Ragnarock, Boop...)"); }
 	public static String femmeSoule() { return "Femme Soule Mode"; }
-	public static String femmeSouleDesc() { return tr("Al ganar un 50/50 aparece un personaje; se acumulan y explotan al fallar", "On a 50/50 win a character appears; they accumulate and explode on a loss"); }
+	public static String femmeSouleDesc() { return "me obligaron a hacer esta setting"; }
 	public static String partyAnnounce() { return tr("Anunciar en party", "Announce in party"); }
 	public static String partyAnnounceDesc() { return tr("Envía /pc con el resultado del 50/50", "Sends /pc with the 50/50 result"); }
 	public static String guildAnnounce() { return tr("Anunciar en guild", "Announce in guild"); }
@@ -67,19 +67,27 @@ public final class I18n {
 	public static String boopVolume() { return tr("Volumen Boop", "Boop volume"); }
 	public static String boopVolumeDesc() { return tr("Volumen propio del sonido de boop", "Own volume for the boop sound"); }
 
-	// Vanguard
+	// Mineshaft / Vanguard
+	public static String mineshaftHudEnabled() { return tr("HUD de cooldown (30s)", "Cooldown HUD (30s)"); }
+	public static String mineshaftHudEnabledDesc() { return tr("Muestra un texto movible/redimensionable de 30 segundos tras entrar al Mineshaft", "Shows a movable/resizable 30-second text HUD after entering the Mineshaft"); }
 	public static String vanguardEnabled() { return tr("Vanguard Party", "Vanguard Party"); }
 	public static String vanguardEnabledDesc() { return tr("Aviso en guild e invitaciones automáticas", "Guild announcement and automatic invites"); }
 	public static String vanguardMessage() {
-		return tr("gc ¡UN VANGUARD! Para que te invite escribe 'inv' o 'yo' :D",
-				"gc ¡UN VANGUARD! To get invited type 'inv' or 'me' :D");
+		return tr("gc ¡UN VANGUARD! Para que te invite escribe !inv :D",
+				"gc ¡UN VANGUARD! To get invited type !inv :D");
 	}
 	public static String vanguardPlayers() { return tr("Jugadores a invitar", "Players to invite"); }
 	public static String vanguardPlayersDesc() { return tr("Cantidad máxima de personas invitadas por vanguard (1-3)", "Max people invited per vanguard (1-3)"); }
+	public static String bridgeBot() { return tr("Bot puente", "Bridge bot"); }
+	public static String bridgeBotDesc() { return tr("Nombre del bot que reenvía los mensajes de la guild", "Name of the bot that relays guild messages"); }
+	public static String mineshaftCooldown(double seconds) { return tr("Mineshaft: ", "Mineshaft: ") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)); }
+	public static String mineshaftDragTitle() { return tr("Arrastrar HUD de Mineshaft", "Drag Mineshaft HUD"); }
+	public static String mineshaftDragHint() { return tr("Arrastra el HUD. Rueda del mouse o +/-: tamaño", "Drag the HUD. Mouse wheel or +/-: size"); }
+	public static String mineshaftDragHud() { return tr("Mover/redimensionar HUD", "Move/resize HUD"); }
 
 	// Ragnarock
 	public static String ragEnabled() { return tr("Ragnarock", "Ragnarock"); }
-	public static String ragEnabledDesc() { return tr("Muestra el HUD de daño/cooldown y el texto al lanzar la habilidad (sonido de lobo)", "Shows the damage/cooldown HUD and text when the ability is cast (wolf sound)"); }
+	public static String ragEnabledDesc() { return tr("Muestra un HUD de daño/casting/cooldown y texto al castear", "Shows a damage/casting/cooldown HUD and text when casting"); }
 	public static String ragText() { return tr("Texto", "Text"); }
 	public static String ragColorHint() {
 		return es() ? "(puedes usar & &cC&6O&eL&aO&bR&dE&5S&e!&r)" : "(you can use & &cC&6O&eL&aO&bR&dS&e!&r)";
@@ -94,7 +102,7 @@ public final class I18n {
 	public static String ragSound() { return tr("Sonido", "Sound"); }
 	public static String ragPlay() { return tr("Play", "Play"); }
 	public static String ragShowBuff() { return tr("Conteo de daño (10s)", "Damage countdown (10s)"); }
-	public static String ragShowBuffDesc() { return tr("Muestra cuánto queda de daño incrementado (10s fijos)", "Shows remaining increased damage time (fixed 10s)"); }
+	public static String ragShowBuffDesc() { return tr("Muestra cuánto queda de daño incrementado", "Shows remaining increased damage time"); }
 	public static String ragShowCooldown() { return tr("Mostrar cooldown", "Show cooldown"); }
 	public static String ragCooldownDesc() { return tr("Muestra el cooldown restante (20s, o menos con Mage)", "Shows remaining cooldown (20s, or less with Mage)"); }
 	public static String ragDragHud() { return tr("Arrastrar HUD", "Drag HUD"); }
@@ -105,10 +113,12 @@ public final class I18n {
 	public static String ragDragTextHint() { return tr("Arrastra el texto. Rueda del mouse o +/-: tamaño", "Drag the text. Mouse wheel or +/-: size"); }
 	public static String ragDragSize(double scale) { return tr("Tamaño: ", "Size: ") + Math.round(scale * 100.0) + "%"; }
 	public static String ragDragSave() { return tr("Guardar posición", "Save position"); }
-	public static String ragMuteDefault() { return "silenciar sonido de ragnarock default"; }
-	public static String ragMuteDefaultDesc() { return tr("Silencia el aullido de lobo por defecto tras 'CASTING IN 1s' (unos 4s)", "Mutes the default wolf howl after 'CASTING IN 1s' (for about 4s)"); }
+	public static String ragMuteDefault() { return tr("silenciar sonido de ragnarock default", "mute default ragnarock sound"); }
+	public static String ragMuteDefaultDesc() { return tr("Silencia el aullido de lobo por defecto", "Mutes the default wolf howl"); }
 	public static String ragBuff(double seconds) { return tr("Daño: ", "Damage: ") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)); }
 	public static String ragCooldown(double seconds) { return tr("Cooldown: ", "Cooldown: ") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)); }
+	public static String ragCasting(int seconds) { return tr("Casting: ", "Casting: ") + Math.max(0, seconds) + "..."; }
+	public static String ragCancelled() { return "CANCELLED"; }
 
 	// Info
 	public static String infoMenu() { return tr("Menú", "Menu"); }
@@ -119,26 +129,20 @@ public final class I18n {
 	// History
 	public static String session() { return tr("Sesión", "Session"); }
 	public static String total() { return tr("Total", "Total"); }
-	public static String pendingReview() { return tr("Revisar", "Review"); }
-	public static String dragonPendingTitle() { return tr("Ender Dragon detectado", "Ender Dragon detected"); }
-	public static String dragonPendingBody() { return tr("El mod no puede adivinar la rareza de el Ender Dragon, por favor, selecciona su rareza para que se guarde correctamente en la parte de Total.", "The mod can't detect Ender Dragon rarity. Please select its rarity so it is saved correctly in Total."); }
-	public static String dragonRarityEpic() { return tr("EPICO", "EPIC"); }
-	public static String dragonRarityLegendary() { return tr("LEGENDARIO", "LEGENDARY"); }
 	public static String confirm() { return tr("Confirmar", "Confirm"); }
-	public static String pendingCount(int n) { return tr("Pendientes: " + n, "Pending: " + n); }
-	public static String dragonHow() { return tr("Elige rareza y confirma. Se guardará en Total.", "Choose rarity and confirm. It will be saved in Total."); }
 	public static String sinceOpened() { return tr("Desde que abriste el juego", "Since you opened the game"); }
 	public static String allSaved() { return tr("Todos los gambleos guardados", "All saved gambles"); }
 	public static String noResultsSession() { return tr("Sin resultados en esta sesión", "No results in this session"); }
 	public static String noResultsTotal() { return tr("Sin resultados todavía", "No results yet"); }
-	public static String clickToCopy() { return tr("Click para copiar!", "Click to copy!"); }
+	public static String clickToCopy() { return tr("Clickea un item para copiar!", "Click an item to copy!"); }
+	public static String historySearchHint() { return tr("Buscar item...", "Search item..."); }
 	public static String savedAutomatically() { return tr("Los 50/50 se guardan aquí solos", "50/50 results are saved automatically"); }
 	public static String duplicated() { return tr("Duplicado", "Duplicated"); }
 	public static String deleted() { return tr("Borrado", "Deleted"); }
 	public static String deleteAll() { return tr("BORRAR TODO", "DELETE ALL"); }
 	public static String sure() { return tr("Seguro?", "Sure?"); }
 	public static String yes() { return tr("Sí", "Yes"); }
-	public static String no() { return tr("No", "No"); }
+	public static String no() { return "No"; }
 	public static String holdShiftIgnoreWarning() { return es() ? "Mantén Shift para ignorar la advertencia" : "Hold Shift to ignore the warning"; }
 	public static String deleteItem() { return tr("Borrar este item?", "Delete this item?"); }
 	public static String deleteItemBody(boolean sessionScope) {
@@ -153,7 +157,7 @@ public final class I18n {
 				: tr("Se borrarán los items de total.", "Items from total history will be deleted.");
 	}
 	public static String copied() { return tr("Copiado", "Copied"); }
-		public static String addItem() { return tr("Añadir un item?", "Add one item?"); }
+	public static String addItem() { return tr("¿Añadir un item?", "Add one item?"); }
 	public static String addDupBody(boolean sessionScope) {
 		return sessionScope
 				? tr("CUIDADO, esto va a añadir 1 DUPLICADO en la sesión.", "WARNING, this will add 1 DUPLICATED in session history.")
@@ -164,7 +168,7 @@ public final class I18n {
 				? tr("CUIDADO, esto va a añadir 1 BORRADO en la sesión.", "WARNING, this will add 1 DELETED in session history.")
 				: tr("CUIDADO, esto va a añadir 1 BORRADO al total.", "WARNING, this will add 1 DELETED to total history.");
 	}
-	public static String removeOneItem() { return tr("Quitar un item?", "Remove one item?"); }
+	public static String removeOneItem() { return tr("¿Quitar un item?", "Remove one item?"); }
 	public static String removeDupBody(boolean sessionScope) {
 		return sessionScope
 				? tr("CUIDADO, esto va a quitar 1 DUPLICADO de la sesión.", "WARNING, this will remove 1 DUPLICATED from session history.")
@@ -175,7 +179,8 @@ public final class I18n {
 				? tr("CUIDADO, esto va a quitar 1 BORRADO de la sesión.", "WARNING, this will remove 1 DELETED from session history.")
 				: tr("CUIDADO, esto va a quitar 1 BORRADO del total.", "WARNING, this will remove 1 DELETED from total history.");
 	}
-// Language page
+
+	// Language page
 	public static String currentLanguage() { return tr("Idioma actual", "Current language"); }
 	public static String languageHint() { return tr("Elige Español o English", "Choose Español or English"); }
 	public static String spanish() { return "Español"; }
@@ -190,8 +195,8 @@ public final class I18n {
 
 	// Common
 	public static String close() { return tr("Cerrar", "Close"); }
-	public static String on() { return tr("ON", "ON"); }
-	public static String off() { return tr("OFF", "OFF"); }
+	public static String on() { return "ON"; }
+	public static String off() { return "OFF"; }
 
 	// Command feedback
 	public static String stopped() {

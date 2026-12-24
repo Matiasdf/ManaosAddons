@@ -29,6 +29,8 @@ public final class Sfx {
 	};
 	private static final SoundEvent OHYES = SoundEvent.createVariableRangeEvent(
 			Identifier.fromNamespaceAndPath(CoinTossClient.MOD_ID, "ohyes"));
+	private static final SoundEvent FEMME_SPAWN = SoundEvent.createVariableRangeEvent(
+			Identifier.fromNamespaceAndPath(CoinTossClient.MOD_ID, "femmeaudio"));
 
 	private static int winNoteIndex = -1;
 	private static boolean winJingleActive = false;
@@ -108,6 +110,23 @@ public final class Sfx {
 		} catch (Throwable ignored) {
 			// Never crash the game because of cosmetic audio.
 		}
+	}
+
+	/** Plays the Femme Soule spawn audio locally (independent volume, off main thread). */
+	public static void femmeSpawn() {
+		try {
+			if (Minecraft.getInstance() == null) return;
+			float volume = Math.max(0, Math.min(100, Config.coinVolumePercent)) / 100f;
+			if (volume <= 0f) return;
+			DirectAudio.play(FEMME_SPAWN, 1.0f, volume);
+		} catch (Throwable ignored) {
+			// Never crash the game because of cosmetic audio.
+		}
+	}
+
+	/** Creeper-style explosion sound played once for each exploding Femme Soule character. */
+	public static void femmeExplosion() {
+		play(SoundEvents.GENERIC_EXPLODE.value(), 0.95f, 0.85f);
 	}
 
 	/** Result jingle. */

@@ -42,6 +42,12 @@ public final class DirectAudio {
 	private static final Logger LOGGER = LoggerFactory.getLogger(CoinTossClient.MOD_ID);
 	private static final Map<Identifier, Pcm> CACHE = new ConcurrentHashMap<>();
 	private static boolean warned = false;
+	private static final java.util.concurrent.ExecutorService AUDIO_EXECUTOR =
+			java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+				Thread t = new Thread(r, "ManaosAddons-Audio");
+				t.setDaemon(true);
+				return t;
+			});
 
 	private DirectAudio() {}
 
@@ -67,33 +73,39 @@ public final class DirectAudio {
 		if (file == null || volume <= 0f) return;
 		Minecraft mc = Minecraft.getInstance();
 		if (mc == null) return;
-
-		try {
-			Pcm pcm = CACHE.computeIfAbsent(file, DirectAudio::loadPcm);
-			if (pcm == null || pcm.bytes.length == 0) return;
-
-			float safePitch = Math.max(0.25f, Math.min(4.0f, pitch <= 0f ? 1.0f : pitch));
-			AudioFormat format = new AudioFormat(
-					pcm.sampleRate() * safePitch, 16, pcm.channels(), true, false);
-
-			Clip clip = AudioSystem.getClip();
-			clip.addLineListener(e -> {
-				if (e.getType() == LineEvent.Type.STOP) clip.close();
-			});
-			try (AudioInputStream stream = new AudioInputStream(
-					new ByteArrayInputStream(pcm.bytes()), format, pcm.bytes.length / format.getFrameSize())) {
-				clip.open(stream);
+		// Decoding and Java Sound clip handling can block; keep it off the render/client thread.
+		AUDIO_EXECUTOR.execute(() -> {
+			try {
+				playFileSync(file, pitch, volume);
+			} catch (Throwable t) {
+				warnOnce(t instanceof Exception e ? e : new RuntimeException(t));
 			}
+		});
+	}
 
-			if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
-				FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
-				float v = Math.max(0.0001f, Math.min(1f, volume));
-				gain.setValue(20f * (float) Math.log10(v));
-			}
-			clip.start();
-		} catch (Exception e) {
-			warnOnce(e);
+	private static void playFileSync(Identifier file, float pitch, float volume) throws Exception {
+		Pcm pcm = CACHE.computeIfAbsent(file, DirectAudio::loadPcm);
+		if (pcm == null || pcm.bytes.length == 0) return;
+
+		float safePitch = Math.max(0.25f, Math.min(4.0f, pitch <= 0f ? 1.0f : pitch));
+		AudioFormat format = new AudioFormat(
+				pcm.sampleRate() * safePitch, 16, pcm.channels(), true, false);
+
+		Clip clip = AudioSystem.getClip();
+		clip.addLineListener(e -> {
+			if (e.getType() == LineEvent.Type.STOP) clip.close();
+		});
+		try (AudioInputStream stream = new AudioInputStream(
+				new ByteArrayInputStream(pcm.bytes()), format, pcm.bytes.length / format.getFrameSize())) {
+			clip.open(stream);
 		}
+
+		if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
+			FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
+			float v = Math.max(0.0001f, Math.min(1f, volume));
+			gain.setValue(20f * (float) Math.log10(v));
+		}
+		clip.start();
 	}
 
 	private static void warnOnce(Exception e) {

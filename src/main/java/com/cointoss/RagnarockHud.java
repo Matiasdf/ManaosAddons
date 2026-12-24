@@ -1,6 +1,7 @@
 package com.cointoss;
 
 import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -40,23 +41,32 @@ public final class RagnarockHud implements HudElement {
 	private static final int MAGE_LEVEL_MAX = 50;
 	private static final long CASTING_WINDOW_MS = 3000L;
 	private static final long MUTE_HOWL_WINDOW_MS = 4000L;
+	private static final long CANCELLED_DISPLAY_MS = 3000L;
 	private static final double MIN_SCALE = 0.4;
 	private static final double MAX_SCALE = 4.0;
 
 	private static final Pattern CASTING_ACTIONBAR = Pattern.compile("casting\\s+in\\s+\\d+\\s*s", Pattern.CASE_INSENSITIVE);
+	private static final Pattern CASTING_NUMBER = Pattern.compile("casting\\s+in\\s+(\\d+)\\s*s", Pattern.CASE_INSENSITIVE);
 	private static final Pattern CASTING_ONE_SECOND = Pattern.compile("casting\\s+in\\s+1\\s*s", Pattern.CASE_INSENSITIVE);
 
 	private static volatile long lastCastingMs = 0L;
+	private static volatile int castingNumber = 0;
 	private static volatile long castTextEndMs = 0L;
 	private static volatile long buffEndMs = 0L;
 	private static volatile long cooldownEndMs = 0L;
 	private static volatile long muteHowlUntilMs = 0L;
+	private static volatile long cancelledUntilMs = 0L;
 
 	private RagnarockHud() {}
 
 	public static void register() {
 		ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-			if (overlay) onActionbar(message == null ? "" : message.getString());
+			String plain = message == null ? "" : message.getString();
+			if (overlay) {
+				onActionbar(plain);
+			} else if (isCancelledMessage(plain)) {
+				onCancelledAt(System.currentTimeMillis());
+			}
 		});
 		ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
 			if (client != null && client.getSoundManager() != null) {
@@ -74,7 +84,9 @@ public final class RagnarockHud implements HudElement {
 	private static void tick(Minecraft client) {
 		if (!Config.ragnarockEnabled || client == null || client.player == null || client.level == null) {
 			lastCastingMs = 0L;
+			castingNumber = 0;
 			muteHowlUntilMs = 0L;
+			cancelledUntilMs = 0L;
 		}
 	}
 
@@ -95,6 +107,7 @@ public final class RagnarockHud implements HudElement {
 		if (CASTING_ACTIONBAR.matcher(plain).find()) {
 			synchronized (RagnarockHud.class) {
 				lastCastingMs = now;
+				castingNumber = parseCastingNumber(plain);
 				if (now >= cooldownEndMs) {
 					cooldownEndMs = now + cooldownMs();
 				}
@@ -105,6 +118,41 @@ public final class RagnarockHud implements HudElement {
 				}
 			}
 		}
+	}
+
+	private static int parseCastingNumber(String plain) {
+		Matcher m = CASTING_NUMBER.matcher(plain == null ? "" : plain);
+		if (!m.find()) return 0;
+		try {
+			return Math.max(0, Integer.parseInt(m.group(1)));
+		} catch (NumberFormatException ignored) {
+			return 0;
+		}
+	}
+
+	static boolean isCancelledMessage(String raw) {
+		if (raw == null || raw.isEmpty()) return false;
+		String plain = stripFormatting(raw).toLowerCase(Locale.ROOT);
+		return plain.contains("ragnarock was cancelled due to taking damage")
+				|| plain.contains("ragnarock was canceled due to taking damage");
+	}
+
+	/** Shows CANCELLED in the HUD when the server cancels Ragnarock. */
+	static void onCancelledAt(long now) {
+		if (!Config.ragnarockEnabled) return;
+		synchronized (RagnarockHud.class) {
+			cancelledUntilMs = now + CANCELLED_DISPLAY_MS;
+			lastCastingMs = 0L;
+			castingNumber = 0;
+		}
+	}
+
+	static long cancelledUntilMsForTests() {
+		return cancelledUntilMs;
+	}
+
+	static int castingNumberForTests() {
+		return castingNumber;
 	}
 
 	private static void onSound(SoundInstance sound, WeighedSoundEvents soundEvent, float volume) {
@@ -125,6 +173,7 @@ public final class RagnarockHud implements HudElement {
 			if (seen <= 0L || now - seen > CASTING_WINDOW_MS) return false;
 			// Consume the casting state so extra wolf sounds don't retrigger it.
 			lastCastingMs = 0L;
+			castingNumber = 0;
 			cast(now);
 			return true;
 		}
@@ -154,10 +203,12 @@ public final class RagnarockHud implements HudElement {
 	static void resetTimersForTests() {
 		synchronized (RagnarockHud.class) {
 			lastCastingMs = 0L;
+			castingNumber = 0;
 			castTextEndMs = 0L;
 			buffEndMs = 0L;
 			cooldownEndMs = 0L;
 			muteHowlUntilMs = 0L;
+			cancelledUntilMs = 0L;
 		}
 	}
 
@@ -330,10 +381,20 @@ public final class RagnarockHud implements HudElement {
 			if (preview) cooldownLine = I18n.ragCooldown(cooldownSeconds());
 			else if (cooldownEndMs > now) cooldownLine = I18n.ragCooldown((cooldownEndMs - now) / 1000.0);
 		}
+		String castingLine = null;
+		if (!preview && lastCastingMs > 0L && now - lastCastingMs <= CASTING_WINDOW_MS && castingNumber > 0) {
+			castingLine = I18n.ragCasting(castingNumber);
+		}
+		String cancelledLine = null;
+		if (!preview && cancelledUntilMs > now) {
+			cancelledLine = I18n.ragCancelled();
+		}
 
 		int smallStep = font.lineHeight + 2;
-		int totalHeight = (buffLine != null ? smallStep : 0) + (cooldownLine != null ? smallStep : 0);
-		if (totalHeight <= 0) return;
+		int lines = (buffLine != null ? 1 : 0) + (cooldownLine != null ? 1 : 0)
+				+ (castingLine != null ? 1 : 0) + (cancelledLine != null ? 1 : 0);
+		if (lines <= 0) return;
+		int totalHeight = lines * smallStep;
 
 		int shadow = 0xAA000000;
 		float scale = (float) hudScale();
@@ -348,6 +409,14 @@ public final class RagnarockHud implements HudElement {
 		}
 		if (cooldownLine != null) {
 			Paint.centeredText(graphics, font, cooldownLine, 0, y, 0xFF9BE7FF, true, shadow);
+			y += smallStep;
+		}
+		if (castingLine != null) {
+			Paint.centeredText(graphics, font, castingLine, 0, y, 0xFFFFD27A, true, shadow);
+			y += smallStep;
+		}
+		if (cancelledLine != null) {
+			Paint.centeredText(graphics, font, cancelledLine, 0, y, 0xFFFF6B6B, true, shadow);
 		}
 		graphics.pose().popMatrix();
 	}
@@ -375,6 +444,8 @@ public final class RagnarockHud implements HudElement {
 		if (Config.ragnarockShowCooldown) {
 			maxW = Math.max(maxW, font.width(I18n.ragCooldown(cooldownSeconds())));
 		}
+		maxW = Math.max(maxW, font.width(I18n.ragCasting(3)));
+		maxW = Math.max(maxW, font.width(I18n.ragCancelled()));
 		return Math.round(maxW * (float) hudScale() / 2f) + 8;
 	}
 

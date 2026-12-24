@@ -80,9 +80,19 @@ public final class CoinFlipOverlay implements HudElement {
 		}
 	}
 
-	/** Stops current animation and clears all queued coin tosses. */
+	/**
+	 * Stops the current animation, returns every hidden result message to chat
+	 * before clearing the queue, and resets the overlay state.
+	 */
 	public void stopAll() {
+		List<Component> toReplay = new ArrayList<>();
 		synchronized (queue) {
+			if (current != null && !posted && current.originalMessage() != null) {
+				toReplay.add(current.originalMessage());
+			}
+			for (ChatFilter.Result r : queue) {
+				if (r.originalMessage() != null) toReplay.add(r.originalMessage());
+			}
 			queue.clear();
 			current = null;
 			active = false;
@@ -94,6 +104,12 @@ public final class CoinFlipOverlay implements HudElement {
 			itemColor = net.minecraft.ChatFormatting.WHITE;
 			nextTick = 0.0f;
 			tickCount = 0;
+		}
+		for (Component message : toReplay) {
+			try {
+				ChatFilter.replayToChat(message);
+			} catch (Throwable ignored) {
+			}
 		}
 	}
 
@@ -154,11 +170,11 @@ public final class CoinFlipOverlay implements HudElement {
 		try {
 			renderSafe(graphics, deltaTracker);
 		} catch (Throwable ignored) {
-			// Never crash the game because of cosmetic rendering.
-			active = false;
-			posted = true;
-			landed = true;
-			synchronized (queue) { queue.clear(); }
+			// Never crash the game because of cosmetic rendering; never swallow hidden messages either.
+			try {
+				stopAll();
+			} catch (Throwable ignoredToo) {
+			}
 		}
 	}
 
@@ -416,50 +432,6 @@ public final class CoinFlipOverlay implements HudElement {
 				fillPixel(graphics, bx, by + 4, 2, Paint.argb(a * 0.6f, 255, 255, 220));
 			}
 		}
-	}
-
-	private void drawFallingEmeralds(GuiGraphicsExtractor graphics, float cx, float cy, float alpha, float t) {
-		// Emerald rain behind the coin (visual only).
-		int count = 18;
-		for (int i = 0; i < count; i++) {
-			float seed = i * 37f;
-			float x = cx - 120f + (i * 14f) + (float) Math.sin(t * 1.8f + seed) * 10f;
-			float fallSpeed = 55f + (i % 5) * 10f;
-			float y = (cy - 90f) + ((t * fallSpeed + (i * 23f)) % 180f);
-			float a = Paint.clamp(1f - t / 2.2f, 0f, 1f) * alpha * (0.65f + (i % 3) * 0.1f);
-			if (a <= 0.02f) continue;
-			float bob = (float) Math.sin(t * 6f + i) * 2f;
-			drawEmerald(graphics, x + bob, y, 1.0f + (i % 2) * 0.25f, a);
-		}
-	}
-
-	private void drawEmerald(GuiGraphicsExtractor graphics, float x, float y, float scale, float alpha) {
-		// Small pixel emerald (diamond/gem shape)
-		int dark = Paint.argb(alpha, 20, 120, 60);
-		int mid = Paint.argb(alpha, 40, 200, 100);
-		int light = Paint.argb(alpha, 120, 255, 170);
-		int shine = Paint.argb(alpha, 200, 255, 220);
-		int s = Math.max(2, Math.round(2 * scale));
-
-		// outline-ish diamond
-		fillRectPx(graphics, x - s, y - s * 2, s * 2, s, dark);
-		fillRectPx(graphics, x - s * 2, y - s, s * 4, s, dark);
-		fillRectPx(graphics, x - s * 2, y, s * 4, s, dark);
-		fillRectPx(graphics, x - s, y + s, s * 2, s, dark);
-
-		// inner
-		fillRectPx(graphics, x - s + 1, y - s * 2 + 1, s * 2 - 2, Math.max(1, s - 1), mid);
-		fillRectPx(graphics, x - s * 2 + 1, y - s + 1, s * 4 - 2, Math.max(1, s - 1), mid);
-		fillRectPx(graphics, x - s * 2 + 1, y, s * 4 - 2, Math.max(1, s - 1), light);
-		fillRectPx(graphics, x - s + 1, y + s, s * 2 - 2, Math.max(1, s - 1), mid);
-
-		// shine
-		fillRectPx(graphics, x - s, y - s, Math.max(1, s), Math.max(1, s), shine);
-	}
-
-	private static void fillRectPx(GuiGraphicsExtractor graphics, float x, float y, int w, int h, int color) {
-		if (w <= 0 || h <= 0) return;
-		graphics.fill(Math.round(x), Math.round(y), Math.round(x) + w, Math.round(y) + h, color);
 	}
 
 	private void drawFallingCasinoCoins(GuiGraphicsExtractor graphics, float cx, float cy, float alpha, float t, boolean mega) {

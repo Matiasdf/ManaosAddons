@@ -36,6 +36,8 @@ public final class CatalogPersistenceTest {
 		testFollowupsAnnouncementsAndSearch();
 		testVanguardAndRagnarock();
 		testHistoryNormalizationAndSorting();
+		testNewFeatureRules();
+		testHistoryFavoritesAtomicAndCorruption();
 		testCrossVersionRenderCompat();
 		testConfigRoundTrip();
 
@@ -336,9 +338,11 @@ public final class CatalogPersistenceTest {
 		assertEq("Announcement cooldown inactive with no previous announce", false,
 				VanguardParty.isAnnouncementCooldown(1_000L, 0L));
 
-		for (String word : new String[]{"inv", "INV", "Inv", "invite", "INVITE", "invita", "INVITA", "INVITAAAAAA",
-				"invitación", "INVITACION", "inviten", "yo", "YO", "yoooooo", "yo!", "me", "ME", "invite me"}) {
-			assertEq("Vanguard request: " + word, true, VanguardParty.isInviteRequest(word));
+		for (String word : new String[]{"!inv", "!INV", "  !Inv  "}) {
+			assertEq("Vanguard request: [" + word + "]", true, VanguardParty.isInviteRequest(word));
+		}
+		for (String word : new String[]{"inv", "INV", "Inv", "invite", "INVITE", "invita", "INVITA", "INVITAAAAAA", "yo", "YO", "yoooooo", "yo!", "me", "ME", "invite me"}) {
+			assertEq("Vanguard non-!inv request ignored: " + word, false, VanguardParty.isInviteRequest(word));
 		}
 		assertEq("Vanguard non-request", false, VanguardParty.isInviteRequest("hello everyone"));
 		assertEq("Vanguard guild sender with guild rank", "ju6_",
@@ -362,12 +366,11 @@ public final class CatalogPersistenceTest {
 		assertEq("Vanguard guild &2 colored line sender", "ManaosMan",
 				VanguardParty.extractSender("&2Guild > &r[MVP+] ManaosMan [GM]: inv"));
 		assertEq("Vanguard bridge bot sender", "ManaosMan",
-				VanguardParty.extractSender("Guild > [VIP+] Kalihmortime [Staff]: [622]ManaosMan » inv"));
-		assertEq("Vanguard bridge bot content", "inv",
-				VanguardParty.extractContent("Guild > [VIP+] Kalihmortime [Staff]: [622]ManaosMan » inv"));
+		VanguardParty.extractSender("Guild > [VIP+] Kalihmortime [Staff]: [622]ManaosMan » !inv"));
+		assertEq("Vanguard bridge bot content", "!inv",
+		VanguardParty.extractContent("Guild > [VIP+] Kalihmortime [Staff]: [622]ManaosMan » !inv"));
 		assertEq("Vanguard bridge bot request accepted", true,
-				VanguardParty.isInviteRequest(
-						VanguardParty.extractContent("Guild > [VIP+] Kalihmortime [Staff]: [622]ManaosMan » inv")));
+		VanguardParty.isInviteRequest(VanguardParty.extractContent("Guild > [VIP+] Kalihmortime [Staff]: [622]ManaosMan » !inv")));
 		assertEq("Vanguard ignores announce", false,
 				VanguardParty.isInviteRequest("UN VANGUARD! Para que te invite escribe inv o yo :D"));
 		assertEq("Vanguard ignores english announce", false,
@@ -512,6 +515,248 @@ public final class CatalogPersistenceTest {
 		assertEq("History shows 7 rows (session)", 7, ManaosMenuScreen.historyMaxVisible(198, 27));
 	}
 
+	private static void testNewFeatureRules() throws Exception {
+		// Catalog additions and renames.
+		Set<String> tarantula = groupItemNames("Slayers", "Tarantula Broodfather");
+		Set<String> inferno = groupItemNames("Slayers", "Inferno Demonlord");
+		Set<String> voidgloom = groupItemNames("Slayers", "Voidgloom Seraph");
+		assertEq("Tarantula has Cyclamen Dye", true, tarantula.contains("Cyclamen Dye"));
+		assertEq("Inferno has Cyclamen Dye", true, inferno.contains("Cyclamen Dye"));
+		assertEq("Voidgloom has Big Brain III", true, voidgloom.contains("Big Brain III"));
+		boolean kuudraNether = false, oldKuudra = false;
+		for (ItemCatalog.Category c : ItemCatalog.categories()) {
+			if ("Kuudra/Nether".equals(c.nameEn())) kuudraNether = true;
+			if ("Kuudra".equals(c.nameEn())) oldKuudra = true;
+		}
+		assertEq("Kuudra/Nether category exists", true, kuudraNether);
+		assertEq("Old Kuudra category removed", false, oldKuudra);
+		Set<String> nether = groupItemNames("Kuudra/Nether", "Kuudra/Nether");
+		assertEq("Kuudra/Nether has Magma Urchin", true, nether.contains("Magma Urchin"));
+		assertEq("Kuudra/Nether has Vicious III", true, nether.contains("Vicious III"));
+		assertEq("Kuudra/Nether has Counter-Strike V", true, nether.contains("Counter-Strike V"));
+		assertEq("The End has Protection VII", true,
+				groupItemNames("The End / Dragons", "The End").contains("Protection VII"));
+		assertEq("Rarity Magma Urchin epic", ChatFormatting.DARK_PURPLE, Rarity.color("Magma Urchin"));
+		assertEq("Rarity Protection VII epic", ChatFormatting.DARK_PURPLE, Rarity.color("Protection VII"));
+		assertEq("Rarity Vicious III common", ChatFormatting.WHITE, Rarity.color("Vicious III"));
+		assertEq("Rarity Counter-Strike V uncommon", ChatFormatting.GREEN, Rarity.color("Counter-Strike V"));
+
+		// A1: lines must START with the marker; a chat prefix must not trigger.
+		Method matches = ChatFilter.class.getDeclaredMethod("matches", String.class, String.class);
+		matches.setAccessible(true);
+		assertEq("A1 JACKPOT at start accepted", true,
+				matches.invoke(null, "JACKPOT! You just DOUBLED a Hyperion", "JACKPOT!"));
+		assertEq("A1 JACKPOT not at start rejected", false,
+				matches.invoke(null, "Not JACKPOT! You just DOUBLED a Hyperion", "JACKPOT!"));
+		assertEq("A1 WOMP at start accepted", true,
+				matches.invoke(null, "WOMP WOMP! You just DELETED a Hyperion", "WOMP WOMP!"));
+		assertEq("A1 WOMP not at start rejected", false,
+				matches.invoke(null, "Hi WOMP WOMP! You just DELETED a Hyperion", "WOMP WOMP!"));
+		assertEq("A1 Miraculously prefixed rejected", false,
+				ChatFilter.isMiraculouslyDoubledFollowup("Not Miraculously, this item was DOUBLED!"));
+		assertEq("A1 Tragically prefixed rejected", false,
+				ChatFilter.isTragicallyDeletedFollowup("Not Tragically, this item was DELETED!"));
+
+		// M2: protected full pet/drop names survive extraction.
+		String winPrefix = "JACKPOT! You just DOUBLED a ";
+		for (String name : new String[]{"Spirit Pet", "Guardian Pet", "Epic Combat EXP Boost",
+				"Epic Fishing EXP Boost", "Hazmat Enderman"}) {
+			String raw = winPrefix + name;
+			assertEq("M2 protected name " + name, name,
+					ChatFilter.extractItemName(raw, "JACKPOT!", Component.literal(raw)));
+		}
+
+		// Corpse-profit filtering predicates.
+		for (String line : new String[]{"[Skyblocker] Corpse Profit: 1,234,567",
+				"\u00A72[Skyblocker] Corpse Profit: 500", "[SkyHanni] Profit for Lapis Corpse: 10",
+				"[SkyHanni] Profit for Umber Corpse: 20", "[SkyHanni] Profit for Tungsten Corpse: 30",
+				"[SkyHanni] Profit for Vanguard Corpse: 40", "[skyhanni] profit for lapis corpse: 5"}) {
+			assertEq("Corpse profit filtered: " + line, true, ChatFilter.isCorpseProfitMessage(line));
+		}
+		assertEq("Corpse profit other corpse ignored", false,
+				ChatFilter.isCorpseProfitMessage("[SkyHanni] Profit for Diamond Corpse: 10"));
+		assertEq("Corpse profit prefixed line ignored", false,
+				ChatFilter.isCorpseProfitMessage("Guild > [Skyblocker] Corpse Profit: 10"));
+
+		// Mineshaft cooldown HUD trigger and 30s duration.
+		boolean oldMineshaft = Config.mineshaftHudEnabled;
+		double oldMineshaftScale = Config.mineshaftHudScale;
+		try {
+			Config.mineshaftHudEnabled = true;
+			Config.mineshaftHudScale = 9.0;
+			assertEq("Mineshaft HUD scale clamps high", 4.0, MineshaftHud.hudScale());
+			Config.mineshaftHudScale = 0.1;
+			assertEq("Mineshaft HUD scale clamps low", 0.4, MineshaftHud.hudScale());
+			assertEq("Glacite Mineshafts placeholder line detected", true,
+					VanguardParty.isGlaciteMineshaftEntryMessage("[rango] (usuario) entered Glacite Mineshafts"));
+			assertEq("Glacite Mineshafts ranked line detected", true,
+					VanguardParty.isGlaciteMineshaftEntryMessage("\u00A7b[MVP+] Steve entered Glacite Mineshafts"));
+			assertEq("Glacite Mineshafts guild fake ignored", false,
+					VanguardParty.isGlaciteMineshaftEntryMessage("Guild > [MVP+] Steve: entered Glacite Mineshafts"));
+			MineshaftHud.resetForTests();
+			assertEq("Mineshaft HUD idle", 0L, MineshaftHud.remainingMs(1_000L));
+			MineshaftHud.startAt(1_000L);
+			assertEq("Mineshaft HUD starts at 30s", 30_000L, MineshaftHud.remainingMs(1_000L));
+			assertEq("Mineshaft HUD ticks down", 1L, MineshaftHud.remainingMs(30_999L));
+			assertEq("Mineshaft HUD expires", 0L, MineshaftHud.remainingMs(31_000L));
+			VanguardParty.onDisconnect();
+			assertEq("Mineshaft HUD clears on disconnect", 0L, MineshaftHud.remainingMs(1_500L));
+		} finally {
+			MineshaftHud.resetForTests();
+			Config.mineshaftHudEnabled = oldMineshaft;
+			Config.mineshaftHudScale = oldMineshaftScale;
+		}
+
+		// M5: recent-line suppression is time-limited and ignores own name.
+		VanguardParty.resetRecentForTests();
+		long now = System.currentTimeMillis();
+		VanguardParty.rememberLineAtForTests("Steve entered the mineshaft!", now - 31_000L);
+		assertEq("M5 old mineshaft entry does not suppress", false, VanguardParty.hasRecentSuppressionMarker());
+		VanguardParty.resetRecentForTests();
+		VanguardParty.rememberLineAtForTests("Steve entered the mineshaft!", now);
+		assertEq("M5 recent other mineshaft entry suppresses", true, VanguardParty.hasRecentSuppressionMarker());
+		VanguardParty.resetRecentForTests();
+		Method otherEntry = VanguardParty.class.getDeclaredMethod("isOtherMineshaftEntryFor", String.class, String.class);
+		otherEntry.setAccessible(true);
+		assertEq("M5 own mineshaft entry ignored", false,
+				otherEntry.invoke(null, "ManaosMan entered the mineshaft!", "ManaosMan"));
+		assertEq("M5 other mineshaft entry kept", true,
+				otherEntry.invoke(null, "Steve entered the mineshaft!", "ManaosMan"));
+
+		// Configurable bridge bot: only messages from the configured bot are unwrapped.
+		String oldBot = Config.bridgeBotName;
+		String rs = String.valueOf((char) 0x00BB);
+		try {
+			Config.bridgeBotName = "GuildBridge";
+			String fromCustom = "Guild > [VIP] GuildBridge: [622]AltPlayer " + rs + " !inv";
+			assertEq("Bridge bot custom sender", "AltPlayer", VanguardParty.extractSender(fromCustom));
+			assertEq("Bridge bot custom content", "!inv", VanguardParty.extractContent(fromCustom));
+			String fromDefault = "Guild > [VIP] Kalihmortime [Staff]: [622]AltPlayer " + rs + " !inv";
+			assertEq("Bridge bot old default no longer unwrapped", "Kalihmortime",
+					VanguardParty.extractSender(fromDefault));
+			Config.bridgeBotName = "";
+			assertEq("Bridge bot blank falls back to default", "AltPlayer",
+					VanguardParty.extractSender("Guild > [VIP] Kalihmortime [Staff]: [622]AltPlayer " + rs + " !inv"));
+		} finally {
+			Config.bridgeBotName = oldBot;
+		}
+
+		// Ragnarock casting numbers and CANCELLED state.
+		boolean oldRag = Config.ragnarockEnabled;
+		try {
+			Config.ragnarockEnabled = true;
+			RagnarockHud.resetTimersForTests();
+			RagnarockHud.onActionbarAt("CASTING IN 3s", 1_000L);
+			assertEq("Ragnarock casting shows 3", 3, RagnarockHud.castingNumberForTests());
+			RagnarockHud.onActionbarAt("CASTING IN 2s", 2_000L);
+			assertEq("Ragnarock casting shows 2", 2, RagnarockHud.castingNumberForTests());
+			RagnarockHud.onActionbarAt("CASTING IN 1s", 3_000L);
+			assertEq("Ragnarock casting shows 1", 1, RagnarockHud.castingNumberForTests());
+			assertEq("Ragnarock cancelled line detected", true,
+					RagnarockHud.isCancelledMessage("Ragnarock was cancelled due to taking damage!"));
+			assertEq("Ragnarock cancelled line (US spelling)", true,
+					RagnarockHud.isCancelledMessage("Ragnarock was canceled due to taking damage!"));
+			assertEq("Ragnarock non-cancel line ignored", false, RagnarockHud.isCancelledMessage("Ragnarock ready!"));
+			RagnarockHud.onCancelledAt(4_000L);
+			assertEq("Ragnarock cancelled HUD lasts 3s", 7_000L, RagnarockHud.cancelledUntilMsForTests());
+			assertEq("Ragnarock cancel clears casting number", 0, RagnarockHud.castingNumberForTests());
+		} finally {
+			RagnarockHud.resetTimersForTests();
+			Config.ragnarockEnabled = oldRag;
+		}
+	}
+
+	private static Set<String> groupItemNames(String categoryEn, String groupEn) {
+		Set<String> names = new HashSet<>();
+		for (ItemCatalog.Category c : ItemCatalog.categories()) {
+			if (!categoryEn.equals(c.nameEn())) continue;
+			for (ItemCatalog.Group g : c.groups()) {
+				if (!groupEn.equals(g.nameEn())) continue;
+				for (ItemCatalog.Item it : g.items()) names.add(it.name());
+			}
+		}
+		return names;
+	}
+
+	private static void testHistoryFavoritesAtomicAndCorruption() throws Exception {
+		Field fileField = CoinHistory.class.getDeclaredField("file");
+		fileField.setAccessible(true);
+		Object oldFile = fileField.get(null);
+		Method load = CoinHistory.class.getDeclaredMethod("load");
+		load.setAccessible(true);
+		Path tmp = Files.createTempFile("manaos-history-fav", ".txt");
+		Path dir = tmp.getParent();
+		Set<Path> backupsBefore = listCorruptBackups(dir);
+		try {
+			fileField.set(null, tmp);
+			CoinHistory.clear(CoinHistory.Scope.TOTAL);
+			CoinHistory.record(true, "Shadow Fury", 0);
+			CoinHistory.record(true, "Shadow Fury", 0);
+			CoinHistory.record(true, "Ender Pearl", 0);
+			CoinHistory.record(true, "Warden Heart", 0);
+			assertEq("History order before favorite",
+					List.of("Shadow Fury", "Warden Heart", "Ender Pearl"),
+					entryNames(CoinHistory.list(CoinHistory.Scope.TOTAL)));
+			assertEq("History favorite toggled on", true, CoinHistory.toggleFavorite("Ender Pearl"));
+			assertEq("History favorites sorted to top",
+					List.of("Ender Pearl", "Shadow Fury", "Warden Heart"),
+					entryNames(CoinHistory.list(CoinHistory.Scope.TOTAL)));
+			String saved = Files.readString(tmp, StandardCharsets.UTF_8);
+			assertEq("History favorite persisted", true, saved.contains("#fav\tender pearl"));
+			assertEq("History temp file cleaned up", false,
+					Files.exists(tmp.resolveSibling(tmp.getFileName() + ".tmp")));
+			load.invoke(null);
+			assertEq("History favorite reloaded", true, CoinHistory.isFavorite("Ender Pearl"));
+			assertEq("History favorite order reloaded",
+					List.of("Ender Pearl", "Shadow Fury", "Warden Heart"),
+					entryNames(CoinHistory.list(CoinHistory.Scope.TOTAL)));
+			assertEq("History favorite toggled off", false, CoinHistory.toggleFavorite("Ender Pearl"));
+			load.invoke(null);
+			assertEq("History favorite removal persisted", false, CoinHistory.isFavorite("Ender Pearl"));
+			assertEq("History order after unfavorite",
+					List.of("Shadow Fury", "Warden Heart", "Ender Pearl"),
+					entryNames(CoinHistory.list(CoinHistory.Scope.TOTAL)));
+
+			byte[] corrupt = new byte[]{(byte) 0xFF, (byte) 0xFE, 0x00, 0x7B};
+			Files.write(tmp, corrupt);
+			load.invoke(null);
+			assertEq("Corrupt history not overwritten", true,
+					java.util.Arrays.equals(corrupt, Files.readAllBytes(tmp)));
+			Set<Path> backupsAfter = listCorruptBackups(dir);
+			backupsAfter.removeAll(backupsBefore);
+			assertEq("Corrupt history backed up", 1, backupsAfter.size());
+			if (!backupsAfter.isEmpty()) {
+				Path backup = backupsAfter.iterator().next();
+				assertEq("Corrupt history backup has bytes", true,
+						java.util.Arrays.equals(corrupt, Files.readAllBytes(backup)));
+			}
+			for (Path backup : backupsAfter) Files.deleteIfExists(backup);
+		} finally {
+			fileField.set(null, oldFile);
+			for (Path backup : listCorruptBackups(dir)) {
+				if (!backupsBefore.contains(backup)) {
+					try { Files.deleteIfExists(backup); } catch (Exception ignored) {}
+				}
+			}
+			try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
+		}
+	}
+
+	private static List<String> entryNames(List<CoinHistory.Entry> entries) {
+		List<String> out = new ArrayList<>();
+		for (CoinHistory.Entry e : entries) out.add(e.name());
+		return out;
+	}
+
+	private static Set<Path> listCorruptBackups(Path dir) throws Exception {
+		Set<Path> out = new HashSet<>();
+		try (java.util.stream.Stream<Path> stream = Files.list(dir)) {
+			stream.filter(p -> p.getFileName().toString().startsWith("history-corrupt-"))
+					.forEach(out::add);
+		}
+		return out;
+	}
+
 	private static double round2(double value) {
 		return Math.round(value * 100.0) / 100.0;
 	}
@@ -588,9 +833,10 @@ public final class CatalogPersistenceTest {
 		int oldRagVolume = Config.ragnarockVolumePercent;
 		boolean oldRagMage = Config.ragnarockMageEnabled;
 		int oldRagMageLevel = Config.ragnarockMageLevel;
-		boolean oldVoidEnabled = Config.voidgloomHudEnabled;
-		double oldVoidScale = Config.voidgloomHudScale;
-		int oldVoidX = Config.voidgloomHudX, oldVoidY = Config.voidgloomHudY;
+		boolean oldMineshaftHud = Config.mineshaftHudEnabled;
+		double oldMineshaftScale = Config.mineshaftHudScale;
+		int oldMineshaftX = Config.mineshaftHudX, oldMineshaftY = Config.mineshaftHudY;
+		String oldBridgeBot = Config.bridgeBotName;
 		Set<String> oldDisabled = new HashSet<>(Config.disabledItems);
 
 		Path tmp = Files.createTempFile("manaos-config-test", ".txt");
@@ -632,10 +878,11 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockMageEnabled = true;
 			Config.ragnarockMageLevel = 37;
 			Config.ragnarockMuteDefaultHowl = true;
-			Config.voidgloomHudEnabled = false;
-			Config.voidgloomHudScale = 2.25;
-			Config.voidgloomHudX = 77;
-			Config.voidgloomHudY = 88;
+			Config.mineshaftHudEnabled = false;
+			Config.mineshaftHudScale = 2.25;
+			Config.mineshaftHudX = 77;
+			Config.mineshaftHudY = 88;
+			Config.bridgeBotName = "GuildBridge";
 			Config.save();
 
 			String saved = Files.readString(tmp, StandardCharsets.UTF_8);
@@ -662,9 +909,10 @@ public final class CatalogPersistenceTest {
 			assertEq("saved has ragnarock mage", true,
 					saved.contains("ragnarockMageEnabled=true") && saved.contains("ragnarockMageLevel=37"));
 			assertEq("saved has ragnarock mute howl", true, saved.contains("ragnarockMuteDefaultHowl=true"));
-			assertEq("saved has voidgloom hud", true,
-					saved.contains("voidgloomHudEnabled=false") && saved.contains("voidgloomHudScale=2.25")
-							&& saved.contains("voidgloomHudX=77") && saved.contains("voidgloomHudY=88"));
+			assertEq("saved has mineshaft hud", true,
+					saved.contains("mineshaftHudEnabled=false") && saved.contains("mineshaftHudScale=2.25")
+							&& saved.contains("mineshaftHudX=77") && saved.contains("mineshaftHudY=88"));
+			assertEq("saved has bridge bot", true, saved.contains("bridgeBotName=GuildBridge"));
 
 			Config.enabled = true;
 			Config.partyAnnounce = true;
@@ -699,10 +947,11 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockMageEnabled = false;
 			Config.ragnarockMageLevel = 50;
 			Config.ragnarockMuteDefaultHowl = false;
-			Config.voidgloomHudEnabled = true;
-			Config.voidgloomHudScale = 1.0;
-			Config.voidgloomHudX = -1;
-			Config.voidgloomHudY = -1;
+			Config.mineshaftHudEnabled = true;
+			Config.mineshaftHudScale = 1.0;
+			Config.mineshaftHudX = -1;
+			Config.mineshaftHudY = -1;
+			Config.bridgeBotName = "Kalihmortime";
 			Config.load();
 
 			assertEq("loaded enabled", false, Config.enabled);
@@ -742,10 +991,11 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded ragnarock mage", true, Config.ragnarockMageEnabled);
 			assertEq("loaded ragnarock mage level", 37, Config.ragnarockMageLevel);
 			assertEq("loaded ragnarock mute howl", true, Config.ragnarockMuteDefaultHowl);
-			assertEq("loaded voidgloom hud", false, Config.voidgloomHudEnabled);
-			assertEq("loaded voidgloom scale", 2.25, Config.voidgloomHudScale);
-			assertEq("loaded voidgloom x", 77, Config.voidgloomHudX);
-			assertEq("loaded voidgloom y", 88, Config.voidgloomHudY);
+			assertEq("loaded mineshaft hud", false, Config.mineshaftHudEnabled);
+			assertEq("loaded mineshaft scale", 2.25, Config.mineshaftHudScale);
+			assertEq("loaded mineshaft x", 77, Config.mineshaftHudX);
+			assertEq("loaded mineshaft y", 88, Config.mineshaftHudY);
+			assertEq("loaded bridge bot", "GuildBridge", Config.bridgeBotName);
 		} finally {
 			fileField.set(null, oldFile);
 			Config.enabled = oldEnabled;
@@ -782,10 +1032,11 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockVolumePercent = oldRagVolume;
 			Config.ragnarockMageEnabled = oldRagMage;
 			Config.ragnarockMageLevel = oldRagMageLevel;
-			Config.voidgloomHudEnabled = oldVoidEnabled;
-			Config.voidgloomHudScale = oldVoidScale;
-			Config.voidgloomHudX = oldVoidX;
-			Config.voidgloomHudY = oldVoidY;
+			Config.mineshaftHudEnabled = oldMineshaftHud;
+			Config.mineshaftHudScale = oldMineshaftScale;
+			Config.mineshaftHudX = oldMineshaftX;
+			Config.mineshaftHudY = oldMineshaftY;
+			Config.bridgeBotName = oldBridgeBot;
 			try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
 		}
 	}

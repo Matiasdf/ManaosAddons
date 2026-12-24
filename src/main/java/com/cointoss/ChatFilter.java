@@ -60,6 +60,20 @@ public final class ChatFilter {
 	private record PendingFollowup(boolean win, Component original, long receivedAt) {}
 	private static final List<PendingFollowup> PENDING_FOLLOWUPS = new ArrayList<>();
 
+	/**
+	 * Corpse profit lines from popular SkyBlock mods are held briefly and hidden
+	 * only if a coinflip animation is about to roll (so they cannot spoil the result).
+	 */
+	private static final long CORPSE_PROFIT_HOLD_MS = 400L;
+	private record PendingCorpseProfit(Component original, long receivedAt) {}
+	private static final List<PendingCorpseProfit> PENDING_CORPSE_PROFITS = new ArrayList<>();
+
+	private static final Pattern SKYBLOCKER_CORPSE_PROFIT = Pattern.compile(
+			"^\\[Skyblocker\\]\\s*Corpse Profit\\s*:.*$", Pattern.CASE_INSENSITIVE);
+	private static final Pattern SKYHANNI_CORPSE_PROFIT = Pattern.compile(
+			"^\\[SkyHanni\\]\\s*Profit for\\s+(?:Lapis|Umber|Tungsten|Vanguard)\\s+Corpse\\s*:.*$",
+			Pattern.CASE_INSENSITIVE);
+
 	/** A coinflip of ours that the mod accepted (animation queued). */
 	private record OwnCoin(boolean win, long at) {}
 	private static final List<OwnCoin> OWN_COINS = new ArrayList<>();
@@ -118,6 +132,15 @@ public final class ChatFilter {
 				return false;
 			}
 
+			// Hide [Skyblocker]/[SkyHanni] corpse profit lines only while a coinflip
+			// animation may roll; if no animation triggers they are replayed to chat.
+			if (Config.enabled && isCorpseProfitMessage(plain)) {
+				synchronized (PENDING_CORPSE_PROFITS) {
+					PENDING_CORPSE_PROFITS.add(new PendingCorpseProfit(message.copy(), System.currentTimeMillis()));
+				}
+				return false;
+			}
+
 			// Ignore the exact message we replayed locally after landing (prevents re-trigger loop).
 			if (isRecentlyReplayed(plain)) {
 				return true;
@@ -156,13 +179,21 @@ public final class ChatFilter {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			flushPendingFollowups();
 			flushIfReady();
+			flushPendingCorpseProfits();
 			flushAnnouncementsIfReady();
 		});
 	}
 
-	/** Clears any queued (not-yet-played) detected results. */
+	/**
+	 * Returns every queued/hidden message back to chat before clearing, so stopping
+	 * the effects never swallows results that were already detected.
+	 */
 	public static void clearPending() {
+		List<Component> toReplay = new ArrayList<>();
 		synchronized (PENDING) {
+			for (Result r : PENDING) {
+				if (r.originalMessage() != null) toReplay.add(r.originalMessage());
+			}
 			PENDING.clear();
 			flushAt = 0L;
 		}
@@ -173,17 +204,19 @@ public final class ChatFilter {
 			OWN_COINS.clear();
 		}
 		// Don't swallow other players' held follow-up lines when effects are stopped.
-		List<Component> held = null;
 		synchronized (PENDING_FOLLOWUPS) {
-			if (!PENDING_FOLLOWUPS.isEmpty()) {
-				held = new ArrayList<>();
-				for (PendingFollowup f : PENDING_FOLLOWUPS) held.add(f.original());
-				PENDING_FOLLOWUPS.clear();
+			for (PendingFollowup f : PENDING_FOLLOWUPS) {
+				if (f.original() != null) toReplay.add(f.original());
 			}
+			PENDING_FOLLOWUPS.clear();
 		}
-		if (held != null) {
-			for (Component c : held) replayToChat(c);
+		synchronized (PENDING_CORPSE_PROFITS) {
+			for (PendingCorpseProfit p : PENDING_CORPSE_PROFITS) {
+				if (p.original() != null) toReplay.add(p.original());
+			}
+			PENDING_CORPSE_PROFITS.clear();
 		}
+		for (Component c : toReplay) replayToChat(c);
 	}
 
 	/** Records an own coinflip that the mod accepted for animation. */
@@ -245,6 +278,54 @@ public final class ChatFilter {
 		for (Component c : toReplay) {
 			replayToChat(c);
 		}
+	}
+
+	/** Replays held corpse-profit lines unless a coinflip animation is rolling or near. */
+	private static void flushPendingCorpseProfits() {
+		List<Component> toReplay = null;
+		long now = System.currentTimeMillis();
+		synchronized (PENDING_CORPSE_PROFITS) {
+			if (PENDING_CORPSE_PROFITS.isEmpty()) return;
+			for (int i = PENDING_CORPSE_PROFITS.size() - 1; i >= 0; i--) {
+				PendingCorpseProfit p = PENDING_CORPSE_PROFITS.get(i);
+				if (now - p.receivedAt() > 5000L) {
+					PENDING_CORPSE_PROFITS.remove(i);
+					continue;
+				}
+				if (now - p.receivedAt() < CORPSE_PROFIT_HOLD_MS) continue;
+				PENDING_CORPSE_PROFITS.remove(i);
+				if (wouldSpoilCoinFlip()) continue;
+				if (toReplay == null) toReplay = new ArrayList<>();
+				toReplay.add(0, p.original());
+			}
+		}
+		if (toReplay == null) return;
+		for (Component c : toReplay) replayToChat(c);
+	}
+
+	/** True while a coinflip is animating, queued, or was just detected. */
+	private static boolean wouldSpoilCoinFlip() {
+		if (CoinFlipOverlay.INSTANCE.isBusy()) return true;
+		if (CoinFlipOverlay.INSTANCE.isNearCoinEvent(2000L)) return true;
+		synchronized (PENDING) {
+			if (!PENDING.isEmpty()) return true;
+		}
+		long now = System.currentTimeMillis();
+		synchronized (OWN_COINS) {
+			for (OwnCoin c : OWN_COINS) {
+				if (now - c.at() <= OWN_COIN_LOOKBACK_MS) return true;
+			}
+		}
+		return false;
+	}
+
+	/** True for Skyblocker/SkyHanni corpse profit result lines. */
+	static boolean isCorpseProfitMessage(String plain) {
+		if (plain == null) return false;
+		String s = stripFormattingCodes(plain).replace('\u00A0', ' ').trim();
+		if (s.isEmpty()) return false;
+		return SKYBLOCKER_CORPSE_PROFIT.matcher(s).matches()
+				|| SKYHANNI_CORPSE_PROFIT.matcher(s).matches();
 	}
 
 	private static boolean isKnownItem(String itemName) {
@@ -547,7 +628,14 @@ public final class ChatFilter {
 	}
 
 	private static boolean matches(String plain, String marker) {
-		return plain != null && plain.toLowerCase(Locale.ROOT).contains(marker.toLowerCase(Locale.ROOT));
+		if (plain == null || marker == null) return false;
+		String s = stripFormattingCodes(plain)
+				.replace('\u00A0', ' ')
+				.replaceAll("[\\p{Cntrl}&&[^\\r\\n\\t]]", "")
+				.replaceAll("\\s+", " ")
+				.trim()
+				.toLowerCase(Locale.ROOT);
+		return s.startsWith(marker.toLowerCase(Locale.ROOT));
 	}
 
 	/**
@@ -628,20 +716,20 @@ public final class ChatFilter {
 		return text == null ? "" : text.replaceAll("(?i)(?:\u00A7|&)[0-9a-fk-or]", "");
 	}
 
-	/** "Miraculously, this item was DOUBLED!" (any wording with miraculously/miracle + doubled). */
+	/** "Miraculously, this item was DOUBLED!" (must start with a miraculously/miracle prefix). */
 	static boolean isMiraculouslyDoubledFollowup(String plain) {
 		String s = normalizeFollowup(plain);
 		if (s.isEmpty()) return false;
-		boolean miracle = s.contains("miraculously") || s.contains("miraculous") || s.contains("miracle");
+		boolean miracle = s.startsWith("miraculously") || s.startsWith("miraculous") || s.startsWith("miracle");
 		boolean doubled = s.contains("doubled") || s.contains("duplicated");
 		return miracle && doubled;
 	}
 
-	/** "Tragically, this item was DELETED!" (any wording with tragically/tragic + deleted/lost). */
+	/** "Tragically, this item was DELETED!" (must start with a tragically/tragic prefix). */
 	static boolean isTragicallyDeletedFollowup(String plain) {
 		String s = normalizeFollowup(plain);
 		if (s.isEmpty()) return false;
-		boolean tragic = s.contains("tragically") || s.contains("tragic") || s.contains("tragedy");
+		boolean tragic = s.startsWith("tragically") || s.startsWith("tragic") || s.startsWith("tragedy");
 		boolean deleted = s.contains("deleted") || s.contains("deletion") || s.contains("was lost") || s.contains("lost");
 		return tragic && deleted;
 	}
@@ -713,7 +801,9 @@ public final class ChatFilter {
 	 * Also handles pets like "[Lvl 1] Enderman" / "[Lvl 1] Ender Dragon".
 	 */
 	static String extractItemName(String plain, String marker, Component originalMessage) {
-		String rest = plain.substring(plain.indexOf(marker) + marker.length()).trim();
+		int markerIndex = plain.toLowerCase(Locale.ROOT).indexOf(marker.toLowerCase(Locale.ROOT));
+		if (markerIndex < 0) return "item";
+		String rest = plain.substring(markerIndex + marker.length()).trim();
 
 		// Remove "You just DOUBLED a" / "You just DELETED an" without relying
 		// on the article, so names that contain " a " (Fire in a Bottle) work.
@@ -730,29 +820,63 @@ public final class ChatFilter {
 		rest = rest.replaceAll("[\u00A7&][0-9a-fA-Fk-oK-OrR]", "").trim();
 		// Strip pet level prefix: "[Lvl 1] Enderman" / "[Lvl 100] Legendary Bal"
 		rest = rest.replaceFirst("(?i)^\\[\\s*lvl\\s*\\d+\\s*\\]\\s*", "").trim();
+
+		// Detect full pet/drop names BEFORE stripping rarity or " Pet": these are
+		// distinct catalog entries ("Spirit Pet", "Guardian Pet", "Epic Combat EXP
+		// Boost", "Epic Fishing EXP Boost", "Hazmat Enderman") and must not collapse
+		// to "Spirit", "Guardian", "Combat EXP Boost" or "Enderman".
+		String protectedName = protectedFullItemName(rest);
+		if (protectedName != null) return protectedName;
+
 		// Strip leading rarity words Hypixel may include for pets/items in chat
 		rest = rest.replaceFirst("(?i)^(?:common|uncommon|rare|epic|legendary|mythic|divine|special|very\\s+special)\\s+", "").trim();
+		protectedName = protectedFullItemName(rest);
+		if (protectedName != null) return protectedName;
+
+		// Generic: strip trailing " Pet" for pet drops so menu/history key stays clean.
+		String withoutPet = rest;
+		if (withoutPet.endsWith(" Pet")) {
+			String noPet = withoutPet.substring(0, withoutPet.length() - 4).trim();
+			if (!noPet.isEmpty()) withoutPet = noPet;
+		}
+		protectedName = protectedFullItemName(withoutPet);
+		if (protectedName != null) return protectedName;
 
 		// Normalize pet display names: keep menu/chat simple (no [Lvl], no rarity shown).
-		String norm = baseName(rest).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+		String norm = baseName(withoutPet).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
 		if (norm.equals("ender dragon") || norm.endsWith(" ender dragon")) {
 			// Epic and Legendary look identical in plain chat; only the name colour differs.
 			rest = PetRarity.enderDragonName(findPetNameColor(originalMessage));
-		}
-		if (norm.equals("enderman") || norm.endsWith(" enderman")) rest = "Enderman";
-		if (norm.equals("bal") || norm.endsWith(" bal")) rest = "Bal";
-		if (norm.equals("megalodon pet") || norm.equals("megalodon") || norm.endsWith(" megalodon")) rest = "Megalodon";
-		if (norm.equals("hound pet") || norm.equals("hound") || norm.endsWith(" hound")) rest = "Hound";
-		// Generic: strip trailing " Pet" for pet drops so menu/history key stays clean.
-		if (rest.endsWith(" Pet")) {
-			String noPet = rest.substring(0, rest.length() - 4).trim();
-			if (!noPet.isEmpty()) rest = noPet;
+		} else if (norm.equals("enderman")) {
+			rest = "Enderman";
+		} else if (norm.equals("bal")) {
+			rest = "Bal";
+		} else if (norm.equals("megalodon")) {
+			rest = "Megalodon";
+		} else if (norm.equals("hound")) {
+			rest = "Hound";
+		} else {
+			rest = withoutPet;
 		}
 
 		// Enchanted books are always shown without the "Enchanted Book (...)" wrapper.
 		rest = ItemNames.unwrapEnchantedBook(rest);
 
 		return rest.isEmpty() ? "item" : rest;
+	}
+
+	/** Maps protected full names that must survive rarity/" Pet" cleanup untouched. */
+	private static String protectedFullItemName(String value) {
+		String norm = value == null ? "" : value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+		if (norm.isEmpty()) return null;
+		return switch (norm) {
+			case "spirit pet" -> "Spirit Pet";
+			case "guardian pet" -> "Guardian Pet";
+			case "epic combat exp boost", "combat exp boost" -> "Epic Combat EXP Boost";
+			case "epic fishing exp boost", "fishing exp boost" -> "Epic Fishing EXP Boost";
+			case "hazmat enderman" -> "Hazmat Enderman";
+			default -> null;
+		};
 	}
 
 	/**
@@ -824,42 +948,6 @@ public final class ChatFilter {
 			}, Style.EMPTY);
 		}
 		return found[0];
-	}
-
-	/**
-	 * Builds a simulated Hypixel coin-toss chat message with proper Minecraft colours
-	 * and feeds it through the real ALLOW_GAME chat listener for easy in-game testing.
-	 */
-	public static void sendTestMessage(Component message) {
-		if (message == null) return;
-		boolean show = ClientReceiveMessageEvents.ALLOW_GAME.invoker().allowReceiveGameMessage(message, false);
-		if (show) {
-			Minecraft client = Minecraft.getInstance();
-			if (client != null && client.gui != null) {
-				client.gui.chatListener().handleSystemMessage(message, false);
-			}
-		}
-	}
-
-	/** Builds a coloured test message for a pet or item coin-toss result. */
-	public static Component buildTestMessage(boolean win, String itemName, ChatFormatting itemColor, boolean withPetLevel) {
-		MutableComponent out = Component.empty();
-		if (win) {
-			out.append(Component.literal("JACKPOT!").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD));
-			out.append(Component.literal(" You just ").withStyle(ChatFormatting.YELLOW));
-			out.append(Component.literal("DOUBLED").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD));
-			out.append(Component.literal(" a ").withStyle(ChatFormatting.YELLOW));
-		} else {
-			out.append(Component.literal("WOMP WOMP!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
-			out.append(Component.literal(" You just ").withStyle(ChatFormatting.YELLOW));
-			out.append(Component.literal("DELETED").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
-			out.append(Component.literal(" a ").withStyle(ChatFormatting.YELLOW));
-		}
-		if (withPetLevel) {
-			out.append(Component.literal("[Lvl 1] ").withStyle(ChatFormatting.DARK_GRAY));
-		}
-		out.append(Component.literal(itemName).withStyle(itemColor));
-		return out;
 	}
 
 	private static int extractQuantity(String item) {
