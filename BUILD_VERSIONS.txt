@@ -1,8 +1,8 @@
-ManaosAddons 1.1.5 (jar único)
+ManaosAddons 1.1.6 (jar único)
 
 - El mod está configurado para ser compatible con Minecraft 26.2 y 26.3 (fabric.mod.json: minecraft >=26.2 <=26.3).
 - Compilación por defecto (26.2): .\gradlew.bat build
 - Si quieres compilar apuntando a 26.3 explícitamente:
   .\gradlew.bat -Pminecraft_version=26.3 -Pfabric_api_version=0.161.0+26.3 build
 
-JAR generado: build\libs\ManaosAddons-1.1.5.jar
+JAR generado: build\libs\ManaosAddons-1.1.6.jar

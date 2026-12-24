@@ -18,7 +18,7 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 ## Installation
 
 1. Install Fabric for your Minecraft version (26.2 or 26.3) from the launcher.
-2. Copy `ManaosAddons-1.1.5.jar` and the matching Fabric API jar into `%APPDATA%\.minecraft\mods`.
+2. Copy `ManaosAddons-1.1.6.jar` and the matching Fabric API jar into `%APPDATA%\.minecraft\mods`.
 3. Launch the game with the Fabric 26.2 or 26.3 profile.
 
 ## Features
@@ -127,7 +127,7 @@ You need **JDK 25 or higher** (the build targets Java 25).
 gradlew.bat build
 ```
 
-The jar is generated at `build/libs/ManaosAddons-1.1.5.jar`.
+The jar is generated at `build/libs/ManaosAddons-1.1.6.jar`.
 
 For an automatic preview (launches the client, enters a world, and simulates a
 3-result burst every 20 seconds, without sending anything to the server):

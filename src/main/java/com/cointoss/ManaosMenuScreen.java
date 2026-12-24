@@ -9,6 +9,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 public final class ManaosMenuScreen extends Screen {
 	private final Screen parent;
@@ -65,6 +66,12 @@ public final class ManaosMenuScreen extends Screen {
 	private static final int PANEL_SOFT = 0xFF17191D;
 	private static final int TEXT = 0xFFEAEAEA;
 	private static final int MUTED = 0xFF9A9A9A;
+	private static final Identifier STAR_FULL_TEXTURE =
+			Identifier.fromNamespaceAndPath(CoinTossClient.MOD_ID, "textures/gui/estrellallena.png");
+	private static final Identifier STAR_EMPTY_TEXTURE =
+			Identifier.fromNamespaceAndPath(CoinTossClient.MOD_ID, "textures/gui/estrellavacia.png");
+	private static final int STAR_TEX_SIZE = 9;
+	private static final int STAR_DRAW_SIZE = 9;
 
 	public ManaosMenuScreen(Screen parent) {
 		this(parent, Config.lastMenuTab);
@@ -629,7 +636,7 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, y + 192, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
 		// Idioma/Language justo debajo de Info
 		drawTab(graphics, x + 8, y + 216, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
-		Paint.text(graphics, this.font, "v1.1.5", x + 12, y + MENU_H - 12, MUTED, false, 0);
+		Paint.text(graphics, this.font, "v1.1.6", x + 12, y + MENU_H - 12, MUTED, false, 0);
 
 		// Header/content area
 		int cx = x + SIDEBAR_W + PAD;
@@ -973,12 +980,11 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				Paint.text(g, this.font, countLabel, x + 7, ry + 3, 0xFFFFFFFF, true, 0xAA000000);
 				historyRowNames.add(e.name());
 				int idxRow = historyRowNames.size() - 1;
-				int countW = this.font.width(countLabel);
-				int starCx = x + 7 + Math.round(countW / 2f);
-				int starCy = ry + 18;
-				drawStar(g, starCx, starCy, CoinHistory.isFavorite(e.name()), 5.2f);
+				int starX = x + 8;
+				int starY = ry + 14;
+				drawStar(g, starX, starY, CoinHistory.isFavorite(e.name()));
 				// Added before the copy-row hitbox so the star wins when clicked.
-				clicks.add(new Rect(starCx - 6, ry + 12, 12, 13, 180 + idxRow));
+				clicks.add(new Rect(starX - 2, starY - 2, STAR_DRAW_SIZE + 4, STAR_DRAW_SIZE + 4, 180 + idxRow));
 
 				int nameX = x + 38;
 				int nameMax = w - (showControls ? 56 : 46);
@@ -1046,13 +1052,13 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		int navY = my() + MENU_H - 18 - 10;
 		int searchBoxW = 156;
 		if (historySearchBox != null) {
-			historySearchBox.setX(x + 18);
+			historySearchBox.setX(x + 20);
 			historySearchBox.setY(navY + 1);
 			historySearchBox.setWidth(searchBoxW);
 			historySearchBox.setHeight(16);
 			historySearchBox.setVisible(true);
 		}
-		drawSearchIcon(g, x + 10, navY + 8, 0xFFD8C8FF);
+		drawSearchIcon(g, x + 12, navY + 8, 0xFFD8C8FF);
 		if (pendingDeleteHistoryName == null && pendingPlusDupName == null && pendingMinusDupName == null && pendingPlusDelName == null && pendingMinusDelName == null && !confirmClearHistory) {
 			String clearLabel = I18n.deleteAll();
 			int clearW = Math.max(84, this.font.width(clearLabel) + 14);
@@ -1103,48 +1109,11 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		return best == null ? List.of(text) : best;
 	}
 
-	/** Draws a small five-pointed yellow star (filled = favorite, outline = not favorite). */
-	private static void drawStar(GuiGraphicsExtractor g, float cx, float cy, boolean filled, float radius) {
-		if (filled) {
-			fillStar(g, cx, cy, radius, 0xFFFFD84A);
-		} else {
-			fillStar(g, cx, cy, radius, 0xFFFFD84A);
-			fillStar(g, cx, cy, radius * 0.60f, PANEL);
-		}
-	}
-
-	private static void fillStar(GuiGraphicsExtractor g, float cx, float cy, float radius, int color) {
-		float inner = radius * 0.45f;
-		double[] xs = new double[10];
-		double[] ys = new double[10];
-		for (int i = 0; i < 10; i++) {
-			double ang = -Math.PI / 2.0 + i * Math.PI / 5.0;
-			double r = (i & 1) == 0 ? radius : inner;
-			xs[i] = cx + Math.cos(ang) * r;
-			ys[i] = cy + Math.sin(ang) * r;
-		}
-		int minX = (int) Math.floor(cx - radius - 1);
-		int maxX = (int) Math.ceil(cx + radius + 1);
-		int minY = (int) Math.floor(cy - radius - 1);
-		int maxY = (int) Math.ceil(cy + radius + 1);
-		for (int py = minY; py <= maxY; py++) {
-			for (int px = minX; px <= maxX; px++) {
-				if (pointInPolygon(px + 0.5, py + 0.5, xs, ys)) {
-					g.fill(px, py, px + 1, py + 1, color);
-				}
-			}
-		}
-	}
-
-	private static boolean pointInPolygon(double x, double y, double[] xs, double[] ys) {
-		boolean inside = false;
-		int n = xs.length;
-		for (int i = 0, j = n - 1; i < n; j = i++) {
-			boolean crosses = ((ys[i] > y) != (ys[j] > y))
-					&& (x < (xs[j] - xs[i]) * (y - ys[i]) / (ys[j] - ys[i]) + xs[i]);
-			if (crosses) inside = !inside;
-		}
-		return inside;
+	/** Draws the favorite star texture (full = favorite, empty = not favorite). */
+	private static void drawStar(GuiGraphicsExtractor g, int x, int y, boolean filled) {
+		RenderCompat.blit(g, filled ? STAR_FULL_TEXTURE : STAR_EMPTY_TEXTURE,
+				x, y, 0f, 0f, STAR_DRAW_SIZE, STAR_DRAW_SIZE,
+				STAR_TEX_SIZE, STAR_TEX_SIZE, STAR_TEX_SIZE, STAR_TEX_SIZE, 0xFFFFFFFF);
 	}
 
 	private static boolean hasShiftDown() {
@@ -1195,14 +1164,14 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		int searchX = x;
 		int searchBoxW = 156;
 		if (dropsSearchBox != null) {
-			dropsSearchBox.setX(searchX + 18);
+			dropsSearchBox.setX(searchX + 20);
 			dropsSearchBox.setY(bottomRowY + 1);
 			dropsSearchBox.setWidth(searchBoxW);
 			dropsSearchBox.setHeight(16);
 			dropsSearchBox.setVisible(true);
 		}
 		// Magnifier: centered with the search box (horizontally nudged right) and aligned with its text.
-		drawSearchIcon(g, searchX + 10, bottomRowY + 8, 0xFFD8C8FF);
+		drawSearchIcon(g, searchX + 12, bottomRowY + 8, 0xFFD8C8FF);
 
 		if (cats.isEmpty()) { visibleDrops.clear(); return; }
 		dropsCat = Math.max(0, Math.min(dropsCat, cats.size() - 1));
@@ -1284,7 +1253,7 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 
 		// Bottom info to the right of the search field (search stays bottom-left, aligned with Close).
 		String info = I18n.searchResults(from, to, items.size());
-		int infoX = searchX + 18 + searchBoxW + 10;
+		int infoX = searchX + 20 + searchBoxW + 10;
 		int closeW = Math.max(68, this.font.width(I18n.close()) + 16);
 		int infoRight = x + w - closeW - 8;
 		int infoMax = Math.max(10, infoRight - infoX);
@@ -1332,8 +1301,8 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		drawRound(g, cx, cy, cb, cb, on ? 0xFF2E6A36 : 0xFF202226);
 		drawOutline(g, cx, cy, cb, cb, on ? 0xFF7FE07F : 0xFF555555);
 		if (on) {
-			// Small checkmark-like mark (verified style)
-			Paint.text(g, this.font, "âœ”", cx + 1, cy + 0, 0xFFDFFFE0, false, 0);
+			// Verified checkmark (Unicode escape keeps the source encoding-safe).
+			Paint.text(g, this.font, "\u2714", cx + 1, cy + 0, 0xFFDFFFE0, false, 0);
 		}
 		int nameX = cx + cb + 8;
 		String src = (source == null) ? "" : source;

@@ -44,7 +44,7 @@ public final class I18n {
 	public static String modEnabled() { return tr("50/50 activado", "50/50 enabled"); }
 	public static String modEnabledDesc() { return tr("Solo activa/desactiva la detección y animación del 50/50 (no afecta a Mineshaft, Ragnarock, Boop...)", "Only enables/disables 50/50 detection and animation (does not affect Mineshaft, Ragnarock, Boop...)"); }
 	public static String femmeSoule() { return "Femme Soule Mode"; }
-	public static String femmeSouleDesc() { return "me obligaron a hacer esta setting"; }
+	public static String femmeSouleDesc() { return tr("me obligaron a hacer esta setting", "they forced me to make this setting"); }
 	public static String partyAnnounce() { return tr("Anunciar en party", "Announce in party"); }
 	public static String partyAnnounceDesc() { return tr("Envía /pc con el resultado del 50/50", "Sends /pc with the 50/50 result"); }
 	public static String guildAnnounce() { return tr("Anunciar en guild", "Announce in guild"); }

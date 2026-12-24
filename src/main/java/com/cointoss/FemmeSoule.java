@@ -36,29 +36,25 @@ import net.minecraft.util.ARGB;
  *
  * <p>On every coin win a larger animated character spawns at the fixed spot directly
  * left of the coin (mirroring the queue position on the right), with a bright flashy
- * spawn effect and a random GIF. After the spawn animation it floats in a random
- * direction and bounces off the screen edges. On a loss every character freezes for
- * two seconds, switches to the drunken goddess GIF, shows the serious face while
- * stationary, and then explodes one by one with a creeper explosion sound.
+ * spawn effect and spawns the four GIFs in order (femme1 → femme2 → femme3 → femme4).
+ * After the spawn animation it floats in a random direction and bounces off the
+ * screen edges. On a loss every character freezes for two seconds, switches to the
+ * femmeo_o GIF, and then explodes one by one with a creeper explosion sound.
  */
 public final class FemmeSoule implements HudElement {
 	public static final FemmeSoule INSTANCE = new FemmeSoule();
 
 	private static final String GUI = "/assets/cointoss/textures/gui/";
-	// Five spawn entries: the four GIFs from Downloads plus the bundled femme.gif.
-	// The bundled and downloaded femme.gif are the same picture, so listing it last
-	// also gives it the same weight as the other files in the random pick.
+	// Four spawn entries (always spawned in this order) plus the loss GIF.
 	private static final String[] ALL_GIF_RESOURCES = {
-			GUI + "femme.gif",
+			GUI + "femme1.gif",
 			GUI + "femme2.gif",
+			GUI + "femme3.gif",
 			GUI + "femme4.gif",
-			GUI + "femme4-nobg.gif",
-			GUI + "femme.gif",
-			GUI + "drunken-goddess-reflux-femme-soule-nobg.gif"
+			GUI + "femmeo_o.gif"
 	};
-	private static final int SPAWN_GIF_COUNT = 5;
-	private static final int DRUNKEN_GIF_INDEX = 5;
-	private static final String SERIOUS_RESOURCE = GUI + "femme_serious.png";
+	private static final int SPAWN_GIF_COUNT = 4;
+	private static final int FEMME_O_O_INDEX = 4;
 
 	// Fixed spawn spot: immediately to the left of the coin (same place every win).
 	private static final float COIN_CENTER_X_FRACTION = 0.5f;
@@ -110,10 +106,7 @@ public final class FemmeSoule implements HudElement {
 	private static boolean decodeAttempted;
 	// Default (first) GIF dimensions/frames, kept for the offline tests.
 	private static GifData defaultGif;
-	private static boolean seriousAttempted;
-	private static Identifier seriousTexture;
-	private static int seriousWidth = 498;
-	private static int seriousHeight = 448;
+	private static int nextSpawnGifIndex = 0;
 
 	private FemmeSoule() {}
 
@@ -130,6 +123,7 @@ public final class FemmeSoule implements HudElement {
 		synchronized (CHARACTERS) {
 			CHARACTERS.clear();
 			lastFrameNanos = 0L;
+			nextSpawnGifIndex = 0;
 		}
 	}
 
@@ -147,7 +141,8 @@ public final class FemmeSoule implements HudElement {
 				Character c = new Character();
 				c.spawnAt = now;
 				c.animMs = 0L;
-				c.gifIndex = RANDOM.nextInt(SPAWN_GIF_COUNT);
+				c.gifIndex = nextSpawnGifIndex % SPAWN_GIF_COUNT;
+				nextSpawnGifIndex = (nextSpawnGifIndex + 1) % SPAWN_GIF_COUNT;
 				c.explodeSeed = RANDOM.nextInt(100_000);
 				CHARACTERS.add(c);
 				spawned = true;
@@ -159,7 +154,7 @@ public final class FemmeSoule implements HudElement {
 					c.frozenUntil = freezeEnd;
 					c.explodeAt = freezeEnd + index * EXPLODE_STAGGER_MS;
 					c.moving = false;
-					c.gifIndex = DRUNKEN_GIF_INDEX;
+					c.gifIndex = FEMME_O_O_INDEX;
 					c.animMs = 0L;
 					c.explosionSoundPlayed = false;
 					index++;
@@ -294,29 +289,17 @@ public final class FemmeSoule implements HudElement {
 					+ 0.08f * (float) Math.sin(p * Math.PI * 2.5f) * (1f - p);
 		}
 
-		boolean frozenLoss = c.explodeAt > 0L && now < c.explodeAt;
-		// While frozen/stationary after a loss the character shows the serious face.
-		boolean showSerious = frozenLoss && seriousTexture != null;
-
-		if (alpha > 0.01f) {
-			if (showSerious) {
+		if (alpha > 0.01f && gif != null) {
+			Identifier tex = textureForFrame(gif, frameIndexAt(gif, c.animMs));
+			if (tex != null) {
 				int drawW = Math.max(1, Math.round(displayW * drawScale));
 				int drawH = Math.max(1, Math.round(displayH * drawScale));
-				RenderCompat.blit(g, seriousTexture, Math.round(cx - drawW / 2f), Math.round(cy - drawH / 2f),
-						0f, 0f, drawW, drawH, seriousWidth, seriousHeight,
-						seriousWidth, seriousHeight, ARGB.white(alpha));
-			} else if (gif != null) {
-				Identifier tex = textureForFrame(gif, frameIndexAt(gif, c.animMs));
-				if (tex != null) {
-					int drawW = Math.max(1, Math.round(displayW * drawScale));
-					int drawH = Math.max(1, Math.round(displayH * drawScale));
-					g.pose().pushMatrix();
-					g.pose().translate(cx, cy);
-					g.pose().scale(drawScale, drawScale);
-					RenderCompat.blit(g, tex, -drawW / 2, -drawH / 2, 0f, 0f,
-							drawW, drawH, gif.width, gif.height, gif.width, gif.height, ARGB.white(alpha));
-					g.pose().popMatrix();
-				}
+				g.pose().pushMatrix();
+				g.pose().translate(cx, cy);
+				g.pose().scale(drawScale, drawScale);
+				RenderCompat.blit(g, tex, -drawW / 2, -drawH / 2, 0f, 0f,
+						drawW, drawH, gif.width, gif.height, gif.width, gif.height, ARGB.white(alpha));
+				g.pose().popMatrix();
 			}
 		}
 
@@ -444,8 +427,11 @@ public final class FemmeSoule implements HudElement {
 			reader.setInput(iis, false, false);
 			int count = reader.getNumImages(true);
 			if (count <= 0) return;
-			int canvasW = reader.getWidth(0);
-			int canvasH = reader.getHeight(0);
+			// Use the GIF logical screen size, not the first frame size: some GIFs
+			// store smaller frames centered on a larger canvas, which would crop them.
+			int[] screenSize = readLogicalScreenSize(reader);
+			int canvasW = screenSize[0] > 0 ? screenSize[0] : reader.getWidth(0);
+			int canvasH = screenSize[1] > 0 ? screenSize[1] : reader.getHeight(0);
 			if (canvasW <= 0 || canvasH <= 0) return;
 
 			int[] canvas = new int[canvasW * canvasH];
@@ -521,6 +507,26 @@ public final class FemmeSoule implements HudElement {
 		}
 	}
 
+	private static int[] readLogicalScreenSize(ImageReader reader) {
+		try {
+			IIOMetadata meta = reader.getStreamMetadata();
+			if (meta != null) {
+				Node tree = meta.getAsTree("javax_imageio_gif_stream_1.0");
+				for (Node n = tree.getFirstChild(); n != null; n = n.getNextSibling()) {
+					if ("LogicalScreenDescriptor".equals(n.getNodeName())) {
+						NamedNodeMap a = n.getAttributes();
+						return new int[]{
+								intAttr(a, "logicalScreenWidth", 0),
+								intAttr(a, "logicalScreenHeight", 0)
+						};
+					}
+				}
+			}
+		} catch (Throwable ignored) {
+		}
+		return new int[]{0, 0};
+	}
+
 	private static String strAttr(NamedNodeMap a, String name) {
 		Node n = a == null ? null : a.getNamedItem(name);
 		return n == null ? "" : n.getNodeValue();
@@ -543,7 +549,6 @@ public final class FemmeSoule implements HudElement {
 			if (gif == null || gif.framePixels == null || gif.framePixels.length == 0) continue;
 			ensureGifTextures(gif, ALL_GIF_RESOURCES[i]);
 		}
-		ensureSeriousTexture();
 		return first.frameTextures != null && !first.frameTextures.isEmpty();
 	}
 
@@ -575,23 +580,6 @@ public final class FemmeSoule implements HudElement {
 			}
 		}
 		if (!ids.isEmpty()) gif.frameTextures = ids;
-	}
-
-	private static synchronized void ensureSeriousTexture() {
-		if (seriousAttempted) return;
-		seriousAttempted = true;
-		try (InputStream in = FemmeSoule.class.getResourceAsStream(SERIOUS_RESOURCE)) {
-			if (in == null) return;
-			Minecraft mc = Minecraft.getInstance();
-			if (mc == null || mc.getTextureManager() == null) return;
-			NativeImage image = NativeImage.read(in);
-			seriousWidth = Math.max(1, image.getWidth());
-			seriousHeight = Math.max(1, image.getHeight());
-			Identifier id = Identifier.fromNamespaceAndPath(CoinTossClient.MOD_ID, "femme/serious");
-			mc.getTextureManager().register(id, new DynamicTexture(() -> "cointoss_femme_serious", image));
-			seriousTexture = id;
-		} catch (Throwable ignored) {
-		}
 	}
 
 	// ---------- Offline test helpers ----------
@@ -634,6 +622,29 @@ public final class FemmeSoule implements HudElement {
 
 	static void clearForTests() {
 		clear();
+	}
+
+	static List<Integer> gifIndicesForTests() {
+		synchronized (CHARACTERS) {
+			List<Integer> out = new ArrayList<>();
+			for (Character c : CHARACTERS) out.add(c.gifIndex);
+			return out;
+		}
+	}
+
+	static int decodedWidthForIndexForTests(int index) {
+		GifData gif = ensureGif(ALL_GIF_RESOURCES[Math.max(0, Math.min(ALL_GIF_RESOURCES.length - 1, index))]);
+		return gif == null ? 0 : gif.width;
+	}
+
+	static int decodedHeightForIndexForTests(int index) {
+		GifData gif = ensureGif(ALL_GIF_RESOURCES[Math.max(0, Math.min(ALL_GIF_RESOURCES.length - 1, index))]);
+		return gif == null ? 0 : gif.height;
+	}
+
+	static int decodedFrameCountForIndexForTests(int index) {
+		GifData gif = ensureGif(ALL_GIF_RESOURCES[Math.max(0, Math.min(ALL_GIF_RESOURCES.length - 1, index))]);
+		return gif == null || gif.framePixels == null ? 0 : gif.framePixels.length;
 	}
 
 	static int decodedFrameCountForTests() {

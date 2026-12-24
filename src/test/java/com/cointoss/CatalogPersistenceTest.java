@@ -497,15 +497,27 @@ public final class CatalogPersistenceTest {
 			assertEq("Femme Soule win adds one character", 1, FemmeSoule.characterCountForTests());
 			FemmeSoule.onResultAt(true, 2_000L);
 			assertEq("Femme Soule wins accumulate", 2, FemmeSoule.characterCountForTests());
+			assertEq("Femme Soule spawns in order (first two)", List.of(0, 1), FemmeSoule.gifIndicesForTests());
 			FemmeSoule.onResultAt(false, 10_000L);
+			assertEq("Femme Soule loss switches all to femmeo_o", List.of(4, 4), FemmeSoule.gifIndicesForTests());
 			assertEq("Femme Soule loss freezes all", 2, FemmeSoule.frozenCountForTests(11_000L));
 			assertEq("Femme Soule loss schedules all explosions", 2, FemmeSoule.scheduledExplosionsForTests());
 			assertEq("Femme Soule freeze lasts 2s", 12_000L, FemmeSoule.firstExplodeAtForTests());
 			assertEq("Femme Soule frozen before explode", 2, FemmeSoule.frozenCountForTests(11_999L));
 
+			FemmeSoule.clearForTests();
+			for (int i = 0; i < 5; i++) FemmeSoule.onResultAt(true, 20_000L + i);
+			assertEq("Femme Soule spawn order cycles 1-4", List.of(0, 1, 2, 3, 0), FemmeSoule.gifIndicesForTests());
+
 			assertEq("Femme Soule gif frames", 9, FemmeSoule.decodedFrameCountForTests());
 			assertEq("Femme Soule gif width", 498, FemmeSoule.decodedWidthForTests());
 			assertEq("Femme Soule gif height", 448, FemmeSoule.decodedHeightForTests());
+			assertEq("Femme Soule spawn gif 2 frames", 15, FemmeSoule.decodedFrameCountForIndexForTests(1));
+			assertEq("Femme Soule spawn gif 3 frames", 15, FemmeSoule.decodedFrameCountForIndexForTests(2));
+			assertEq("Femme Soule spawn gif 4 frames", 4, FemmeSoule.decodedFrameCountForIndexForTests(3));
+			assertEq("Femme Soule femmeo_o frames", 3, FemmeSoule.decodedFrameCountForIndexForTests(4));
+			assertEq("Femme Soule femmeo_o logical width", 498, FemmeSoule.decodedWidthForIndexForTests(4));
+			assertEq("Femme Soule femmeo_o logical height", 302, FemmeSoule.decodedHeightForIndexForTests(4));
 		} finally {
 			FemmeSoule.clearForTests();
 			Config.femmeSouleEnabled = oldFemme;
