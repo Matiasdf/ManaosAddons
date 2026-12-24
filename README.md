@@ -36,6 +36,7 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 - Ragnarock HUD: detects the action bar `CASTING IN 3s/2s/1s` followed by the wolf howl sound. The movable damage/cooldown HUD shows the casting countdown (`3... 2... 1...`), fixed 10s damage countdown and 20s cooldown countdown, and shows `CANCELLED` when the server reports `Ragnarock was cancelled due to taking damage!`. A separate big movable cast text has configurable text, duration (supports milliseconds) and size. Both can be dragged independently and resized with the mouse wheel or `+`/`-`. Includes a Ragnarock volume slider, a selector with Minecraft sounds (`block.amethyst.break1`, `sounds.note.bell`, `sounds.note.bit`, `sounds.note.harp`, `sounds.note.iron_xylophone`, `entity.wolf.hurt1`, `entity.cat.meow3`, `entity.cat.meow4`, `block.bell.bell_use01`), a Play button, and an option to mute the default wolf howl.
 - Curated drops catalog with Slayer fragments (`Revenant`, `Tarantula`, `Sven`, `Voidgloom`, `Inferno`), `Kuudra/Nether` drops and the End category, and no external price list.
 - Boop notifier: shows the `boop.png` image with a pink `Boop!` caption when someone boops you, and plays its own local boop sound.
+- Hud tab: optional held item in F5 (third person), drawn as in first person, using Minecraft's own first-person hand/item renderer.
 - In-game menu with Spanish/English language switch; remembers the last tab and menu location across restarts.
 - Coin and Boop volume sliders separate from Minecraft's volume.
 

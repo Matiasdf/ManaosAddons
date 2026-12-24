@@ -80,7 +80,7 @@ public final class ManaosMenuScreen extends Screen {
 	public ManaosMenuScreen(Screen parent, int initialTab) {
 		super(Component.literal("Manaos Addons"));
 		this.parent = parent;
-		int requestedTab = Math.max(0, Math.min(8, initialTab));
+		int requestedTab = Math.max(0, Math.min(9, initialTab));
 		// Tab 5 (Slayer) was removed from the menu.
 		this.tab = requestedTab == 5 ? 0 : requestedTab;
 		this.dropsCat = Math.max(0, Config.lastDropsCat);
@@ -392,7 +392,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 103 -> { tab = 2; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // History
 			case 117 -> { tab = 3; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Vanguard
 			case 118 -> { tab = 4; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Ragnarock
-			// 119 (Slayer tab) removed
+			case 119 -> { tab = 9; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Hud
 			case 101 -> { tab = 6; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Boop
 			case 102 -> { tab = 7; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Info
 			case 115 -> { tab = 8; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Language
@@ -515,6 +515,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 5 -> { draggingCoinVolume = true; setCoinVolumeFromMouse(mouseX); }
 			case 7 -> { draggingBoopVolume = true; setBoopVolumeFromMouse(mouseX); }
 			case 6 -> { Config.boopEnabled = !Config.boopEnabled; Config.save(); }
+			case 350 -> { Config.hudShowHeldItemThirdPerson = !Config.hudShowHeldItemThirdPerson; Config.save(); }
 			case 11 -> onClose();
 			default -> {
 				if (action >= 400 && action < 1000) {
@@ -632,10 +633,11 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, y + 120, SIDEBAR_W - 16, 20, I18n.tabVanguard(), tab == 3, 117);
 		drawTab(graphics, x + 8, y + 144, SIDEBAR_W - 16, 20, I18n.tabRagnarock(), tab == 4, 118);
 		drawTab(graphics, x + 8, y + 168, SIDEBAR_W - 16, 20, I18n.tabBoop(), tab == 6, 101);
+		drawTab(graphics, x + 8, y + 192, SIDEBAR_W - 16, 20, I18n.tabHud(), tab == 9, 119);
 		// Info abajo, separado
-		drawTab(graphics, x + 8, y + 192, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
+		drawTab(graphics, x + 8, y + 216, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
 		// Idioma/Language justo debajo de Info
-		drawTab(graphics, x + 8, y + 216, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
+		drawTab(graphics, x + 8, y + 240, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
 		Paint.text(graphics, this.font, "v1.1.6", x + 12, y + MENU_H - 12, MUTED, false, 0);
 
 		// Header/content area
@@ -669,6 +671,8 @@ public final class ManaosMenuScreen extends Screen {
 		} else if (tab == 6) {
 			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.boopNotifier(), I18n.boopNotifierDesc(), Config.boopEnabled, 6);
 			rowY = drawSliderRow(graphics, cx, rowY, cw, I18n.boopVolume(), I18n.boopVolumeDesc(), Config.boopVolumePercent, 100, "%", 7);
+		} else if (tab == 9) {
+			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.hudHeldItemThirdPerson(), I18n.hudHeldItemThirdPersonDesc(), Config.hudShowHeldItemThirdPerson, 350);
 		} else if (tab == 7) {
 			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoMenu(), "/ma o /manaosaddons");
 			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoStop(), "/coinstop");
@@ -742,6 +746,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 3 -> I18n.titleVanguard();
 			case 4 -> I18n.titleRagnarock();
 			case 6 -> I18n.titleBoop();
+			case 9 -> I18n.titleHud();
 			case 7 -> I18n.titleInfo();
 			case 8 -> I18n.titleLanguage();
 			default -> I18n.titleCoin();
@@ -755,6 +760,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 3 -> I18n.subVanguard();
 			case 4 -> I18n.subRagnarock();
 			case 6 -> I18n.subBoop();
+			case 9 -> I18n.subHud();
 			case 7 -> I18n.subInfo();
 			case 8 -> I18n.subLanguage();
 			default -> I18n.subCoin();

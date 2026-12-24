@@ -25,6 +25,8 @@ public final class Config {
 	public static boolean soundsEnabled = true;
 	public static boolean showEffects = true;
 	public static boolean boopEnabled = true;
+	// Hud tab
+	public static boolean hudShowHeldItemThirdPerson = true; // render first-person held item/hand while in F5
 	public static int coinVolumePercent = 50; // coin toss sounds
 	public static int boopVolumePercent = 50; // boop notification sound (separate slider)
 	public static String language = "es"; // es | en
@@ -102,6 +104,7 @@ public final class Config {
 			soundsEnabled = true;
 			showEffects = true;
 			boopEnabled = getBool(map, "boopEnabled", boopEnabled);
+			hudShowHeldItemThirdPerson = getBool(map, "hudShowHeldItemThirdPerson", hudShowHeldItemThirdPerson);
 			int old = getInt(map, "volumePercent", coinVolumePercent);
 			coinVolumePercent = clampInt(getInt(map, "coinVolumePercent", old), 0, 100);
 			boopVolumePercent = clampInt(getInt(map, "boopVolumePercent", coinVolumePercent), 0, 100);
@@ -109,7 +112,7 @@ public final class Config {
 			if (!"en".equalsIgnoreCase(language)) language = "es";
 			loadDisabledItems(map.get("disableditems"));
 			// Tab 5 (Slayer) was removed; never land on it.
-			int savedTab = clampInt(getInt(map, "lastMenuTab", lastMenuTab), 0, 8);
+			int savedTab = clampInt(getInt(map, "lastMenuTab", lastMenuTab), 0, 9);
 			lastMenuTab = savedTab == 5 ? 0 : savedTab;
 			lastDropsCat = Math.max(0, getInt(map, "lastDropsCat", lastDropsCat));
 			lastDropsGroup = Math.max(0, getInt(map, "lastDropsGroup", lastDropsGroup));
@@ -166,6 +169,7 @@ public final class Config {
 					+ "soundsEnabled=" + soundsEnabled + "\n"
 					+ "showEffects=" + showEffects + "\n"
 					+ "boopEnabled=" + boopEnabled + "\n"
+					+ "hudShowHeldItemThirdPerson=" + hudShowHeldItemThirdPerson + "\n"
 					+ "coinVolumePercent=" + coinVolumePercent + "\n"
 					+ "boopVolumePercent=" + boopVolumePercent + "\n"
 					+ "language=" + language + "\n"

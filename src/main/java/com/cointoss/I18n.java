@@ -19,6 +19,7 @@ public final class I18n {
 	public static String tabVanguard() { return tr("Mineshaft", "Mineshaft"); }
 	public static String tabRagnarock() { return tr("Ragnarock", "Ragnarock"); }
 	public static String tabBoop() { return tr("Boop", "Boop"); }
+	public static String tabHud() { return tr("Hud", "Hud"); }
 	public static String tabInfo() { return tr("Info", "Info"); }
 	public static String tabLanguage() { return tr("Idioma", "Language"); }
 
@@ -28,6 +29,7 @@ public final class I18n {
 	public static String titleVanguard() { return tr("Mineshaft", "Mineshaft"); }
 	public static String titleRagnarock() { return tr("Ragnarock", "Ragnarock"); }
 	public static String titleBoop() { return tr("Boop", "Boop"); }
+	public static String titleHud() { return tr("Hud", "Hud"); }
 	public static String titleInfo() { return tr("Info", "Info"); }
 	public static String titleLanguage() { return tr("Idioma", "Language"); }
 
@@ -37,6 +39,7 @@ public final class I18n {
 	public static String subVanguard() { return tr("Detecta la entrada al Mineshaft e invita a los que escriben !inv", "Detects Mineshaft entry and invites those who type !inv"); }
 	public static String subRagnarock() { return tr("HUD y textos de la habilidad Ragnarock", "Ragnarock ability HUD and texts"); }
 	public static String subBoop() { return tr("Tarjeta y sonido de boop", "Boop card and sound"); }
+	public static String subHud() { return tr("Ajustes visuales del HUD", "HUD visual settings"); }
 	public static String subInfo() { return tr("Comandos y archivos", "Commands and files"); }
 	public static String subLanguage() { return tr("Cambia el idioma de todo el mod", "Change the language of the whole mod"); }
 
@@ -66,6 +69,13 @@ public final class I18n {
 	public static String boopNotifierDesc() { return tr("Muestra imagen y sonido al recibir /boop", "Shows image and sound when receiving /boop"); }
 	public static String boopVolume() { return tr("Volumen Boop", "Boop volume"); }
 	public static String boopVolumeDesc() { return tr("Volumen propio del sonido de boop", "Own volume for the boop sound"); }
+
+	// Hud
+	public static String hudHeldItemThirdPerson() { return tr("Objeto en mano en F5", "Held item in F5"); }
+	public static String hudHeldItemThirdPersonDesc() {
+		return tr("Muestra lo que sostienes como en primera persona estando en tercera persona",
+				"Shows what you hold like in first person while in third person");
+	}
 
 	// Mineshaft / Vanguard
 	public static String mineshaftHudEnabled() { return tr("HUD de cooldown (30s)", "Cooldown HUD (30s)"); }

@@ -828,7 +828,7 @@ public final class CatalogPersistenceTest {
 		fileField.setAccessible(true);
 		Object oldFile = fileField.get(null);
 		boolean oldEnabled = Config.enabled, oldParty = Config.partyAnnounce, oldGuild = Config.guildAnnounce;
-		boolean oldBoop = Config.boopEnabled;
+		boolean oldBoop = Config.boopEnabled, oldHudHand = Config.hudShowHeldItemThirdPerson;
 		int oldCoinVol = Config.coinVolumePercent, oldBoopVol = Config.boopVolumePercent, oldTab = Config.lastMenuTab, oldDropsCat = Config.lastDropsCat;
 		int oldDropsGroup = Config.lastDropsGroup, oldDropsScroll = Config.lastDropsScroll, oldHistoryPage = Config.lastHistoryPage;
 		String oldLang = Config.language, oldScope = Config.lastHistoryScope;
@@ -859,6 +859,7 @@ public final class CatalogPersistenceTest {
 			Config.guildAnnounce = true;
 			Config.femmeSouleEnabled = true;
 			Config.boopEnabled = false;
+			Config.hudShowHeldItemThirdPerson = false;
 			Config.coinVolumePercent = 35;
 			Config.boopVolumePercent = 80;
 			Config.language = "en";
@@ -907,6 +908,7 @@ public final class CatalogPersistenceTest {
 			assertEq("saved has lastHistoryPage", true, saved.contains("lastHistoryPage=5"));
 			assertEq("saved has femme soule", true, saved.contains("femmeSouleEnabled=true"));
 			assertEq("saved has boop volume", true, saved.contains("boopVolumePercent=80"));
+			assertEq("saved has hud hand option", true, saved.contains("hudShowHeldItemThirdPerson=false"));
 			assertEq("saved has vanguard", true, saved.contains("vanguardEnabled=false"));
 			assertEq("saved has vanguard max invites", true, saved.contains("vanguardMaxInvites=2"));
 			assertEq("saved has ragnarock text", true, saved.contains("ragnarockText=Casteado!"));
@@ -931,6 +933,7 @@ public final class CatalogPersistenceTest {
 			Config.guildAnnounce = false;
 			Config.femmeSouleEnabled = false;
 			Config.boopEnabled = true;
+			Config.hudShowHeldItemThirdPerson = true;
 			Config.coinVolumePercent = 50;
 			Config.boopVolumePercent = 50;
 			Config.language = "es";
@@ -971,6 +974,7 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded guild", true, Config.guildAnnounce);
 			assertEq("loaded femme soule", true, Config.femmeSouleEnabled);
 			assertEq("loaded boop", false, Config.boopEnabled);
+			assertEq("loaded hud hand option", false, Config.hudShowHeldItemThirdPerson);
 			assertEq("loaded coin volume", 35, Config.coinVolumePercent);
 			assertEq("loaded boop volume", 80, Config.boopVolumePercent);
 			assertEq("loaded language", "en", Config.language);
@@ -1016,6 +1020,7 @@ public final class CatalogPersistenceTest {
 			Config.femmeSouleEnabled = oldFemme;
 			Config.ragnarockMuteDefaultHowl = oldRagMute;
 			Config.boopEnabled = oldBoop;
+			Config.hudShowHeldItemThirdPerson = oldHudHand;
 			Config.coinVolumePercent = oldCoinVol;
 			Config.boopVolumePercent = oldBoopVol;
 			Config.language = oldLang;
