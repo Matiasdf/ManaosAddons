@@ -126,7 +126,18 @@ public final class I18n {
 	public static String ragMuteDefaultDesc() { return tr("Silencia el aullido de lobo por defecto", "Mutes the default wolf howl"); }
 	public static String ragBuff(double seconds) { return tr("Daño: ", "Damage: ") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)); }
 	public static String ragCooldown(double seconds) { return tr("Cooldown: ", "Cooldown: ") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)); }
-	public static String ragCasting(int seconds) { return tr("Casting: ", "Casting: ") + Math.max(0, seconds) + "..."; }
+	public static String ragCasting(int seconds) { return ragCasting((double) Math.max(0, seconds)); }
+	/** Casting countdown with tenths: 3, 2.9, 2.8, ... (whole seconds shown without decimals). */
+	public static String ragCasting(double seconds) {
+		double rem = Math.max(0.0, seconds);
+		// Ceil to tenths so "3" shows during the first 0.1s, then 2.9, 2.8, ...
+		int tenths = (int) Math.ceil(rem * 10.0 - 1e-6);
+		if (tenths < 0) tenths = 0;
+		String value = (tenths % 10 == 0)
+				? Integer.toString(tenths / 10)
+				: String.format(java.util.Locale.ROOT, "%d.%d", tenths / 10, tenths % 10);
+		return tr("Casting: ", "Casting: ") + value;
+	}
 	public static String ragCancelled() { return "CANCELLED"; }
 
 	// Info

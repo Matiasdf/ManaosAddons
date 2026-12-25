@@ -1141,7 +1141,7 @@ public final class ManaosMenuScreen extends Screen {
 
 		// Clip clickable rectangles to the visible content area and drop off-screen rows.
 		clipClicks(clickStart, x - 2, clipTop, x + w + 2, clipBottom);
-		ragContentHeight = Math.max(0, (rowY + 20) - y);
+		ragContentHeight = Math.max(0, (rowY + 20) - (y - ragScroll));
 		int viewportH = clipBottom - clipTop;
 		int maxScroll = Math.max(0, ragContentHeight - viewportH);
 		if (ragScroll > maxScroll) ragScroll = maxScroll;

@@ -120,6 +120,20 @@ public final class RagnarockHud implements HudElement {
 		}
 	}
 
+	/**
+	 * Remaining casting time in seconds, counted from the last
+	 * {@code CASTING IN Ns} action bar message using the client clock. Each
+	 * action bar update re-anchors the count so lag doesn't desync it.
+	 */
+	static double castingRemainingAt(long now) {
+		long seen = lastCastingMs;
+		int number = castingNumber;
+		if (seen <= 0L || number <= 0) return 0.0;
+		if (now <= seen) return number;
+		double elapsed = (now - seen) / 1000.0;
+		return Math.max(0.0, number - elapsed);
+	}
+
 	private static int parseCastingNumber(String plain) {
 		Matcher m = CASTING_NUMBER.matcher(plain == null ? "" : plain);
 		if (!m.find()) return 0;
@@ -383,7 +397,7 @@ public final class RagnarockHud implements HudElement {
 		}
 		String castingLine = null;
 		if (!preview && lastCastingMs > 0L && now - lastCastingMs <= CASTING_WINDOW_MS && castingNumber > 0) {
-			castingLine = I18n.ragCasting(castingNumber);
+			castingLine = I18n.ragCasting(castingRemainingAt(now));
 		}
 		String cancelledLine = null;
 		if (!preview && cancelledUntilMs > now) {
@@ -444,7 +458,8 @@ public final class RagnarockHud implements HudElement {
 		if (Config.ragnarockShowCooldown) {
 			maxW = Math.max(maxW, font.width(I18n.ragCooldown(cooldownSeconds())));
 		}
-		maxW = Math.max(maxW, font.width(I18n.ragCasting(3)));
+		maxW = Math.max(maxW, font.width(I18n.ragCasting(3.9)));
+		maxW = Math.max(maxW, font.width(I18n.ragCasting(3.0)));
 		maxW = Math.max(maxW, font.width(I18n.ragCancelled()));
 		return Math.round(maxW * (float) hudScale() / 2f) + 8;
 	}

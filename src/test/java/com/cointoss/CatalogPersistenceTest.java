@@ -454,7 +454,10 @@ public final class CatalogPersistenceTest {
 			RagnarockHud.resetTimersForTests();
 			RagnarockHud.onActionbarAt("\u00A7eCASTING IN 3s", 1_000L);
 			assertEq("Ragnarock cooldown starts on actionbar", 21_000L, RagnarockHud.cooldownEndMsForTests());
+			assertEq("Ragnarock casting starts at 3s", 3.0, round2(RagnarockHud.castingRemainingAt(1_000L)));
+			assertEq("Ragnarock casting counts tenths", 2.5, round2(RagnarockHud.castingRemainingAt(1_500L)));
 			RagnarockHud.onActionbarAt("CASTING IN 2s", 2_000L);
+			assertEq("Ragnarock casting re-anchors on actionbar", 2.0, round2(RagnarockHud.castingRemainingAt(2_000L)));
 			assertEq("Ragnarock cooldown not extended by 2s actionbar", 21_000L, RagnarockHud.cooldownEndMsForTests());
 			RagnarockHud.onActionbarAt("CASTING IN 1s", 3_000L);
 			assertEq("Ragnarock cooldown not extended by 1s actionbar", 21_000L, RagnarockHud.cooldownEndMsForTests());
@@ -480,6 +483,10 @@ public final class CatalogPersistenceTest {
 			Config.language = "en";
 			assertEq("Ragnarock EN color hint", "(you can use & COLORS!)",
 					Paint.legacyComponent(I18n.ragColorHint()).getString());
+			assertEq("Ragnarock casting whole second", "Casting: 3", I18n.ragCasting(3.0));
+			assertEq("Ragnarock casting tenths", "Casting: 2.9", I18n.ragCasting(2.9));
+			assertEq("Ragnarock casting keeps whole second for 0.1s", "Casting: 3", I18n.ragCasting(2.95));
+			assertEq("Ragnarock casting tenths floor step", "Casting: 2.9", I18n.ragCasting(2.89));
 		} finally {
 			Config.language = oldLang;
 		}
