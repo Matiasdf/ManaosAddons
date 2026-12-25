@@ -40,6 +40,7 @@ public final class ManaosMenuScreen extends Screen {
 	private boolean draggingVanguardPlayers = false;
 	private boolean draggingTestDuration = false;
 	private boolean draggingTestSize = false;
+	private boolean draggingTestGreenDuration = false;
 	// Scrolling
 	private int sidebarScroll = 0;
 	private int configScroll = 0;
@@ -85,10 +86,12 @@ public final class ManaosMenuScreen extends Screen {
 	private static final int KIND_SIDEBAR = 5;
 	private static final int RAG_MAGE_LEVEL_MIN = 1;
 	private static final int RAG_MAGE_LEVEL_MAX = 50;
-	private static final int TEST_DURATION_MIN = 5;
-	private static final int TEST_DURATION_MAX = 120;
-	private static final int TEST_SIZE_MIN = 50;
-	private static final int TEST_SIZE_MAX = 300;
+	private static final int TEST_DURATION_MIN = 1;
+	private static final int TEST_DURATION_MAX = 5;
+	private static final int TEST_GREEN_DURATION_MIN = 1;
+	private static final int TEST_GREEN_DURATION_MAX = 5;
+	private static final int TEST_SIZE_MIN = 10;
+	private static final int TEST_SIZE_MAX = 50;
 	private static final int ACCENT = 0xFFB06CFF;
 	private static final int BG = 0xF0141417;
 	private static final int BG2 = 0xFF101113;
@@ -398,6 +401,7 @@ public final class ManaosMenuScreen extends Screen {
 		if (draggingVanguardPlayers) { setVanguardPlayersFromMouse((int) event.x()); return true; }
 		if (draggingTestDuration) { setTestDurationFromMouse((int) event.x()); return true; }
 		if (draggingTestSize) { setTestSizeFromMouse((int) event.x()); return true; }
+		if (draggingTestGreenDuration) { setTestGreenDurationFromMouse((int) event.x()); return true; }
 		return super.mouseDragged(event, dx, dy);
 	}
 
@@ -408,7 +412,8 @@ public final class ManaosMenuScreen extends Screen {
 			draggingBar = 0;
 		}
 		boolean sliderChanged = draggingCoinVolume || draggingFemmeVolume || draggingBoopVolume || draggingRagnarockVolume
-				|| draggingRagnarockMageLevel || draggingVanguardPlayers || draggingTestDuration || draggingTestSize;
+				|| draggingRagnarockMageLevel || draggingVanguardPlayers || draggingTestDuration || draggingTestSize
+				|| draggingTestGreenDuration;
 		draggingCoinVolume = false;
 		draggingFemmeVolume = false;
 		draggingBoopVolume = false;
@@ -417,6 +422,7 @@ public final class ManaosMenuScreen extends Screen {
 		draggingVanguardPlayers = false;
 		draggingTestDuration = false;
 		draggingTestSize = false;
+		draggingTestGreenDuration = false;
 		if (sliderChanged) Config.save();
 		return super.mouseReleased(event);
 	}
@@ -692,14 +698,15 @@ public final class ManaosMenuScreen extends Screen {
 			case 6 -> { Config.boopEnabled = !Config.boopEnabled; Config.save(); }
 			case 350 -> { Config.hudShowHeldItemThirdPerson = !Config.hudShowHeldItemThirdPerson; Config.save(); }
 			case 360 -> {
-				Config.testAutopetEnabled = !Config.testAutopetEnabled;
-				if (!Config.testAutopetEnabled) TestBossHighlight.clearHighlight();
+				Config.testWaypointsEnabled = !Config.testWaypointsEnabled;
+				if (!Config.testWaypointsEnabled) TestBossHighlight.clearHighlight();
 				Config.save();
 			}
 			case 361 -> TestBossHighlight.triggerManual();
 			case 362 -> TestBossHighlight.clearAll();
 			case 363 -> { draggingTestDuration = true; setTestDurationFromMouse(mouseX); }
 			case 364 -> { draggingTestSize = true; setTestSizeFromMouse(mouseX); }
+			case 365 -> { draggingTestGreenDuration = true; setTestGreenDurationFromMouse(mouseX); }
 			case 11 -> onClose();
 			default -> {
 				if (action >= 400 && action < 1000) {
@@ -774,9 +781,16 @@ public final class ManaosMenuScreen extends Screen {
 		}
 	}
 
+	private void setTestGreenDurationFromMouse(int mouseX) {
+		int seconds = rangeSliderValueFromMouse(mouseX, TEST_GREEN_DURATION_MIN, TEST_GREEN_DURATION_MAX);
+		if (Config.testGreenDurationSeconds != seconds) {
+			Config.testGreenDurationSeconds = seconds;
+		}
+	}
+
 	private void setTestSizeFromMouse(int mouseX) {
 		int raw = rangeSliderValueFromMouse(mouseX, TEST_SIZE_MIN, TEST_SIZE_MAX);
-		int percent = Math.max(TEST_SIZE_MIN, Math.min(TEST_SIZE_MAX, Math.round(raw / 5f) * 5));
+		int percent = Math.max(TEST_SIZE_MIN, Math.min(TEST_SIZE_MAX, Math.round(raw / 10f) * 10));
 		if (Config.testHighlightSizePercent != percent) {
 			Config.testHighlightSizePercent = percent;
 		}
@@ -1027,10 +1041,10 @@ public final class ManaosMenuScreen extends Screen {
 		return rowY;
 	}
 
-	/** TEST tab: Autopet highlight toggle, status, test/clear buttons, duration and size. */
+	/** TEST tab: sound waypoint toggle, status, test/clear buttons, durations and size. */
 	private int drawTestTab(GuiGraphicsExtractor g, int x, int y, int w) {
 		int rowY = y;
-		rowY = drawToggleRow(g, x, rowY, w, I18n.testEnabled(), I18n.testEnabledDesc(), Config.testAutopetEnabled, 360);
+		rowY = drawToggleRow(g, x, rowY, w, I18n.testEnabled(), I18n.testEnabledDesc(), Config.testWaypointsEnabled, 360);
 		rowY = drawTestStatus(g, x, rowY, w);
 
 		int btnGap = 8;
@@ -1041,8 +1055,12 @@ public final class ManaosMenuScreen extends Screen {
 
 		rowY = drawRangeSliderRow(g, x, rowY, w, I18n.testDuration(), I18n.testDurationDesc(),
 				Config.testHighlightDurationSeconds, TEST_DURATION_MIN, TEST_DURATION_MAX, "s", 363);
-		rowY = drawRangeSliderRow(g, x, rowY, w, I18n.testSize(), I18n.testSizeDesc(),
-				Config.testHighlightSizePercent, TEST_SIZE_MIN, TEST_SIZE_MAX, "%", 364);
+		rowY = drawRangeSliderRow(g, x, rowY, w, I18n.testGreenDuration(), I18n.testGreenDurationDesc(),
+				Config.testGreenDurationSeconds, TEST_GREEN_DURATION_MIN, TEST_GREEN_DURATION_MAX, "s", 365);
+		int sizePercent = Math.max(TEST_SIZE_MIN, Math.min(TEST_SIZE_MAX, Config.testHighlightSizePercent));
+		int multiplier = Math.max(1, Math.min(5, Math.round(sizePercent / 10f)));
+		rowY = drawRangeSliderRowWithValue(g, x, rowY, w, I18n.testSize(), I18n.testSizeDesc(),
+				sizePercent, TEST_SIZE_MIN, TEST_SIZE_MAX, "x" + multiplier, 364);
 		return rowY;
 	}
 
@@ -1781,7 +1799,11 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 	private int drawRangeSliderRow(GuiGraphicsExtractor g, int x, int y, int w, String label, String desc,
 			int value, int min, int max, String suffix, int action) {
 		int clamped = Math.max(min, Math.min(max, value));
-		String vv = clamped + suffix;
+		return drawRangeSliderRowWithValue(g, x, y, w, label, desc, clamped, min, max, clamped + suffix, action);
+	}
+
+	private int drawRangeSliderRowWithValue(GuiGraphicsExtractor g, int x, int y, int w, String label, String desc,
+			int clamped, int min, int max, String vv, int action) {
 		int valueW = this.font.width(vv);
 		int textX = x + 8;
 		int textW = Math.max(20, (x + w - 8 - valueW - 8) - textX);

@@ -69,10 +69,11 @@ public final class Config {
 	public static int ragnarockVolumePercent = 80;
 	public static boolean ragnarockMuteDefaultHowl = false; // mute wolf.howl1/howl2 after CASTING IN 1s
 
-	// TEST tab (Autopet boss spawn highlight)
-	public static boolean testAutopetEnabled = true;
-	public static int testHighlightDurationSeconds = 20; // 5..120
-	public static int testHighlightSizePercent = 100; // 50..300
+	// TEST tab (sound waypoints)
+	public static boolean testWaypointsEnabled = true;
+	public static int testHighlightDurationSeconds = 3; // 1..5 (orange/red)
+	public static int testHighlightSizePercent = 30; // 10..50 (x1..x5)
+	public static int testGreenDurationSeconds = 3; // 1..5 (green Inferno Demonlord)
 
 	private Config() {
 	}
@@ -160,9 +161,11 @@ public final class Config {
 			ragnarockVolumePercent = clampInt(getInt(map, "ragnarockVolumePercent", ragnarockVolumePercent), 0, 100);
 			ragnarockMuteDefaultHowl = getBool(map, "ragnarockMuteDefaultHowl", ragnarockMuteDefaultHowl);
 
-			testAutopetEnabled = getBool(map, "testAutopetEnabled", testAutopetEnabled);
-			testHighlightDurationSeconds = clampInt(getInt(map, "testHighlightDurationSeconds", testHighlightDurationSeconds), 5, 120);
-			testHighlightSizePercent = clampInt(getInt(map, "testHighlightSizePercent", testHighlightSizePercent), 50, 300);
+			testWaypointsEnabled = getBool(map, "testWaypointsEnabled",
+					getBool(map, "testAutopetEnabled", testWaypointsEnabled));
+			testHighlightDurationSeconds = clampInt(getInt(map, "testHighlightDurationSeconds", testHighlightDurationSeconds), 1, 5);
+			testHighlightSizePercent = clampInt(getInt(map, "testHighlightSizePercent", testHighlightSizePercent), 10, 50);
+			testGreenDurationSeconds = clampInt(getInt(map, "testGreenDurationSeconds", testGreenDurationSeconds), 1, 5);
 		} catch (IOException e) {
 			LOGGER.warn("Could not read config", e);
 		}
@@ -215,9 +218,10 @@ public final class Config {
 					+ "ragnarockSound=" + (ragnarockSound == null ? RagnarockSound.DEFAULT_KEY : ragnarockSound) + "\n"
 					+ "ragnarockVolumePercent=" + ragnarockVolumePercent + "\n"
 					+ "ragnarockMuteDefaultHowl=" + ragnarockMuteDefaultHowl + "\n"
-					+ "testAutopetEnabled=" + testAutopetEnabled + "\n"
+					+ "testWaypointsEnabled=" + testWaypointsEnabled + "\n"
 					+ "testHighlightDurationSeconds=" + testHighlightDurationSeconds + "\n"
-					+ "testHighlightSizePercent=" + testHighlightSizePercent + "\n";
+					+ "testHighlightSizePercent=" + testHighlightSizePercent + "\n"
+					+ "testGreenDurationSeconds=" + testGreenDurationSeconds + "\n";
 			Files.writeString(file, out, StandardCharsets.UTF_8);
 		} catch (IOException e) {
 			LOGGER.warn("Could not save config", e);

@@ -137,29 +137,30 @@ public final class I18n {
 	}
 	public static String ragCancelled() { return "CANCELLED"; }
 
-	// TEST (Autopet boss spawn highlight)
-	public static String testEnabled() { return tr("Aviso Autopet", "Autopet alert"); }
+	// TEST (sound waypoints)
+	public static String testEnabled() { return tr("Waypoints por sonido", "Sound waypoints"); }
 	public static String testEnabledDesc() {
-		return tr("Al aparecer \"Autopet equipped your\" en el chat, marca el sitio donde murió el último mob que mataste",
-				"When \"Autopet equipped your\" appears in chat, marks where the last mob you killed died");
+		return tr("Círculo y pilar: naranja con el sonido Wither, rojo al morir blazes/pigman y verde bajo el Inferno Demonlord",
+				"Circle and pillar: orange on Wither sound, red on blaze/pigman death and green under Inferno Demonlord");
 	}
 	public static String testTry() { return tr("Probar", "Test"); }
 	public static String testClear() { return tr("Limpiar", "Clear"); }
-	public static String testDuration() { return tr("Duración del resaltado (s)", "Highlight duration (s)"); }
-	public static String testDurationDesc() { return tr("Cuánto tiempo se muestra el holograma", "How long the hologram stays visible"); }
-	public static String testSize() { return tr("Tamaño del resaltado", "Highlight size"); }
-	public static String testSizeDesc() { return tr("Escala de la caja y el círculo", "Scale of the box and the circle"); }
+	public static String testDuration() { return tr("Duración naranja/rojo (s)", "Orange/red duration (s)"); }
+	public static String testDurationDesc() { return tr("Cuánto duran los waypoints naranja y rojo", "How long orange and red waypoints stay visible"); }
+	public static String testGreenDuration() { return tr("Duración verde (s)", "Green duration (s)"); }
+	public static String testGreenDurationDesc() { return tr("Cuánto dura el waypoint verde del Inferno Demonlord", "How long the Inferno Demonlord green waypoint stays visible"); }
+	public static String testSize() { return tr("Tamaño del resaltado (x1-x5)", "Highlight size (x1-x5)"); }
+	public static String testSizeDesc() { return tr("Escala del círculo y el pilar (x1 = 10% ... x5 = 50%)", "Scale of the circle and pillar (x1 = 10% ... x5 = 50%)"); }
 	public static String testLastMobLabel() { return tr("Último mob", "Last mob"); }
 	public static String testLastMobNone() { return tr("ninguno (mata un mob primero)", "none (kill a mob first)"); }
 	public static String testLastMob(String name, double x, double y, double z) {
 		return String.format(java.util.Locale.ROOT, "%s (%.1f, %.1f, %.1f)", name == null ? "" : name, x, y, z);
 	}
-	public static String testHighlightStateLabel() { return tr("Resaltado", "Highlight"); }
+	public static String testHighlightStateLabel() { return tr("Waypoint", "Waypoint"); }
 	public static String testHighlightInactive() { return tr("inactivo", "inactive"); }
 	public static String testHighlightActive(double seconds) {
 		return tr("activo (", "active (") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)) + ")";
 	}
-	public static String testHologramTitle() { return tr("POSIBLE SPAWN DE JEFE", "POSSIBLE BOSS SPAWN"); }
 
 	// Info
 	public static String infoMenu() { return tr("Menú", "Menu"); }
