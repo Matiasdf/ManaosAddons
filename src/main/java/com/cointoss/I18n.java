@@ -18,8 +18,7 @@ public final class I18n {
 	public static String tabHistory() { return tr("Historial", "History"); }
 	public static String tabVanguard() { return tr("Mineshaft", "Mineshaft"); }
 	public static String tabRagnarock() { return tr("Ragnarock", "Ragnarock"); }
-	public static String tabBoop() { return tr("Boop", "Boop"); }
-	public static String tabHud() { return tr("Hud", "Hud"); }
+	public static String tabHud() { return tr("HUD", "HUD"); }
 	public static String tabInfo() { return tr("Info", "Info"); }
 	public static String tabLanguage() { return tr("Idioma", "Language"); }
 
@@ -28,8 +27,7 @@ public final class I18n {
 	public static String titleHistory() { return tr("Historial", "History"); }
 	public static String titleVanguard() { return tr("Mineshaft", "Mineshaft"); }
 	public static String titleRagnarock() { return tr("Ragnarock", "Ragnarock"); }
-	public static String titleBoop() { return tr("Boop", "Boop"); }
-	public static String titleHud() { return tr("Hud", "Hud"); }
+	public static String titleHud() { return tr("HUD", "HUD"); }
 	public static String titleInfo() { return tr("Info", "Info"); }
 	public static String titleLanguage() { return tr("Idioma", "Language"); }
 
@@ -38,16 +36,18 @@ public final class I18n {
 	public static String subHistory() { return tr("Duplicados y borrados por item", "Duplicated and deleted per item"); }
 	public static String subVanguard() { return tr("Detecta la entrada al Mineshaft e invita a los que escriben !inv", "Detects Mineshaft entry and invites those who type !inv"); }
 	public static String subRagnarock() { return tr("HUD y textos de la habilidad Ragnarock", "Ragnarock ability HUD and texts"); }
-	public static String subBoop() { return tr("Tarjeta y sonido de boop", "Boop card and sound"); }
 	public static String subHud() { return tr("Ajustes visuales del HUD", "HUD visual settings"); }
 	public static String subInfo() { return tr("Comandos y archivos", "Commands and files"); }
 	public static String subLanguage() { return tr("Cambia el idioma de todo el mod", "Change the language of the whole mod"); }
 
 	// Coin tab
 	public static String modEnabled() { return tr("50/50 activado", "50/50 enabled"); }
-	public static String modEnabledDesc() { return tr("Solo activa/desactiva la detección y animación del 50/50 (no afecta a Mineshaft, Ragnarock, Boop...)", "Only enables/disables 50/50 detection and animation (does not affect Mineshaft, Ragnarock, Boop...)"); }
+	public static String modEnabledDesc() { return tr("Activa o desactiva la animación del 50/50", "Enables or disables the 50/50 animation"); }
 	public static String femmeSoule() { return "Femme Soule Mode"; }
 	public static String femmeSouleDesc() { return tr("me obligaron a hacer esta setting", "they forced me to make this setting"); }
+	public static String femmeVolume() { return tr("Volumen Femme Soule", "Femme Soule volume"); }
+	public static String femmeVolumeDesc() { return tr("Volumen del sonido de Femme Soule", "Volume for the Femme Soule sound"); }
+	public static String femmePlay() { return tr("Play", "Play"); }
 	public static String partyAnnounce() { return tr("Anunciar en party", "Announce in party"); }
 	public static String partyAnnounceDesc() { return tr("Envía /pc con el resultado del 50/50", "Sends /pc with the 50/50 result"); }
 	public static String guildAnnounce() { return tr("Anunciar en guild", "Announce in guild"); }
@@ -61,7 +61,6 @@ public final class I18n {
 	public static String enabledCount(int on, int total) { return tr("Activos: " + on + "/" + total, "Enabled: " + on + "/" + total); }
 	public static String clickToToggle() { return tr("Click para activar/desactivar", "Click to toggle"); }
 	public static String searchHint() { return tr("Buscar drop...", "Search drop..."); }
-	public static String searchResults(int from, int to, int total) { return (total <= 0 ? "0/0" : (from + 1) + "-" + to + "/" + total); }
 	public static String noSearchResults() { return tr("Sin resultados", "No results"); }
 
 	// Boop
@@ -132,7 +131,7 @@ public final class I18n {
 
 	// Info
 	public static String infoMenu() { return tr("Menú", "Menu"); }
-	public static String infoStop() { return tr("Stop efectos", "Stop effects"); }
+	public static String infoStop() { return tr("Parar Efectos", "Stop Effects"); }
 	public static String infoHistory() { return tr("Historial", "History"); }
 	public static String infoConfig() { return tr("Config", "Config"); }
 

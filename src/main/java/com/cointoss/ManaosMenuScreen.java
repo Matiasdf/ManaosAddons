@@ -33,10 +33,19 @@ public final class ManaosMenuScreen extends Screen {
 	private String copyToast = "";
 	private long copyToastUntil = 0L;
 	private boolean draggingCoinVolume = false;
+	private boolean draggingFemmeVolume = false;
 	private boolean draggingBoopVolume = false;
 	private boolean draggingRagnarockVolume = false;
 	private boolean draggingRagnarockMageLevel = false;
 	private boolean draggingVanguardPlayers = false;
+	// Scrolling
+	private int sidebarScroll = 0;
+	private int configScroll = 0;
+	private int lastConfigMaxScroll = 0;
+	private int ragContentHeight = 350;
+	private int draggingBar = 0; // 0 none, 1 content, 2 sidebar
+	private final ScrollGeometry contentBar = new ScrollGeometry();
+	private final ScrollGeometry sidebarBar = new ScrollGeometry();
 	// Drops tab
 	private int dropsCat = 0;
 	private int dropsGroup = 0;
@@ -52,11 +61,26 @@ public final class ManaosMenuScreen extends Screen {
 	private EditBox ragDurationBox;
 	private int ragScroll = 0;
 
-	private static final int MENU_W = 560;
+	private static final int MENU_W = 580;
 	private static final int MENU_H = 308;
 	private static final int SIDEBAR_W = 96;
 	private static final int PAD = 10;
-	private static final int RAG_CONTENT_HEIGHT = 350;
+	/** Full content width inside the main panel (header, panel border). */
+	private static final int CONTENT_W = MENU_W - SIDEBAR_W - PAD * 2; // 464
+	/** Right lane reserved for the content scrollbar so it never covers rows. */
+	private static final int SCROLLBAR_W = 8;
+	private static final int SCROLLBAR_GAP = 4;
+	/** Width used by settings rows: content minus the scrollbar lane. */
+	private static final int ROW_W = CONTENT_W - SCROLLBAR_W - SCROLLBAR_GAP; // 452
+	private static final int SIDEBAR_SLOT_H = 24;
+	private static final int SIDEBAR_SLOT_COUNT = 12; // 6 tabs + 4 reserved mechanic slots + Info + Idioma
+	private static final int LINE_STEP = 11;
+	private static final int KIND_NONE = 0;
+	private static final int KIND_CONFIG = 1;
+	private static final int KIND_DROPS = 2;
+	private static final int KIND_HISTORY = 3;
+	private static final int KIND_RAGNAROCK = 4;
+	private static final int KIND_SIDEBAR = 5;
 	private static final int RAG_MAGE_LEVEL_MIN = 1;
 	private static final int RAG_MAGE_LEVEL_MAX = 50;
 	private static final int ACCENT = 0xFFB06CFF;
@@ -72,6 +96,23 @@ public final class ManaosMenuScreen extends Screen {
 			Identifier.fromNamespaceAndPath(CoinTossClient.MOD_ID, "textures/gui/estrellavacia.png");
 	private static final int STAR_TEX_SIZE = 9;
 	private static final int STAR_DRAW_SIZE = 9;
+	private static final Identifier SEARCH_ICON_TEXTURE =
+			Identifier.fromNamespaceAndPath(CoinTossClient.MOD_ID, "textures/gui/lupa.png");
+	private static final int SEARCH_TEX_SIZE = 9;
+	private static final int SEARCH_DRAW_SIZE = 14;
+
+	private static final class ScrollGeometry {
+		int kind = KIND_NONE;
+		int x, y, w, h;
+		int max;
+		int value;
+		int thumbY, thumbH;
+		int grab;
+
+		boolean active() {
+			return kind != KIND_NONE && max > 0 && h > thumbH;
+		}
+	}
 
 	public ManaosMenuScreen(Screen parent) {
 		this(parent, Config.lastMenuTab);
@@ -81,8 +122,8 @@ public final class ManaosMenuScreen extends Screen {
 		super(Component.literal("Manaos Addons"));
 		this.parent = parent;
 		int requestedTab = Math.max(0, Math.min(9, initialTab));
-		// Tab 5 (Slayer) was removed from the menu.
-		this.tab = requestedTab == 5 ? 0 : requestedTab;
+		// Tab 5 (Slayer) and tab 6 (Boop) were removed from the menu.
+		this.tab = requestedTab == 5 ? 0 : (requestedTab == 6 ? 9 : requestedTab);
 		this.dropsCat = Math.max(0, Config.lastDropsCat);
 		this.dropsGroup = Math.max(0, Config.lastDropsGroup);
 		this.dropsScroll = Math.max(0, Config.lastDropsScroll);
@@ -308,6 +349,16 @@ public final class ManaosMenuScreen extends Screen {
 			this.setFocused(null);
 		}
 		boolean modal = (pendingDeleteHistoryName != null) || pendingPlusDupName != null || pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null || confirmClearHistory;
+		if (!modal) {
+			if (contentBar.active() && insideBar(contentBar, mx, my)) {
+				beginBarDrag(contentBar, 1, my);
+				return true;
+			}
+			if (sidebarBar.active() && insideBar(sidebarBar, mx, my)) {
+				beginBarDrag(sidebarBar, 2, my);
+				return true;
+			}
+		}
 		for (Rect r : clicks) {
 			if (mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h) {
 				// When a modal is open, only allow its confirm/cancel buttons.
@@ -332,7 +383,9 @@ public final class ManaosMenuScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+		if (draggingBar != 0) { applyBarDrag(draggingBar, (int) event.y()); return true; }
 		if (draggingCoinVolume) { setCoinVolumeFromMouse((int) event.x()); return true; }
+		if (draggingFemmeVolume) { setFemmeVolumeFromMouse((int) event.x()); return true; }
 		if (draggingBoopVolume) { setBoopVolumeFromMouse((int) event.x()); return true; }
 		if (draggingRagnarockVolume) { setRagnarockVolumeFromMouse((int) event.x()); return true; }
 		if (draggingRagnarockMageLevel) { setRagnarockMageLevelFromMouse((int) event.x()); return true; }
@@ -342,9 +395,14 @@ public final class ManaosMenuScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
-		boolean sliderChanged = draggingCoinVolume || draggingBoopVolume || draggingRagnarockVolume
+		if (draggingBar != 0) {
+			if (draggingBar == 1 && (contentBar.kind == KIND_DROPS || contentBar.kind == KIND_HISTORY)) saveMenuState();
+			draggingBar = 0;
+		}
+		boolean sliderChanged = draggingCoinVolume || draggingFemmeVolume || draggingBoopVolume || draggingRagnarockVolume
 				|| draggingRagnarockMageLevel || draggingVanguardPlayers;
 		draggingCoinVolume = false;
+		draggingFemmeVolume = false;
 		draggingBoopVolume = false;
 		draggingRagnarockVolume = false;
 		draggingRagnarockMageLevel = false;
@@ -355,7 +413,15 @@ public final class ManaosMenuScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-		if (tab == 2 && verticalAmount != 0) { // History
+		if (verticalAmount == 0) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+		int x = mx();
+		int y = my();
+		if (mouseX >= x && mouseX < x + SIDEBAR_W && mouseY >= y && mouseY < y + MENU_H) {
+			int max = sidebarMaxScroll();
+			sidebarScroll = Math.max(0, Math.min(max, sidebarScroll + (verticalAmount > 0 ? -SIDEBAR_SLOT_H : SIDEBAR_SLOT_H)));
+			return true;
+		}
+		if (tab == 2) { // History
 			if (confirmClearHistory || pendingDeleteHistoryName != null || pendingPlusDupName != null || pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null) return true;
 			historyPage = Math.max(0, historyPage + (verticalAmount > 0 ? -1 : 1));
 			confirmClearHistory = false;
@@ -363,39 +429,135 @@ public final class ManaosMenuScreen extends Screen {
 			saveMenuState();
 			return true;
 		}
-		if (tab == 1 && verticalAmount != 0) { // Drops
+		if (tab == 1) { // Drops
 			dropsScroll += verticalAmount > 0 ? -1 : 1;
 			if (dropsScroll < 0) dropsScroll = 0;
 			saveMenuState();
 			return true;
 		}
-		if (tab == 4 && verticalAmount != 0) { // Ragnarock
+		if (tab == 4) { // Ragnarock
 			ragScroll += verticalAmount > 0 ? -18 : 18;
 			ragScroll = Math.max(0, Math.min(ragMaxScroll(), ragScroll));
 			return true;
 		}
+		if (isScrollableConfigTab(tab)) {
+			configScroll += verticalAmount > 0 ? -24 : 24;
+			configScroll = Math.max(0, Math.min(lastConfigMaxScroll, configScroll));
+			return true;
+		}
 		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+	}
+
+	private static boolean isScrollableConfigTab(int t) {
+		return t == 0 || t == 3 || t == 7 || t == 9;
 	}
 
 	private static int ragViewportHeight() {
 		return MENU_H - 34 - (PAD + 36);
 	}
 
-	private static int ragMaxScroll() {
-		return Math.max(0, RAG_CONTENT_HEIGHT - ragViewportHeight());
+	private int ragMaxScroll() {
+		return Math.max(0, ragContentHeight - ragViewportHeight());
+	}
+
+	private static int sidebarViewportTop(int y) {
+		return y + 46;
+	}
+
+	private static int sidebarViewportHeight() {
+		return MENU_H - 18 - 46;
+	}
+
+	private static int sidebarMaxScroll() {
+		return Math.max(0, SIDEBAR_SLOT_COUNT * SIDEBAR_SLOT_H - sidebarViewportHeight());
+	}
+
+	private static boolean insideBar(ScrollGeometry bar, int px, int py) {
+		return px >= bar.x && px < bar.x + bar.w && py >= bar.y && py < bar.y + bar.h;
+	}
+
+	private void setupBar(ScrollGeometry bar, int kind, int x, int y, int w, int h, int value, int max, float visibleFraction) {
+		bar.kind = kind;
+		bar.x = x;
+		bar.y = y;
+		bar.w = w;
+		bar.h = h;
+		bar.max = Math.max(0, max);
+		bar.value = Math.max(0, Math.min(bar.max, value));
+		float frac = Math.max(0f, Math.min(1f, visibleFraction));
+		bar.thumbH = Math.max(14, Math.min(h, Math.round(h * frac)));
+		if (bar.max <= 0 || h <= bar.thumbH) {
+			bar.thumbY = y;
+		} else {
+			bar.thumbY = y + Math.round((h - bar.thumbH) * (bar.value / (float) bar.max));
+		}
+	}
+
+	private void registerContentScrollbar(int kind, int top, int bottom, int value, int max, float visibleFraction) {
+		if (max <= 0) return;
+		int cx = mx() + SIDEBAR_W + PAD;
+		int tx = cx + CONTENT_W - SCROLLBAR_W;
+		setupBar(contentBar, kind, tx, top, SCROLLBAR_W, bottom - top, value, max, visibleFraction);
+	}
+
+	private void beginBarDrag(ScrollGeometry bar, int which, int mouseY) {
+		int thumbBottom = bar.thumbY + bar.thumbH;
+		bar.grab = (mouseY >= bar.thumbY && mouseY < thumbBottom) ? (mouseY - bar.thumbY) : bar.thumbH / 2;
+		draggingBar = which;
+		applyBarDrag(which, mouseY);
+	}
+
+	private void applyBarDrag(int which, int mouseY) {
+		ScrollGeometry bar = which == 1 ? contentBar : (which == 2 ? sidebarBar : null);
+		if (bar == null || !bar.active()) return;
+		int travel = bar.h - bar.thumbH;
+		float t = travel <= 0 ? 0f : (mouseY - bar.y - bar.grab) / (float) travel;
+		t = Math.max(0f, Math.min(1f, t));
+		int val = Math.round(t * bar.max);
+		bar.value = val;
+		bar.thumbY = bar.y + Math.round(travel * t);
+		switch (bar.kind) {
+			case KIND_CONFIG -> configScroll = val;
+			case KIND_DROPS -> dropsScroll = val;
+			case KIND_HISTORY -> historyPage = val;
+			case KIND_RAGNAROCK -> ragScroll = val;
+			case KIND_SIDEBAR -> sidebarScroll = val;
+			default -> { }
+		}
+	}
+
+	private void drawScrollbar(GuiGraphicsExtractor g, ScrollGeometry bar) {
+		if (!bar.active()) return;
+		drawRound(g, bar.x, bar.y, bar.w, bar.h, 0xFF1F2226);
+		drawOutline(g, bar.x, bar.y, bar.w, bar.h, 0xFF2A2D31);
+		drawRound(g, bar.x + 1, bar.thumbY, bar.w - 2, Math.max(6, bar.thumbH - 1), 0xFF8A63B8);
+	}
+
+	private void clipClicks(int fromIndex, int left, int top, int right, int bottom) {
+		for (int i = clicks.size() - 1; i >= fromIndex; i--) {
+			Rect r = clicks.get(i);
+			int nx1 = Math.max(r.x(), left);
+			int ny1 = Math.max(r.y(), top);
+			int nx2 = Math.min(r.x() + r.w(), right);
+			int ny2 = Math.min(r.y() + r.h(), bottom);
+			if (nx2 <= nx1 || ny2 <= ny1) {
+				clicks.remove(i);
+			} else if (nx1 != r.x() || ny1 != r.y() || nx2 != r.x() + r.w() || ny2 != r.y() + r.h()) {
+				clicks.set(i, new Rect(nx1, ny1, nx2 - nx1, ny2 - ny1, r.action()));
+			}
+		}
 	}
 
 	private void handleClick(int action, int mouseX) {
 		switch (action) {
-			case 100 -> { tab = 0; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
-			case 116 -> { tab = 1; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Drops
-			case 103 -> { tab = 2; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // History
-			case 117 -> { tab = 3; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Vanguard
-			case 118 -> { tab = 4; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Ragnarock
-			case 119 -> { tab = 9; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Hud
-			case 101 -> { tab = 6; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Boop
-			case 102 -> { tab = 7; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Info
-			case 115 -> { tab = 8; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); } // Language
+			case 100 -> switchTab(0);
+			case 116 -> switchTab(1); // Drops
+			case 103 -> switchTab(2); // History
+			case 117 -> switchTab(3); // Vanguard
+			case 118 -> switchTab(4); // Ragnarock
+			case 119 -> switchTab(9); // HUD
+			case 102 -> switchTab(7); // Info
+			case 115 -> switchTab(8); // Language
 			case 300 -> { Config.vanguardEnabled = !Config.vanguardEnabled; Config.save(); }
 			case 301 -> { Config.ragnarockEnabled = !Config.ragnarockEnabled; Config.save(); }
 			case 302 -> { Config.ragnarockShowBuff = !Config.ragnarockShowBuff; Config.save(); }
@@ -416,6 +578,8 @@ public final class ManaosMenuScreen extends Screen {
 			case 310 -> { Config.ragnarockSound = RagnarockSound.cycle(Config.ragnarockSound, -1).key(); Config.save(); }
 			case 311 -> { Config.ragnarockSound = RagnarockSound.cycle(Config.ragnarockSound, 1).key(); Config.save(); }
 			case 312 -> Sfx.playRagnarockSound(Config.ragnarockSound, Config.ragnarockVolumePercent);
+			case 313 -> { draggingFemmeVolume = true; setFemmeVolumeFromMouse(mouseX); }
+			case 314 -> Sfx.playFemmeSpawn(Config.femmeVolumePercent);
 			case 330 -> { Config.ragnarockMageEnabled = !Config.ragnarockMageEnabled; Config.save(); }
 			case 307 -> { Config.ragnarockMuteDefaultHowl = !Config.ragnarockMuteDefaultHowl; Config.save(); }
 			case 331 -> { draggingRagnarockMageLevel = true; setRagnarockMageLevelFromMouse(mouseX); }
@@ -525,8 +689,24 @@ public final class ManaosMenuScreen extends Screen {
 		}
 	}
 
+	private void switchTab(int newTab) {
+		tab = newTab;
+		configScroll = 0;
+		confirmClearHistory = false;
+		pendingDeleteHistoryName = null;
+		pendingPlusDupName = null;
+		pendingMinusDupName = null;
+		pendingPlusDelName = null;
+		pendingMinusDelName = null;
+		saveMenuState();
+	}
+
 	private void setCoinVolumeFromMouse(int mouseX) {
 		Config.coinVolumePercent = sliderValueFromMouse(mouseX);
+	}
+
+	private void setFemmeVolumeFromMouse(int mouseX) {
+		Config.femmeVolumePercent = sliderValueFromMouse(mouseX);
 	}
 
 	private void setBoopVolumeFromMouse(int mouseX) {
@@ -546,9 +726,8 @@ public final class ManaosMenuScreen extends Screen {
 
 	private int rangeSliderValueFromMouse(int mouseX, int min, int max) {
 		int x = mx() + SIDEBAR_W + PAD;
-		int w = MENU_W - SIDEBAR_W - PAD * 2;
 		int trackX = x + 10;
-		int trackW = w - 20;
+		int trackW = ROW_W - 20;
 		float t = (mouseX - trackX) / (float) trackW;
 		t = Math.max(0f, Math.min(1f, t));
 		int v = min + Math.round(t * (max - min));
@@ -557,9 +736,8 @@ public final class ManaosMenuScreen extends Screen {
 
 	private void setVanguardPlayersFromMouse(int mouseX) {
 		int x = mx() + SIDEBAR_W + PAD;
-		int w = MENU_W - SIDEBAR_W - PAD * 2;
 		int trackX = x + 10;
-		int trackW = w - 20;
+		int trackW = ROW_W - 20;
 		float t = (mouseX - trackX) / (float) trackW;
 		t = Math.max(0f, Math.min(1f, t));
 		int v = 1 + Math.round(t * 2f);
@@ -571,9 +749,8 @@ public final class ManaosMenuScreen extends Screen {
 
 	private int sliderValueFromMouse(int mouseX) {
 		int x = mx() + SIDEBAR_W + PAD;
-		int w = MENU_W - SIDEBAR_W - PAD * 2;
-		int trackX = x + 12;
-		int trackW = w - 24;
+		int trackX = x + 10;
+		int trackW = ROW_W - 20;
 		float t = (mouseX - trackX) / (float) trackW;
 		t = Math.max(0f, Math.min(1f, t));
 		int v = Math.round(t * 100f);
@@ -627,23 +804,35 @@ public final class ManaosMenuScreen extends Screen {
 		Paint.text(graphics, this.font, "Addons", x + 12, y + 22, 0xFFBFC7C1, false, 0);
 		graphics.fill(x + 12, y + 36, x + SIDEBAR_W - 12, y + 37, 0xFF3A2D45);
 
-		drawTab(graphics, x + 8, y + 48, SIDEBAR_W - 16, 20, I18n.tabCoin(), tab == 0, 100);
-		drawTab(graphics, x + 8, y + 72, SIDEBAR_W - 16, 20, I18n.tabItems(), tab == 1, 116);
-		drawTab(graphics, x + 8, y + 96, SIDEBAR_W - 16, 20, I18n.tabHistory(), tab == 2, 103);
-		drawTab(graphics, x + 8, y + 120, SIDEBAR_W - 16, 20, I18n.tabVanguard(), tab == 3, 117);
-		drawTab(graphics, x + 8, y + 144, SIDEBAR_W - 16, 20, I18n.tabRagnarock(), tab == 4, 118);
-		drawTab(graphics, x + 8, y + 168, SIDEBAR_W - 16, 20, I18n.tabBoop(), tab == 6, 101);
-		drawTab(graphics, x + 8, y + 192, SIDEBAR_W - 16, 20, I18n.tabHud(), tab == 9, 119);
-		// Info abajo, separado
-		drawTab(graphics, x + 8, y + 216, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
-		// Idioma/Language justo debajo de Info
-		drawTab(graphics, x + 8, y + 240, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
+		int sidebarTop = sidebarViewportTop(y);
+		int sidebarBottom = y + MENU_H - 18;
+		int sideMax = sidebarMaxScroll();
+		sidebarScroll = Math.max(0, Math.min(sideMax, sidebarScroll));
+		int sideViewportH = sidebarViewportHeight();
+		int sideContentH = SIDEBAR_SLOT_COUNT * SIDEBAR_SLOT_H;
+		setupBar(sidebarBar, KIND_SIDEBAR, x + SIDEBAR_W - 6, sidebarTop, 5, sideViewportH,
+				sidebarScroll, sideMax, sideViewportH / (float) sideContentH);
+		int sideClickStart = clicks.size();
+		graphics.enableScissor(x + 1, sidebarTop, x + SIDEBAR_W - 1, sidebarBottom);
+		int tabBaseY = y + 48 - sidebarScroll;
+		drawTab(graphics, x + 8, tabBaseY + 0 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabCoin(), tab == 0, 100);
+		drawTab(graphics, x + 8, tabBaseY + 1 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabItems(), tab == 1, 116);
+		drawTab(graphics, x + 8, tabBaseY + 2 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabHistory(), tab == 2, 103);
+		drawTab(graphics, x + 8, tabBaseY + 3 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabVanguard(), tab == 3, 117);
+		drawTab(graphics, x + 8, tabBaseY + 4 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabRagnarock(), tab == 4, 118);
+		drawTab(graphics, x + 8, tabBaseY + 5 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabHud(), tab == 9, 119);
+		// Slots 6..9 are intentionally left empty: space reserved for 4 future mechanics.
+		drawTab(graphics, x + 8, tabBaseY + 10 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
+		drawTab(graphics, x + 8, tabBaseY + 11 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
+		graphics.disableScissor();
+		clipClicks(sideClickStart, x + 1, sidebarTop, x + SIDEBAR_W - 1, sidebarBottom);
+		drawScrollbar(graphics, sidebarBar);
 		Paint.text(graphics, this.font, "v1.1.6", x + 12, y + MENU_H - 12, MUTED, false, 0);
 
 		// Header/content area
 		int cx = x + SIDEBAR_W + PAD;
 		int cy = y + PAD;
-		int cw = MENU_W - SIDEBAR_W - PAD * 2;
+		int cw = CONTENT_W;
 		Paint.fittedText(graphics, this.font, titleForTab(), cx, cy + 2, cw, TEXT, true, 0xAA000000);
 		Paint.fittedText(graphics, this.font, subtitleForTab(), cx, cy + 14, cw, MUTED, false, 0);
 		graphics.fill(cx, cy + 28, cx + cw, cy + 29, 0xFF2A2A2A);
@@ -653,39 +842,52 @@ public final class ManaosMenuScreen extends Screen {
 		int contentBottom = y + MENU_H - 34;
 		drawRound(graphics, cx - 2, rowY - 2, cw + 4, (contentBottom - rowY) + 4, 0xFF15171A);
 		drawOutline(graphics, cx - 2, rowY - 2, cw + 4, (contentBottom - rowY) + 4, 0xFF2A2A2A);
+		contentBar.kind = KIND_NONE;
 
-		if (tab == 0) {
-			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.modEnabled(), I18n.modEnabledDesc(), Config.enabled, 1);
-			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.partyAnnounce(), I18n.partyAnnounceDesc(), Config.partyAnnounce, 2);
-			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.guildAnnounce(), I18n.guildAnnounceDesc(), Config.guildAnnounce, 8);
-			rowY = drawSliderRow(graphics, cx, rowY, cw, I18n.coinVolume(), I18n.coinVolumeDesc(), Config.coinVolumePercent, 100, "%", 5);
-			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.femmeSoule(), I18n.femmeSouleDesc(), Config.femmeSouleEnabled, 9);
+		if (isScrollableConfigTab(tab)) {
+			int clickStart = clicks.size();
+			int scrolledY = rowY - configScroll;
+			graphics.enableScissor(cx - 2, rowY, cx + cw + 2, contentBottom);
+			int endY = switch (tab) {
+				case 0 -> drawCoinTab(graphics, cx, scrolledY, ROW_W);
+				case 3 -> drawVanguard(graphics, cx, scrolledY, ROW_W, rowY, contentBottom);
+				case 7 -> drawInfoTab(graphics, cx, scrolledY, ROW_W);
+				case 9 -> drawHudTab(graphics, cx, scrolledY, ROW_W);
+				default -> scrolledY;
+			};
+			graphics.disableScissor();
+			clipClicks(clickStart, cx - 2, rowY, cx + cw + 2, contentBottom);
+			int contentH = endY - rowY;
+			int viewportH = contentBottom - rowY;
+			int maxScroll = Math.max(0, contentH - viewportH);
+			lastConfigMaxScroll = maxScroll;
+			if (configScroll > maxScroll) configScroll = maxScroll;
+			if (maxScroll > 0) {
+				registerContentScrollbar(KIND_CONFIG, rowY, contentBottom - 4, configScroll, maxScroll,
+						viewportH / (float) Math.max(1, contentH));
+			}
 		} else if (tab == 1) {
-			drawDrops(graphics, cx, rowY, cw);
+			drawDrops(graphics, cx, rowY, ROW_W);
 		} else if (tab == 2) {
-			drawHistory(graphics, cx, rowY, cw);
-		} else if (tab == 3) {
-			drawVanguard(graphics, cx, rowY, cw);
+			drawHistory(graphics, cx, rowY, ROW_W);
 		} else if (tab == 4) {
-			drawRagnarock(graphics, cx, rowY, cw);
-		} else if (tab == 6) {
-			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.boopNotifier(), I18n.boopNotifierDesc(), Config.boopEnabled, 6);
-			rowY = drawSliderRow(graphics, cx, rowY, cw, I18n.boopVolume(), I18n.boopVolumeDesc(), Config.boopVolumePercent, 100, "%", 7);
-		} else if (tab == 9) {
-			rowY = drawToggleRow(graphics, cx, rowY, cw, I18n.hudHeldItemThirdPerson(), I18n.hudHeldItemThirdPersonDesc(), Config.hudShowHeldItemThirdPerson, 350);
-		} else if (tab == 7) {
-			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoMenu(), "/ma o /manaosaddons");
-			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoStop(), "/coinstop");
-			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoHistory(), "/coinhistorial");
-			rowY = drawInfoRow(graphics, cx, rowY, cw, I18n.infoConfig(), "config/cointoss/config.txt");
+			drawRagnarock(graphics, cx, rowY, ROW_W);
 		} else {
 			Paint.fittedText(graphics, this.font, I18n.currentLanguage() + ": " + I18n.languageName(), cx + 8, rowY + 8, Math.max(10, cw - 16), TEXT, false, 0);
-			Paint.fittedText(graphics, this.font, I18n.languageHint(), cx + 8, rowY + 20, Math.max(10, cw - 16), MUTED, false, 0);
-			int langY = rowY + 34;
+			int hy = rowY + 20;
+			for (String line : wrapText(this.font, I18n.languageHint(), Math.max(10, cw - 16))) {
+				Paint.text(graphics, this.font, line, cx + 8, hy, MUTED, false, 0);
+				hy += LINE_STEP;
+			}
+			int langY = hy + 3;
 			int half = (cw - 8) / 2;
 			drawLanguageButton(graphics, cx, langY, half, 28, I18n.spanish(), I18n.es(), 113);
 			drawLanguageButton(graphics, cx + half + 8, langY, half, 28, I18n.english(), !I18n.es(), 114);
 		}
+		boolean historyModal = tab == 2 && (confirmClearHistory || pendingDeleteHistoryName != null
+				|| pendingPlusDupName != null || pendingMinusDupName != null
+				|| pendingPlusDelName != null || pendingMinusDelName != null);
+		if (!historyModal) drawScrollbar(graphics, contentBar);
 
 		int btnW = Math.max(68, this.font.width(I18n.close()) + 16);
 		int btnH = 18;
@@ -745,7 +947,6 @@ public final class ManaosMenuScreen extends Screen {
 			case 2 -> I18n.titleHistory();
 			case 3 -> I18n.titleVanguard();
 			case 4 -> I18n.titleRagnarock();
-			case 6 -> I18n.titleBoop();
 			case 9 -> I18n.titleHud();
 			case 7 -> I18n.titleInfo();
 			case 8 -> I18n.titleLanguage();
@@ -759,7 +960,6 @@ public final class ManaosMenuScreen extends Screen {
 			case 2 -> I18n.subHistory();
 			case 3 -> I18n.subVanguard();
 			case 4 -> I18n.subRagnarock();
-			case 6 -> I18n.subBoop();
 			case 9 -> I18n.subHud();
 			case 7 -> I18n.subInfo();
 			case 8 -> I18n.subLanguage();
@@ -767,41 +967,105 @@ public final class ManaosMenuScreen extends Screen {
 		};
 	}
 
+	private int drawCoinTab(GuiGraphicsExtractor g, int x, int y, int w) {
+		int rowY = y;
+		rowY = drawToggleRow(g, x, rowY, w, I18n.modEnabled(), I18n.modEnabledDesc(), Config.enabled, 1);
+		rowY = drawToggleRow(g, x, rowY, w, I18n.partyAnnounce(), I18n.partyAnnounceDesc(), Config.partyAnnounce, 2);
+		rowY = drawToggleRow(g, x, rowY, w, I18n.guildAnnounce(), I18n.guildAnnounceDesc(), Config.guildAnnounce, 8);
+		rowY = drawSliderRow(g, x, rowY, w, I18n.coinVolume(), I18n.coinVolumeDesc(), Config.coinVolumePercent, 100, "%", 5);
+		rowY = drawToggleRow(g, x, rowY, w, I18n.femmeSoule(), I18n.femmeSouleDesc(), Config.femmeSouleEnabled, 9);
+		if (Config.femmeSouleEnabled) {
+			rowY = drawFemmeVolumeRow(g, x, rowY, w);
+		}
+		return rowY;
+	}
+
+	private int drawHudTab(GuiGraphicsExtractor g, int x, int y, int w) {
+		int rowY = y;
+		rowY = drawToggleRow(g, x, rowY, w, I18n.hudHeldItemThirdPerson(), I18n.hudHeldItemThirdPersonDesc(), Config.hudShowHeldItemThirdPerson, 350);
+		rowY = drawToggleRow(g, x, rowY, w, I18n.boopNotifier(), I18n.boopNotifierDesc(), Config.boopEnabled, 6);
+		rowY = drawSliderRow(g, x, rowY, w, I18n.boopVolume(), I18n.boopVolumeDesc(), Config.boopVolumePercent, 100, "%", 7);
+		return rowY;
+	}
+
+	private int drawInfoTab(GuiGraphicsExtractor g, int x, int y, int w) {
+		int rowY = y;
+		rowY = drawInfoRow(g, x, rowY, w, I18n.infoMenu(), "/ma o /manaosaddons");
+		rowY = drawInfoRow(g, x, rowY, w, I18n.infoStop(), "/coinstop");
+		rowY = drawInfoRow(g, x, rowY, w, I18n.infoHistory(), "/coinhistorial");
+		rowY = drawInfoRow(g, x, rowY, w, I18n.infoConfig(), "config/cointoss/config.txt");
+		return rowY;
+	}
+
 	/** Mineshaft tab: cooldown HUD toggle/editor, Vanguard Party toggle, invite limit and bridge bot. */
-	private void drawVanguard(GuiGraphicsExtractor g, int x, int y, int w) {
+	private int drawVanguard(GuiGraphicsExtractor g, int x, int y, int w, int clipTop, int clipBottom) {
 		int rowY = drawToggleRow(g, x, y, w, I18n.mineshaftHudEnabled(), I18n.mineshaftHudEnabledDesc(), Config.mineshaftHudEnabled, 340);
 		int hudBtnW = Math.max(120, Math.min(w - 4, this.font.width(I18n.mineshaftDragHud()) + 24));
 		drawButton(g, x, rowY, hudBtnW, 20, I18n.mineshaftDragHud(), false, 341);
 		rowY += 24;
 		rowY = drawToggleRow(g, x, rowY, w, I18n.vanguardEnabled(), I18n.vanguardEnabledDesc(), Config.vanguardEnabled, 300);
 		rowY = drawVanguardPlayersSlider(g, x, rowY, w);
-		int rowH = 46;
+
+		int textX = x + 8;
+		int textW = Math.max(20, w - 16);
+		List<String> labelLines = wrapText(this.font, I18n.bridgeBot(), textW);
+		List<String> descLines = wrapText(this.font, I18n.bridgeBotDesc(), textW);
+		int labelBlockH = labelLines.size() * LINE_STEP;
+		int descStart = 5 + labelBlockH + 1;
+		int boxRelY = descStart + descLines.size() * LINE_STEP;
+		int rowH = boxRelY + 14 + 4;
 		drawRound(g, x, rowY, w, rowH, PANEL);
 		drawOutline(g, x, rowY, w, rowH, 0xFF2A2D31);
-		Paint.fittedText(g, this.font, I18n.bridgeBot(), x + 8, rowY + 5, Math.max(10, w - 16), TEXT, false, 0);
-		Paint.fittedText(g, this.font, I18n.bridgeBotDesc(), x + 8, rowY + 17, Math.max(10, w - 16), MUTED, false, 0);
+		int ly = rowY + 5;
+		for (String line : labelLines) {
+			Paint.text(g, this.font, line, textX, ly, TEXT, false, 0);
+			ly += LINE_STEP;
+		}
+		int dy = rowY + descStart;
+		for (String line : descLines) {
+			Paint.text(g, this.font, line, textX, dy, MUTED, false, 0);
+			dy += LINE_STEP;
+		}
 		if (bridgeBotBox != null) {
-			bridgeBotBox.setX(x + 8);
-			bridgeBotBox.setY(rowY + 28);
+			int boxY = rowY + boxRelY;
+			bridgeBotBox.setX(textX);
+			bridgeBotBox.setY(boxY);
 			bridgeBotBox.setWidth(Math.min(200, Math.max(40, w - 16)));
 			bridgeBotBox.setHeight(14);
-			bridgeBotBox.setVisible(true);
+			bridgeBotBox.setVisible(boxY >= clipTop && boxY + 14 <= clipBottom);
 		}
+		return rowY + rowH + 4;
 	}
 
 	private int drawVanguardPlayersSlider(GuiGraphicsExtractor g, int x, int y, int w) {
-		int h = 38;
-		drawRound(g, x, y, w, h, PANEL);
-		drawOutline(g, x, y, w, h, 0xFF2A2D31);
 		int value = Math.max(1, Math.min(3, Config.vanguardMaxInvites));
 		String vv = String.valueOf(value);
 		int valueW = this.font.width(vv);
-		Paint.fittedText(g, this.font, I18n.vanguardPlayers(), x + 8, y + 5, Math.max(10, w - valueW - 24), TEXT, false, 0);
+		int textX = x + 8;
+		int textW = Math.max(20, w - valueW - 24);
+		List<String> labelLines = wrapText(this.font, I18n.vanguardPlayers(), textW);
+		List<String> descLines = wrapText(this.font, I18n.vanguardPlayersDesc(), textW);
+		int labelBlockH = labelLines.size() * LINE_STEP;
+		int descStart = 5 + labelBlockH + 1;
+		int textBottom = descStart + descLines.size() * LINE_STEP - 2;
+		int trackRelY = textBottom + 3;
+		int h = textBottom + 12;
+		drawRound(g, x, y, w, h, PANEL);
+		drawOutline(g, x, y, w, h, 0xFF2A2D31);
+		int ly = y + 5;
+		for (String line : labelLines) {
+			Paint.text(g, this.font, line, textX, ly, TEXT, false, 0);
+			ly += LINE_STEP;
+		}
 		Paint.text(g, this.font, vv, x + w - valueW - 8, y + 5, 0xFFEBD7FF, false, 0);
-		Paint.fittedText(g, this.font, I18n.vanguardPlayersDesc(), x + 8, y + 16, Math.max(10, w - 16), MUTED, false, 0);
+		int dy = y + descStart;
+		for (String line : descLines) {
+			Paint.text(g, this.font, line, textX, dy, MUTED, false, 0);
+			dy += LINE_STEP;
+		}
 
 		int trackX = x + 10;
-		int trackY = y + 29;
+		int trackY = y + trackRelY;
 		int trackW = w - 20;
 		int trackH = 4;
 		g.fill(trackX, trackY, trackX + trackW, trackY + trackH, 0xFF2E2F33);
@@ -820,7 +1084,7 @@ public final class ManaosMenuScreen extends Screen {
 
 	/** Ragnarock tab: scrollable list of text/duration, mage, volume/sound, toggles and drag buttons. */
 	private void drawRagnarock(GuiGraphicsExtractor g, int x, int y, int w) {
-		int clipTop = my() + PAD + 36 - 2;
+		int clipTop = my() + PAD + 36;
 		int clipBottom = my() + MENU_H - 34;
 		ragScroll = Math.max(0, Math.min(ragMaxScroll(), ragScroll));
 		int clickStart = clicks.size();
@@ -876,15 +1140,14 @@ public final class ManaosMenuScreen extends Screen {
 		g.disableScissor();
 
 		// Clip clickable rectangles to the visible content area and drop off-screen rows.
-		for (int i = clicks.size() - 1; i >= clickStart; i--) {
-			Rect r = clicks.get(i);
-			int top = Math.max(r.y(), clipTop);
-			int bottom = Math.min(r.y() + r.h(), clipBottom);
-			if (bottom <= top) {
-				clicks.remove(i);
-			} else if (top != r.y() || bottom != r.y() + r.h()) {
-				clicks.set(i, new Rect(r.x(), top, r.w(), bottom - top, r.action()));
-			}
+		clipClicks(clickStart, x - 2, clipTop, x + w + 2, clipBottom);
+		ragContentHeight = Math.max(0, (rowY + 20) - y);
+		int viewportH = clipBottom - clipTop;
+		int maxScroll = Math.max(0, ragContentHeight - viewportH);
+		if (ragScroll > maxScroll) ragScroll = maxScroll;
+		if (maxScroll > 0) {
+			registerContentScrollbar(KIND_RAGNAROCK, clipTop, clipBottom - 4, ragScroll, maxScroll,
+					viewportH / (float) Math.max(1, ragContentHeight));
 		}
 	}
 
@@ -970,6 +1233,10 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		historyPage = Math.max(0, Math.min(historyPage, maxScroll)); // reused as scroll offset
 		int from = historyPage;
 		int to = Math.min(entries.size(), from + maxVisible);
+		if (maxScroll > 0) {
+			registerContentScrollbar(KIND_HISTORY, listY, listBottom - 4, historyPage, maxScroll,
+					maxVisible / (float) Math.max(maxVisible, entries.size()));
+		}
 
 		if (entries.isEmpty()) {
 			Paint.fittedText(g, this.font, session ? I18n.noResultsSession() : I18n.noResultsTotal(), x + 2, listY + 8, Math.max(10, w - 4), MUTED, false, 0);
@@ -1176,8 +1443,8 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 			dropsSearchBox.setHeight(16);
 			dropsSearchBox.setVisible(true);
 		}
-		// Magnifier: centered with the search box (horizontally nudged right) and aligned with its text.
-		drawSearchIcon(g, searchX + 12, bottomRowY + 8, 0xFFD8C8FF);
+		// Magnifier: new texture, same size as the old icon, moved 2px further left.
+		drawSearchIcon(g, searchX + 10, bottomRowY + 8, 0xFFD8C8FF);
 
 		if (cats.isEmpty()) { visibleDrops.clear(); return; }
 		dropsCat = Math.max(0, Math.min(dropsCat, cats.size() - 1));
@@ -1242,6 +1509,10 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		dropsScroll = Math.max(0, Math.min(dropsScroll, maxScroll));
 		int from = dropsScroll;
 		int to = Math.min(items.size(), from + maxVisible);
+		if (maxScroll > 0) {
+			registerContentScrollbar(KIND_DROPS, rowY, listBottom - 4, dropsScroll, maxScroll,
+					maxVisible / (float) Math.max(maxVisible, items.size()));
+		}
 
 		for (int i = from; i < to; i++) {
 			ItemCatalog.Item it = items.get(i);
@@ -1257,15 +1528,10 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 			Paint.fittedText(g, this.font, I18n.noSearchResults(), x + 2, rowY + 8, Math.max(10, w - 4), MUTED, false, 0);
 		}
 
-		// Bottom info to the right of the search field (search stays bottom-left, aligned with Close).
-		String info = I18n.searchResults(from, to, items.size());
-		int infoX = searchX + 20 + searchBoxW + 10;
+		// Bottom hint to the right of the search field (search stays bottom-left, aligned with Close).
+		int hintX = searchX + 20 + searchBoxW + 10;
 		int closeW = Math.max(68, this.font.width(I18n.close()) + 16);
 		int infoRight = x + w - closeW - 8;
-		int infoMax = Math.max(10, infoRight - infoX);
-		int infoW = Math.min(infoMax, this.font.width(info));
-		Paint.fittedText(g, this.font, info, infoX, bottomRowY + 5, Math.max(10, infoW), MUTED, false, 0);
-		int hintX = infoX + infoW + 8;
 		int hintMax = infoRight - hintX;
 		if (hintMax > 40) {
 			Paint.fittedText(g, this.font, I18n.clickToToggle(), hintX, bottomRowY + 5, hintMax, 0xFF888888, false, 0);
@@ -1273,7 +1539,14 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 	}
 
 	private static void drawSearchIcon(GuiGraphicsExtractor g, float cx, float cy, int color) {
-		// Magnifying glass: ring + handle, centered on (cx, cy).
+		int dx = Math.round(cx - SEARCH_DRAW_SIZE / 2f);
+		int dy = Math.round(cy - SEARCH_DRAW_SIZE / 2f);
+		if (RenderCompat.blit(g, SEARCH_ICON_TEXTURE, dx, dy, 0f, 0f,
+				SEARCH_DRAW_SIZE, SEARCH_DRAW_SIZE,
+				SEARCH_TEX_SIZE, SEARCH_TEX_SIZE, SEARCH_TEX_SIZE, SEARCH_TEX_SIZE, 0xFFFFFFFF)) {
+			return;
+		}
+		// Fallback magnifying glass: ring + handle, centered on (cx, cy).
 		Paint.ellipse(g, cx, cy, 5.5f, 5.5f, color);
 		Paint.ellipse(g, cx, cy, 3.6f, 3.6f, BG);
 		for (int i = 0; i < 3; i++) {
@@ -1336,22 +1609,88 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		Config.save();
 	}
 
-	private int drawToggleRow(GuiGraphicsExtractor g, int x, int y, int w, String label, String desc, boolean on, int action) {
-		int h = 30;
-		drawRound(g, x, y, w, h, PANEL);
-		drawOutline(g, x, y, w, h, 0xFF2A2D31);
-		Paint.fittedText(g, this.font, label, x + 8, y + 5, Math.max(10, w - 64), TEXT, false, 0);
-		Paint.fittedText(g, this.font, desc, x + 8, y + 17, Math.max(10, w - 16), MUTED, false, 0);
+	/** Wraps text to lines that fit maxWidth (breaking long words by character if needed). */
+	private static List<String> wrapText(net.minecraft.client.gui.Font font, String text, int maxWidth) {
+		List<String> lines = new ArrayList<>();
+		if (text == null || text.isEmpty()) {
+			lines.add("");
+			return lines;
+		}
+		if (maxWidth <= 0) {
+			lines.add(text);
+			return lines;
+		}
+		String trimmed = text.trim();
+		if (trimmed.isEmpty()) {
+			lines.add("");
+			return lines;
+		}
+		StringBuilder line = new StringBuilder();
+		for (String word : trimmed.split("\\s+")) {
+			String candidate = line.length() == 0 ? word : line + " " + word;
+			if (font.width(candidate) <= maxWidth) {
+				line.setLength(0);
+				line.append(candidate);
+				continue;
+			}
+			if (line.length() > 0) {
+				lines.add(line.toString());
+				line.setLength(0);
+			}
+			if (font.width(word) <= maxWidth) {
+				line.append(word);
+				continue;
+			}
+			StringBuilder chunk = new StringBuilder();
+			for (int i = 0; i < word.length(); i++) {
+				char c = word.charAt(i);
+				if (chunk.length() > 0 && font.width(chunk.toString() + c) > maxWidth) {
+					lines.add(chunk.toString());
+					chunk.setLength(0);
+				}
+				chunk.append(c);
+			}
+			line.append(chunk);
+		}
+		if (line.length() > 0) lines.add(line.toString());
+		if (lines.isEmpty()) lines.add("");
+		return lines;
+	}
 
+	private static int drawWrappedLines(GuiGraphicsExtractor g, net.minecraft.client.gui.Font font, List<String> lines,
+			int x, int y, int color) {
+		int ly = y;
+		for (String line : lines) {
+			Paint.text(g, font, line, x, ly, color, false, 0);
+			ly += LINE_STEP;
+		}
+		return ly;
+	}
+
+	private int drawToggleRow(GuiGraphicsExtractor g, int x, int y, int w, String label, String desc, boolean on, int action) {
 		int pillW = 42;
 		int pillH = 14;
 		int px = x + w - pillW - 10;
+		int textX = x + 8;
+		int textW = Math.max(20, px - 8 - textX);
+		List<String> labelLines = wrapText(this.font, label, textW);
+		List<String> descLines = wrapText(this.font, desc, textW);
+		int descStart = 5 + labelLines.size() * LINE_STEP + 1;
+		int h = descStart + descLines.size() * LINE_STEP + 2;
+		drawRound(g, x, y, w, h, PANEL);
+		drawOutline(g, x, y, w, h, 0xFF2A2D31);
+		drawWrappedLines(g, this.font, labelLines, textX, y + 5, TEXT);
+		drawWrappedLines(g, this.font, descLines, textX, y + descStart, MUTED);
+
 		int py = y + 8;
-		drawRound(g, px, py, pillW, pillH, on ? 0xFF5A2F7A : 0xFF3A3A3A);
-		drawOutline(g, px, py, pillW, pillH, on ? 0xFFB06CFF : 0xFF555555);
+		int bg = on ? 0xFF2E6A36 : 0xFF6A2E2E;
+		int border = on ? 0xFF7FE07F : 0xFFE07F7F;
+		int fg = on ? 0xFFDFFFE0 : 0xFFFFE0E0;
+		drawRound(g, px, py, pillW, pillH, bg);
+		drawOutline(g, px, py, pillW, pillH, border);
 		String state = on ? I18n.on() : I18n.off();
 		int tw = this.font.width(state);
-		Paint.text(g, this.font, state, px + (pillW - tw) / 2, py + 3, on ? 0xFFF5E9FF : 0xFFD0D0D0, false, 0);
+		Paint.text(g, this.font, state, px + (pillW - tw) / 2, py + 3, fg, false, 0);
 		clicks.add(new Rect(x, y, w, h, action));
 		return y + h + 4;
 	}
@@ -1362,18 +1701,25 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 
 	private int drawRangeSliderRow(GuiGraphicsExtractor g, int x, int y, int w, String label, String desc,
 			int value, int min, int max, String suffix, int action) {
-		int h = 38;
-		drawRound(g, x, y, w, h, PANEL);
-		drawOutline(g, x, y, w, h, 0xFF2A2D31);
 		int clamped = Math.max(min, Math.min(max, value));
 		String vv = clamped + suffix;
 		int valueW = this.font.width(vv);
-		Paint.fittedText(g, this.font, label, x + 8, y + 5, Math.max(10, w - valueW - 24), TEXT, false, 0);
+		int textX = x + 8;
+		int textW = Math.max(20, (x + w - 8 - valueW - 8) - textX);
+		List<String> labelLines = wrapText(this.font, label, textW);
+		List<String> descLines = wrapText(this.font, desc, textW);
+		int descStart = 5 + labelLines.size() * LINE_STEP + 1;
+		int textBottom = descStart + descLines.size() * LINE_STEP - 2;
+		int trackRelY = textBottom + 3;
+		int h = textBottom + 12;
+		drawRound(g, x, y, w, h, PANEL);
+		drawOutline(g, x, y, w, h, 0xFF2A2D31);
+		drawWrappedLines(g, this.font, labelLines, textX, y + 5, TEXT);
 		Paint.text(g, this.font, vv, x + w - valueW - 8, y + 5, 0xFFEBD7FF, false, 0);
-		Paint.fittedText(g, this.font, desc, x + 8, y + 16, Math.max(10, w - 16), MUTED, false, 0);
+		drawWrappedLines(g, this.font, descLines, textX, y + descStart, MUTED);
 
 		int trackX = x + 10;
-		int trackY = y + 29;
+		int trackY = y + trackRelY;
 		int trackW = w - 20;
 		int trackH = 4;
 		g.fill(trackX, trackY, trackX + trackW, trackY + trackH, 0xFF2E2F33);
@@ -1388,14 +1734,60 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		return y + h + 4;
 	}
 
+	/** Femme Soule volume slider with a small Play button to preview the spawn sound. */
+	private int drawFemmeVolumeRow(GuiGraphicsExtractor g, int x, int y, int w) {
+		int clamped = Math.max(0, Math.min(100, Config.femmeVolumePercent));
+		String vv = clamped + "%";
+		int valueW = this.font.width(vv);
+		String playLabel = I18n.femmePlay();
+		int playW = Math.max(34, this.font.width(playLabel) + 12);
+		int playH = 16;
+		int playX = x + w - playW - 6;
+		int playY = y + 2;
+		int valueX = playX - 6 - valueW;
+		int textX = x + 8;
+		int textW = Math.max(20, valueX - 8 - textX);
+		List<String> labelLines = wrapText(this.font, I18n.femmeVolume(), textW);
+		List<String> descLines = wrapText(this.font, I18n.femmeVolumeDesc(), textW);
+		int descStart = 5 + labelLines.size() * LINE_STEP + 1;
+		int textBottom = descStart + descLines.size() * LINE_STEP - 2;
+		int trackRelY = textBottom + 3;
+		int h = textBottom + 12;
+		drawRound(g, x, y, w, h, PANEL);
+		drawOutline(g, x, y, w, h, 0xFF2A2D31);
+		drawWrappedLines(g, this.font, labelLines, textX, y + 5, TEXT);
+		Paint.text(g, this.font, vv, valueX, y + 5, 0xFFEBD7FF, false, 0);
+		drawWrappedLines(g, this.font, descLines, textX, y + descStart, MUTED);
+
+		// Play button is registered before the slider row so its click wins over the drag surface.
+		drawButton(g, playX, playY, playW, playH, playLabel, false, 314);
+
+		int trackX = x + 10;
+		int trackY = y + trackRelY;
+		int trackW = w - 20;
+		int trackH = 4;
+		g.fill(trackX, trackY, trackX + trackW, trackY + trackH, 0xFF2E2F33);
+		float pct = clamped / 100f;
+		int fillW = Math.round(trackW * pct);
+		g.fill(trackX, trackY, trackX + fillW, trackY + trackH, ACCENT);
+		int knobX = trackX + fillW - 2;
+		g.fill(knobX, trackY - 2, knobX + 4, trackY + trackH + 2, 0xFFF6EEFF);
+		drawOutline(g, knobX, trackY - 2, 4, trackH + 4, 0xFF7A45A8);
+
+		clicks.add(new Rect(x, y, w, h, 313));
+		return y + h + 4;
+	}
+
 	private int drawInfoRow(GuiGraphicsExtractor g, int x, int y, int w, String label, String value) {
-		int h = 24;
+		int valueW = this.font.width(value);
+		int textX = x + 8;
+		int labelW = Math.max(20, w - valueW - 24);
+		List<String> labelLines = wrapText(this.font, label, labelW);
+		int h = 24 + (labelLines.size() - 1) * LINE_STEP;
 		drawRound(g, x, y, w, h, PANEL_SOFT);
 		drawOutline(g, x, y, w, h, 0xFF25282C);
-		int labelMax = Math.max(10, (w - 24) / 2);
-		Paint.fittedText(g, this.font, label, x + 8, y + 8, labelMax, 0xFFDADADA, false, 0);
-		int valueMax = Math.max(10, w - 24 - labelMax);
-		Paint.rightFittedText(g, this.font, value, x + w - 8, y + 8, valueMax, 0xFFD2B3FF, false, 0);
+		drawWrappedLines(g, this.font, labelLines, textX, y + 8, 0xFFDADADA);
+		Paint.text(g, this.font, value, x + w - 8 - valueW, y + 8, 0xFFD2B3FF, false, 0);
 		return y + h + 4;
 	}
 

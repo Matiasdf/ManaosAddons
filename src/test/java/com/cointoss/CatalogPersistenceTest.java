@@ -829,7 +829,7 @@ public final class CatalogPersistenceTest {
 		Object oldFile = fileField.get(null);
 		boolean oldEnabled = Config.enabled, oldParty = Config.partyAnnounce, oldGuild = Config.guildAnnounce;
 		boolean oldBoop = Config.boopEnabled, oldHudHand = Config.hudShowHeldItemThirdPerson;
-		int oldCoinVol = Config.coinVolumePercent, oldBoopVol = Config.boopVolumePercent, oldTab = Config.lastMenuTab, oldDropsCat = Config.lastDropsCat;
+		int oldCoinVol = Config.coinVolumePercent, oldFemmeVol = Config.femmeVolumePercent, oldBoopVol = Config.boopVolumePercent, oldTab = Config.lastMenuTab, oldDropsCat = Config.lastDropsCat;
 		int oldDropsGroup = Config.lastDropsGroup, oldDropsScroll = Config.lastDropsScroll, oldHistoryPage = Config.lastHistoryPage;
 		String oldLang = Config.language, oldScope = Config.lastHistoryScope;
 		boolean oldVanguard = Config.vanguardEnabled, oldRag = Config.ragnarockEnabled;
@@ -861,6 +861,7 @@ public final class CatalogPersistenceTest {
 			Config.boopEnabled = false;
 			Config.hudShowHeldItemThirdPerson = false;
 			Config.coinVolumePercent = 35;
+			Config.femmeVolumePercent = 25;
 			Config.boopVolumePercent = 80;
 			Config.language = "en";
 			Config.disabledItems.clear();
@@ -907,6 +908,7 @@ public final class CatalogPersistenceTest {
 			assertEq("saved has lastHistoryScope", true, saved.contains("lastHistoryScope=SESSION"));
 			assertEq("saved has lastHistoryPage", true, saved.contains("lastHistoryPage=5"));
 			assertEq("saved has femme soule", true, saved.contains("femmeSouleEnabled=true"));
+			assertEq("saved has femme volume", true, saved.contains("femmeVolumePercent=25"));
 			assertEq("saved has boop volume", true, saved.contains("boopVolumePercent=80"));
 			assertEq("saved has hud hand option", true, saved.contains("hudShowHeldItemThirdPerson=false"));
 			assertEq("saved has vanguard", true, saved.contains("vanguardEnabled=false"));
@@ -935,6 +937,7 @@ public final class CatalogPersistenceTest {
 			Config.boopEnabled = true;
 			Config.hudShowHeldItemThirdPerson = true;
 			Config.coinVolumePercent = 50;
+			Config.femmeVolumePercent = 50;
 			Config.boopVolumePercent = 50;
 			Config.language = "es";
 			Config.disabledItems.clear();
@@ -976,6 +979,7 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded boop", false, Config.boopEnabled);
 			assertEq("loaded hud hand option", false, Config.hudShowHeldItemThirdPerson);
 			assertEq("loaded coin volume", 35, Config.coinVolumePercent);
+			assertEq("loaded femme volume", 25, Config.femmeVolumePercent);
 			assertEq("loaded boop volume", 80, Config.boopVolumePercent);
 			assertEq("loaded language", "en", Config.language);
 			assertEq("loaded disabled count", 3, Config.disabledItems.size());
@@ -1012,6 +1016,11 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded mineshaft x", 77, Config.mineshaftHudX);
 			assertEq("loaded mineshaft y", 88, Config.mineshaftHudY);
 			assertEq("loaded bridge bot", "GuildBridge", Config.bridgeBotName);
+
+			// Removed Boop tab (6) must redirect to the HUD tab (9) on load.
+			Files.writeString(tmp, "lastMenuTab=6\n", StandardCharsets.UTF_8);
+			Config.load();
+			assertEq("removed Boop tab redirects to HUD", 9, Config.lastMenuTab);
 		} finally {
 			fileField.set(null, oldFile);
 			Config.enabled = oldEnabled;
@@ -1022,6 +1031,7 @@ public final class CatalogPersistenceTest {
 			Config.boopEnabled = oldBoop;
 			Config.hudShowHeldItemThirdPerson = oldHudHand;
 			Config.coinVolumePercent = oldCoinVol;
+			Config.femmeVolumePercent = oldFemmeVol;
 			Config.boopVolumePercent = oldBoopVol;
 			Config.language = oldLang;
 			Config.disabledItems.clear();

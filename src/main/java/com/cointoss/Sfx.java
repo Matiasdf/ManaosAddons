@@ -112,11 +112,16 @@ public final class Sfx {
 		}
 	}
 
-	/** Plays the Femme Soule spawn audio locally (independent volume, off main thread). */
+	/** Plays the Femme Soule spawn audio locally using its own volume slider. */
 	public static void femmeSpawn() {
+		playFemmeSpawn(Config.femmeVolumePercent);
+	}
+
+	/** Plays the Femme Soule spawn audio locally with an explicit 0..100 volume (also used by the menu Play button). */
+	public static void playFemmeSpawn(int volumePercent) {
 		try {
 			if (Minecraft.getInstance() == null) return;
-			float volume = Math.max(0, Math.min(100, Config.coinVolumePercent)) / 100f;
+			float volume = Math.max(0, Math.min(100, volumePercent)) / 100f;
 			if (volume <= 0f) return;
 			DirectAudio.play(FEMME_SPAWN, 1.0f, volume);
 		} catch (Throwable ignored) {
