@@ -140,15 +140,15 @@ public final class I18n {
 	// TEST (sound waypoints)
 	public static String testEnabled() { return tr("Waypoints por sonido", "Sound waypoints"); }
 	public static String testEnabledDesc() {
-		return tr("Círculo y pilar: naranja con el sonido Wither, rojo al morir blazes/pigman y verde bajo el Inferno Demonlord",
-				"Circle and pillar: orange on Wither sound, red on blaze/pigman death and green under Inferno Demonlord");
+		return tr("Círculo y pilar: naranja con muchas partículas witch o sonido Wither, rojo al morir minibosses/pigman y verde bajo el blaze SPIRIT",
+				"Circle and pillar: orange on a big witch particle burst or Wither sound, red on miniboss/pigman death and green under the SPIRIT blaze");
 	}
 	public static String testTry() { return tr("Probar", "Test"); }
 	public static String testClear() { return tr("Limpiar", "Clear"); }
 	public static String testDuration() { return tr("Duración naranja/rojo (s)", "Orange/red duration (s)"); }
 	public static String testDurationDesc() { return tr("Cuánto duran los waypoints naranja y rojo", "How long orange and red waypoints stay visible"); }
 	public static String testGreenDuration() { return tr("Duración verde (s)", "Green duration (s)"); }
-	public static String testGreenDurationDesc() { return tr("Cuánto dura el waypoint verde del Inferno Demonlord", "How long the Inferno Demonlord green waypoint stays visible"); }
+	public static String testGreenDurationDesc() { return tr("Cuánto dura el waypoint verde del blaze volando (SPIRIT)", "How long the flying blaze (SPIRIT) green waypoint stays visible"); }
 	public static String testSize() { return tr("Tamaño del resaltado (x1-x5)", "Highlight size (x1-x5)"); }
 	public static String testSizeDesc() { return tr("Escala del círculo y el pilar (x1 = 10% ... x5 = 50%)", "Scale of the circle and pillar (x1 = 10% ... x5 = 50%)"); }
 	public static String testLastMobLabel() { return tr("Último mob", "Last mob"); }

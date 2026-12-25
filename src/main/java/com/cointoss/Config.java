@@ -73,7 +73,7 @@ public final class Config {
 	public static boolean testWaypointsEnabled = true;
 	public static int testHighlightDurationSeconds = 3; // 1..5 (orange/red)
 	public static int testHighlightSizePercent = 30; // 10..50 (x1..x5)
-	public static int testGreenDurationSeconds = 3; // 1..5 (green Inferno Demonlord)
+	public static int testGreenDurationSeconds = 3; // 1..5 (green SPIRIT blaze)
 
 	private Config() {
 	}
