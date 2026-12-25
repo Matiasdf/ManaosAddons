@@ -38,6 +38,8 @@ public final class ManaosMenuScreen extends Screen {
 	private boolean draggingRagnarockVolume = false;
 	private boolean draggingRagnarockMageLevel = false;
 	private boolean draggingVanguardPlayers = false;
+	private boolean draggingTestDuration = false;
+	private boolean draggingTestSize = false;
 	// Scrolling
 	private int sidebarScroll = 0;
 	private int configScroll = 0;
@@ -73,7 +75,7 @@ public final class ManaosMenuScreen extends Screen {
 	/** Width used by settings rows: content minus the scrollbar lane. */
 	private static final int ROW_W = CONTENT_W - SCROLLBAR_W - SCROLLBAR_GAP; // 452
 	private static final int SIDEBAR_SLOT_H = 24;
-	private static final int SIDEBAR_SLOT_COUNT = 12; // 6 tabs + 4 reserved mechanic slots + Info + Idioma
+	private static final int SIDEBAR_SLOT_COUNT = 12; // 6 tabs + 3 reserved mechanic slots + TEST + Info + Idioma
 	private static final int LINE_STEP = 11;
 	private static final int KIND_NONE = 0;
 	private static final int KIND_CONFIG = 1;
@@ -83,6 +85,10 @@ public final class ManaosMenuScreen extends Screen {
 	private static final int KIND_SIDEBAR = 5;
 	private static final int RAG_MAGE_LEVEL_MIN = 1;
 	private static final int RAG_MAGE_LEVEL_MAX = 50;
+	private static final int TEST_DURATION_MIN = 5;
+	private static final int TEST_DURATION_MAX = 120;
+	private static final int TEST_SIZE_MIN = 50;
+	private static final int TEST_SIZE_MAX = 300;
 	private static final int ACCENT = 0xFFB06CFF;
 	private static final int BG = 0xF0141417;
 	private static final int BG2 = 0xFF101113;
@@ -121,7 +127,7 @@ public final class ManaosMenuScreen extends Screen {
 	public ManaosMenuScreen(Screen parent, int initialTab) {
 		super(Component.literal("Manaos Addons"));
 		this.parent = parent;
-		int requestedTab = Math.max(0, Math.min(9, initialTab));
+		int requestedTab = Math.max(0, Math.min(10, initialTab));
 		// Tab 5 (Slayer) and tab 6 (Boop) were removed from the menu.
 		this.tab = requestedTab == 5 ? 0 : (requestedTab == 6 ? 9 : requestedTab);
 		this.dropsCat = Math.max(0, Config.lastDropsCat);
@@ -390,6 +396,8 @@ public final class ManaosMenuScreen extends Screen {
 		if (draggingRagnarockVolume) { setRagnarockVolumeFromMouse((int) event.x()); return true; }
 		if (draggingRagnarockMageLevel) { setRagnarockMageLevelFromMouse((int) event.x()); return true; }
 		if (draggingVanguardPlayers) { setVanguardPlayersFromMouse((int) event.x()); return true; }
+		if (draggingTestDuration) { setTestDurationFromMouse((int) event.x()); return true; }
+		if (draggingTestSize) { setTestSizeFromMouse((int) event.x()); return true; }
 		return super.mouseDragged(event, dx, dy);
 	}
 
@@ -400,13 +408,15 @@ public final class ManaosMenuScreen extends Screen {
 			draggingBar = 0;
 		}
 		boolean sliderChanged = draggingCoinVolume || draggingFemmeVolume || draggingBoopVolume || draggingRagnarockVolume
-				|| draggingRagnarockMageLevel || draggingVanguardPlayers;
+				|| draggingRagnarockMageLevel || draggingVanguardPlayers || draggingTestDuration || draggingTestSize;
 		draggingCoinVolume = false;
 		draggingFemmeVolume = false;
 		draggingBoopVolume = false;
 		draggingRagnarockVolume = false;
 		draggingRagnarockMageLevel = false;
 		draggingVanguardPlayers = false;
+		draggingTestDuration = false;
+		draggingTestSize = false;
 		if (sliderChanged) Config.save();
 		return super.mouseReleased(event);
 	}
@@ -449,7 +459,7 @@ public final class ManaosMenuScreen extends Screen {
 	}
 
 	private static boolean isScrollableConfigTab(int t) {
-		return t == 0 || t == 3 || t == 7 || t == 9;
+		return t == 0 || t == 3 || t == 7 || t == 9 || t == 10;
 	}
 
 	private static int ragViewportHeight() {
@@ -556,6 +566,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 117 -> switchTab(3); // Vanguard
 			case 118 -> switchTab(4); // Ragnarock
 			case 119 -> switchTab(9); // HUD
+			case 101 -> switchTab(10); // TEST
 			case 102 -> switchTab(7); // Info
 			case 115 -> switchTab(8); // Language
 			case 300 -> { Config.vanguardEnabled = !Config.vanguardEnabled; Config.save(); }
@@ -680,6 +691,15 @@ public final class ManaosMenuScreen extends Screen {
 			case 7 -> { draggingBoopVolume = true; setBoopVolumeFromMouse(mouseX); }
 			case 6 -> { Config.boopEnabled = !Config.boopEnabled; Config.save(); }
 			case 350 -> { Config.hudShowHeldItemThirdPerson = !Config.hudShowHeldItemThirdPerson; Config.save(); }
+			case 360 -> {
+				Config.testAutopetEnabled = !Config.testAutopetEnabled;
+				if (!Config.testAutopetEnabled) TestBossHighlight.clearHighlight();
+				Config.save();
+			}
+			case 361 -> TestBossHighlight.triggerManual();
+			case 362 -> TestBossHighlight.clearAll();
+			case 363 -> { draggingTestDuration = true; setTestDurationFromMouse(mouseX); }
+			case 364 -> { draggingTestSize = true; setTestSizeFromMouse(mouseX); }
 			case 11 -> onClose();
 			default -> {
 				if (action >= 400 && action < 1000) {
@@ -744,6 +764,21 @@ public final class ManaosMenuScreen extends Screen {
 		v = Math.max(1, Math.min(3, v));
 		if (Config.vanguardMaxInvites != v) {
 			Config.vanguardMaxInvites = v;
+		}
+	}
+
+	private void setTestDurationFromMouse(int mouseX) {
+		int seconds = rangeSliderValueFromMouse(mouseX, TEST_DURATION_MIN, TEST_DURATION_MAX);
+		if (Config.testHighlightDurationSeconds != seconds) {
+			Config.testHighlightDurationSeconds = seconds;
+		}
+	}
+
+	private void setTestSizeFromMouse(int mouseX) {
+		int raw = rangeSliderValueFromMouse(mouseX, TEST_SIZE_MIN, TEST_SIZE_MAX);
+		int percent = Math.max(TEST_SIZE_MIN, Math.min(TEST_SIZE_MAX, Math.round(raw / 5f) * 5));
+		if (Config.testHighlightSizePercent != percent) {
+			Config.testHighlightSizePercent = percent;
 		}
 	}
 
@@ -821,7 +856,8 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, tabBaseY + 3 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabVanguard(), tab == 3, 117);
 		drawTab(graphics, x + 8, tabBaseY + 4 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabRagnarock(), tab == 4, 118);
 		drawTab(graphics, x + 8, tabBaseY + 5 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabHud(), tab == 9, 119);
-		// Slots 6..9 are intentionally left empty: space reserved for 4 future mechanics.
+		// Slots 6..8 are intentionally left empty: space reserved for 3 future mechanics.
+		drawTab(graphics, x + 8, tabBaseY + 9 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabTest(), tab == 10, 101);
 		drawTab(graphics, x + 8, tabBaseY + 10 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
 		drawTab(graphics, x + 8, tabBaseY + 11 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
 		graphics.disableScissor();
@@ -853,6 +889,7 @@ public final class ManaosMenuScreen extends Screen {
 				case 3 -> drawVanguard(graphics, cx, scrolledY, ROW_W, rowY, contentBottom);
 				case 7 -> drawInfoTab(graphics, cx, scrolledY, ROW_W);
 				case 9 -> drawHudTab(graphics, cx, scrolledY, ROW_W);
+				case 10 -> drawTestTab(graphics, cx, scrolledY, ROW_W);
 				default -> scrolledY;
 			};
 			graphics.disableScissor();
@@ -948,6 +985,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 3 -> I18n.titleVanguard();
 			case 4 -> I18n.titleRagnarock();
 			case 9 -> I18n.titleHud();
+			case 10 -> I18n.titleTest();
 			case 7 -> I18n.titleInfo();
 			case 8 -> I18n.titleLanguage();
 			default -> I18n.titleCoin();
@@ -961,6 +999,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 3 -> I18n.subVanguard();
 			case 4 -> I18n.subRagnarock();
 			case 9 -> I18n.subHud();
+			case 10 -> I18n.subTest();
 			case 7 -> I18n.subInfo();
 			case 8 -> I18n.subLanguage();
 			default -> I18n.subCoin();
@@ -986,6 +1025,46 @@ public final class ManaosMenuScreen extends Screen {
 		rowY = drawToggleRow(g, x, rowY, w, I18n.boopNotifier(), I18n.boopNotifierDesc(), Config.boopEnabled, 6);
 		rowY = drawSliderRow(g, x, rowY, w, I18n.boopVolume(), I18n.boopVolumeDesc(), Config.boopVolumePercent, 100, "%", 7);
 		return rowY;
+	}
+
+	/** TEST tab: Autopet highlight toggle, status, test/clear buttons, duration and size. */
+	private int drawTestTab(GuiGraphicsExtractor g, int x, int y, int w) {
+		int rowY = y;
+		rowY = drawToggleRow(g, x, rowY, w, I18n.testEnabled(), I18n.testEnabledDesc(), Config.testAutopetEnabled, 360);
+		rowY = drawTestStatus(g, x, rowY, w);
+
+		int btnGap = 8;
+		int btnW = Math.max(80, (w - btnGap) / 2);
+		drawButton(g, x, rowY, btnW, 20, I18n.testTry(), true, 361);
+		drawButton(g, x + btnW + btnGap, rowY, btnW, 20, I18n.testClear(), false, 362);
+		rowY += 24;
+
+		rowY = drawRangeSliderRow(g, x, rowY, w, I18n.testDuration(), I18n.testDurationDesc(),
+				Config.testHighlightDurationSeconds, TEST_DURATION_MIN, TEST_DURATION_MAX, "s", 363);
+		rowY = drawRangeSliderRow(g, x, rowY, w, I18n.testSize(), I18n.testSizeDesc(),
+				Config.testHighlightSizePercent, TEST_SIZE_MIN, TEST_SIZE_MAX, "%", 364);
+		return rowY;
+	}
+
+	private int drawTestStatus(GuiGraphicsExtractor g, int x, int y, int w) {
+		int rowH = 34;
+		drawRound(g, x, y, w, rowH, PANEL_SOFT);
+		drawOutline(g, x, y, w, rowH, 0xFF25282C);
+		TestBossHighlight.LastKill killed = TestBossHighlight.lastKilled();
+		String mobLine;
+		if (killed == null) {
+			mobLine = I18n.testLastMobLabel() + ": " + I18n.testLastMobNone();
+		} else {
+			mobLine = I18n.testLastMobLabel() + ": "
+					+ I18n.testLastMob(killed.name(), killed.pos().x, killed.pos().y, killed.pos().z);
+		}
+		long remaining = TestBossHighlight.highlightRemainingMs();
+		String stateLine = I18n.testHighlightStateLabel() + ": "
+				+ (remaining > 0L ? I18n.testHighlightActive(remaining / 1000.0) : I18n.testHighlightInactive());
+		Paint.fittedText(g, this.font, mobLine, x + 8, y + 6, Math.max(10, w - 16), TEXT, false, 0);
+		Paint.fittedText(g, this.font, stateLine, x + 8, y + 19, Math.max(10, w - 16),
+				remaining > 0L ? 0xFFFFD27A : MUTED, false, 0);
+		return y + rowH + 4;
 	}
 
 	private int drawInfoTab(GuiGraphicsExtractor g, int x, int y, int w) {

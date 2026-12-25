@@ -19,6 +19,7 @@ public final class I18n {
 	public static String tabVanguard() { return tr("Mineshaft", "Mineshaft"); }
 	public static String tabRagnarock() { return tr("Ragnarock", "Ragnarock"); }
 	public static String tabHud() { return tr("HUD", "HUD"); }
+	public static String tabTest() { return "TEST"; }
 	public static String tabInfo() { return tr("Info", "Info"); }
 	public static String tabLanguage() { return tr("Idioma", "Language"); }
 
@@ -28,6 +29,7 @@ public final class I18n {
 	public static String titleVanguard() { return tr("Mineshaft", "Mineshaft"); }
 	public static String titleRagnarock() { return tr("Ragnarock", "Ragnarock"); }
 	public static String titleHud() { return tr("HUD", "HUD"); }
+	public static String titleTest() { return "TEST"; }
 	public static String titleInfo() { return tr("Info", "Info"); }
 	public static String titleLanguage() { return tr("Idioma", "Language"); }
 
@@ -37,6 +39,7 @@ public final class I18n {
 	public static String subVanguard() { return tr("Detecta la entrada al Mineshaft e invita a los que escriben !inv", "Detects Mineshaft entry and invites those who type !inv"); }
 	public static String subRagnarock() { return tr("HUD y textos de la habilidad Ragnarock", "Ragnarock ability HUD and texts"); }
 	public static String subHud() { return tr("Ajustes visuales del HUD", "HUD visual settings"); }
+	public static String subTest() { return tr("Prueba de spawn de jefe con Autopet", "Boss spawn test with Autopet"); }
 	public static String subInfo() { return tr("Comandos y archivos", "Commands and files"); }
 	public static String subLanguage() { return tr("Cambia el idioma de todo el mod", "Change the language of the whole mod"); }
 
@@ -133,6 +136,30 @@ public final class I18n {
 				+ String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds));
 	}
 	public static String ragCancelled() { return "CANCELLED"; }
+
+	// TEST (Autopet boss spawn highlight)
+	public static String testEnabled() { return tr("Aviso Autopet", "Autopet alert"); }
+	public static String testEnabledDesc() {
+		return tr("Al aparecer \"Autopet equipped your\" en el chat, marca el sitio donde murió el último mob que mataste",
+				"When \"Autopet equipped your\" appears in chat, marks where the last mob you killed died");
+	}
+	public static String testTry() { return tr("Probar", "Test"); }
+	public static String testClear() { return tr("Limpiar", "Clear"); }
+	public static String testDuration() { return tr("Duración del resaltado (s)", "Highlight duration (s)"); }
+	public static String testDurationDesc() { return tr("Cuánto tiempo se muestra el holograma", "How long the hologram stays visible"); }
+	public static String testSize() { return tr("Tamaño del resaltado", "Highlight size"); }
+	public static String testSizeDesc() { return tr("Escala de la caja y el círculo", "Scale of the box and the circle"); }
+	public static String testLastMobLabel() { return tr("Último mob", "Last mob"); }
+	public static String testLastMobNone() { return tr("ninguno (mata un mob primero)", "none (kill a mob first)"); }
+	public static String testLastMob(String name, double x, double y, double z) {
+		return String.format(java.util.Locale.ROOT, "%s (%.1f, %.1f, %.1f)", name == null ? "" : name, x, y, z);
+	}
+	public static String testHighlightStateLabel() { return tr("Resaltado", "Highlight"); }
+	public static String testHighlightInactive() { return tr("inactivo", "inactive"); }
+	public static String testHighlightActive(double seconds) {
+		return tr("activo (", "active (") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)) + ")";
+	}
+	public static String testHologramTitle() { return tr("POSIBLE SPAWN DE JEFE", "POSSIBLE BOSS SPAWN"); }
 
 	// Info
 	public static String infoMenu() { return tr("Menú", "Menu"); }
