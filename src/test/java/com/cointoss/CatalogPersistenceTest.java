@@ -483,10 +483,10 @@ public final class CatalogPersistenceTest {
 			Config.language = "en";
 			assertEq("Ragnarock EN color hint", "(you can use & COLORS!)",
 					Paint.legacyComponent(I18n.ragColorHint()).getString());
-			assertEq("Ragnarock casting whole second", "Casting: 3", I18n.ragCasting(3.0));
-			assertEq("Ragnarock casting tenths", "Casting: 2.9", I18n.ragCasting(2.9));
-			assertEq("Ragnarock casting keeps whole second for 0.1s", "Casting: 3", I18n.ragCasting(2.95));
-			assertEq("Ragnarock casting tenths floor step", "Casting: 2.9", I18n.ragCasting(2.89));
+			assertEq("Ragnarock casting whole second", "Casting: 3.0s", I18n.ragCasting(3.0));
+			assertEq("Ragnarock casting tenths", "Casting: 2.9s", I18n.ragCasting(2.9));
+			assertEq("Ragnarock casting rounds tenths", "Casting: 2.9s", I18n.ragCasting(2.89));
+			assertEq("Ragnarock casting zero", "Casting: 0.0s", I18n.ragCasting(0.0));
 		} finally {
 			Config.language = oldLang;
 		}
