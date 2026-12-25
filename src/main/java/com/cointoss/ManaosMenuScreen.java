@@ -827,7 +827,7 @@ public final class ManaosMenuScreen extends Screen {
 		graphics.disableScissor();
 		clipClicks(sideClickStart, x + 1, sidebarTop, x + SIDEBAR_W - 1, sidebarBottom);
 		drawScrollbar(graphics, sidebarBar);
-		Paint.text(graphics, this.font, "v1.1.6", x + 12, y + MENU_H - 12, MUTED, false, 0);
+		Paint.text(graphics, this.font, "v1.1.7", x + 12, y + MENU_H - 12, MUTED, false, 0);
 
 		// Header/content area
 		int cx = x + SIDEBAR_W + PAD;
