@@ -5,7 +5,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
@@ -36,69 +35,55 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Blaze;
-import net.minecraft.world.entity.monster.piglin.Piglin;
-import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * TEST tab helper. Draws world-space circle + pillar waypoints (no box, no
- * text) using the 26.2 gizmo system through
+ * text) at ground level using the 26.2 gizmo system through
  * {@code LevelRenderEvents.BEFORE_GIZMOS}.
  *
  * <ul>
- * <li>Orange: a burst of {@code minecraft:witch} particles (boss spawn) or
- * four rapid {@code entity.wither.spawn} sounds mark the spawn/death spot.</li>
- * <li>Red: three rapid {@code random.explode1..4} sounds mark the death spot
- * of a named blaze (Smoldering Blaze, Millenia-Aged Blaze, Flare Demon,
- * Kindleheart Demon, Burningsoul Demon).</li>
- * <li>Green: after the boss spawn chat or {@code {player}'s SLAYER BOSS}, a
- * live blaze named SPIRIT (and not ASHEN) hovers above solid ground; the
- * ground below it is marked, without requiring explosion sounds.</li>
- * <li>Red (pigman): after a boss chat or the green SPIRIT waypoint, the first
- * pigman dying within the next 30 seconds is marked.</li>
+ * <li>Red (boss spawn): a burst of {@code minecraft:witch} particles or four
+ * rapid {@code entity.wither.spawn} sounds snap to the ground under the
+ * detection point. After a red boss-spawn waypoint is detected, no other red
+ * waypoint is detected for the next 20 seconds.</li>
+ * <li>Green (flying Inferno Demonlord): after the boss spawn chat or
+ * {@code {player}'s SLAYER BOSS}, a live blaze named SPIRIT (and not ASHEN)
+ * hovering above solid ground marks the ground directly below the entity's
+ * exact center.</li>
+ * <li>Mobs/entities named Corrupted or Totem of Corruption never produce a
+ * waypoint.</li>
  * </ul>
  */
 public final class TestBossHighlight {
-	/** Window after a boss chat message / SPIRIT waypoint for a pigman death. */
-	private static final long PIGMAN_WINDOW_MS = 30_000L;
 	/** Window in which a live SPIRIT blaze belongs to the announced boss. */
 	private static final long BOSS_WINDOW_MS = 300_000L;
+	/** After adding a red spawn waypoint, ignore any new red waypoint for 20s. */
+	private static final long RED_SPAWN_COOLDOWN_MS = 20_000L;
 	/** Rolling window for the 4 wither spawn sounds. */
 	private static final long WITHER_SOUND_WINDOW_MS = 3000L;
 	private static final int WITHER_SOUND_COUNT = 4;
 	/** After the 4th sound, wait this long for the mob death to be reported. */
 	private static final long WITHER_PENDING_MS = 2000L;
-	/** Rolling window for the 3 explosion sounds (any explode1..4 variant). */
-	private static final long EXPLODE_SOUND_WINDOW_MS = 3000L;
-	private static final int EXPLODE_SOUND_COUNT = 3;
-	/** After the 3rd explosion, wait this long for a named blaze death. */
-	private static final long BLAZE_PENDING_MS = 2000L;
 	/** Stop tracking a mob that was hit but never died (e.g. despawned). */
 	private static final long ATTACK_TRACK_TTL_MS = 300_000L;
 	private static final double SPIRIT_SEARCH_RANGE = 48.0;
-	private static final int GROUND_SCAN_DEPTH = 16;
+	private static final int GROUND_SCAN_DEPTH = 64;
 
 	/** A "lot" of witch particles clustered around the boss spawn point. */
 	private static final long WITCH_BURST_WINDOW_MS = 2500L;
 	private static final int WITCH_BURST_THRESHOLD = 20;
 	private static final double WITCH_CLUSTER_RADIUS = 8.0;
 	private static final double WITCH_CLUSTER_RADIUS_SQR = WITCH_CLUSTER_RADIUS * WITCH_CLUSTER_RADIUS;
-	private static final long WITCH_BURST_COOLDOWN_MS = 2000L;
 	private static final int MAX_WITCH_BATCHES = 64;
+	private static final double IGNORED_ENTITY_RADIUS = 3.0;
+	private static final double IGNORED_ENTITY_RADIUS_SQR = IGNORED_ENTITY_RADIUS * IGNORED_ENTITY_RADIUS;
+	private static final double IGNORED_ENTITY_VERTICAL = 4.0;
 	private static final int MAX_MARKERS = 64;
 
-	private static final int COLOR_ORANGE = 0xFFFF9A1F;
 	private static final int COLOR_RED = 0xFFFF3B30;
 	private static final int COLOR_GREEN = 0xFF35E06A;
-
-	private static final Set<String> NAMED_BLAZES = Set.of(
-			"smoldering blaze",
-			"millenia-aged blaze",
-			"flare demon",
-			"kindleheart demon",
-			"burningsoul demon"
-	);
 
 	private static final Pattern FORMATTING_CODE = Pattern.compile("(?i)(?:\u00A7|&)[0-9a-fk-or]");
 	private static final Pattern WHITESPACE = Pattern.compile("\\s+");
@@ -107,17 +92,13 @@ public final class TestBossHighlight {
 	private static final Map<Integer, TrackedAttack> attackedMobs = new ConcurrentHashMap<>();
 	private static final List<Marker> activeMarkers = new CopyOnWriteArrayList<>();
 	private static final List<Long> witherSounds = new ArrayList<>();
-	private static final List<Long> explodeSounds = new ArrayList<>();
 	private static final List<WitchBatch> witchBatches = new ArrayList<>();
 
 	private static volatile LastKill lastKill;
-	private static volatile LastKill lastNamedBlazeDeath;
-	private static volatile long pigmanWindowUntilMs = 0L;
 	private static volatile long bossWindowUntilMs = 0L;
 	private static volatile boolean spiritWaypointPlaced = false;
 	private static volatile long pendingWitherUntilMs = 0L;
-	private static volatile long pendingBlazeDeathUntilMs = 0L;
-	private static volatile long lastWitchMarkerAtMs = 0L;
+	private static volatile long redSpawnCooldownUntilMs = 0L;
 
 	private TestBossHighlight() {}
 
@@ -191,6 +172,8 @@ public final class TestBossHighlight {
 		if (!(level instanceof ClientLevel clientLevel)) return;
 		if (!(entity instanceof Mob mob)) return;
 		if (!mob.isAlive() || mob.isDeadOrDying()) return;
+		String name = cleanName(mob);
+		if (isIgnoredName(name)) return;
 		attackedMobs.put(mob.getId(), new TrackedAttack(clientLevel, System.currentTimeMillis()));
 	}
 
@@ -199,20 +182,21 @@ public final class TestBossHighlight {
 		TrackedAttack tracked = attackedMobs.remove(entity.getId());
 		if (tracked == null || tracked.level() != level) return;
 		if (mob.isDeadOrDying()) {
-			recordKill(mob, level.dimension(), System.currentTimeMillis());
+			recordKill(mob, level, System.currentTimeMillis());
 		}
 	}
 
 	/**
 	 * Called from the particle packet mixin on the client main thread. Counts
-	 * nearby {@code minecraft:witch} particle batches and places the orange
-	 * boss-spawn waypoint when a large burst is seen.
+	 * nearby {@code minecraft:witch} particle batches and places the red
+	 * boss-spawn waypoint on the ground under a large burst.
 	 */
 	public static void onParticlePacket(ClientboundLevelParticlesPacket packet) {
 		try {
 			if (packet == null || !Config.testWaypointsEnabled) return;
 			Minecraft mc = Minecraft.getInstance();
-			if (mc == null || mc.level == null || mc.player == null) return;
+			ClientLevel level = mc == null ? null : mc.level;
+			if (level == null || mc.player == null) return;
 			if (!isWitchParticle(packet.getParticle())) return;
 			double x = packet.getX();
 			double y = packet.getY();
@@ -221,7 +205,7 @@ public final class TestBossHighlight {
 			int count = Math.max(1, packet.getCount());
 			long now = System.currentTimeMillis();
 			synchronized (LOCK) {
-				if (lastWitchMarkerAtMs > 0L && now - lastWitchMarkerAtMs < WITCH_BURST_COOLDOWN_MS) return;
+				if (now < redSpawnCooldownUntilMs) return;
 				pruneWitchBatches(now);
 				witchBatches.add(new WitchBatch(x, y, z, count, now));
 				while (witchBatches.size() > MAX_WITCH_BATCHES) {
@@ -244,9 +228,8 @@ public final class TestBossHighlight {
 				if (total >= WITCH_BURST_THRESHOLD) {
 					Vec3 center = new Vec3(sumX / total, sumY / total, sumZ / total);
 					witchBatches.clear();
-					lastWitchMarkerAtMs = now;
-					addMarker(center, mc.level.dimension(), COLOR_ORANGE,
-							Config.testHighlightDurationSeconds, now);
+					if (hasIgnoredEntityNear(level, center)) return;
+					tryAddRedSpawnMarker(level, center, now);
 				}
 			}
 		} catch (Throwable ignored) {
@@ -256,29 +239,21 @@ public final class TestBossHighlight {
 	private static void onSound(SoundInstance sound, WeighedSoundEvents soundEvent, float volume) {
 		if (sound == null || !Config.testWaypointsEnabled) return;
 		Minecraft mc = Minecraft.getInstance();
-		if (mc == null || mc.level == null || mc.player == null) return;
-		boolean witherSpawn = isWitherSpawnSound(sound, soundEvent);
-		boolean explosion = isExplosionSound(sound, soundEvent);
-		if (!witherSpawn && !explosion) return;
+		ClientLevel level = mc == null ? null : mc.level;
+		if (level == null || mc.player == null) return;
+		if (!isWitherSpawnSound(sound, soundEvent)) return;
 		long now = System.currentTimeMillis();
 		synchronized (LOCK) {
-			if (witherSpawn) {
-				pruneOld(witherSounds, now, WITHER_SOUND_WINDOW_MS);
-				witherSounds.add(now);
-				if (witherSounds.size() >= WITHER_SOUND_COUNT) {
-					long seqStart = witherSounds.get(0);
-					witherSounds.clear();
-					handleWitherSequence(seqStart, now);
-				}
+			if (now < redSpawnCooldownUntilMs) {
+				witherSounds.clear();
+				return;
 			}
-			if (explosion) {
-				pruneOld(explodeSounds, now, EXPLODE_SOUND_WINDOW_MS);
-				explodeSounds.add(now);
-				if (explodeSounds.size() >= EXPLODE_SOUND_COUNT) {
-					long seqStart = explodeSounds.get(0);
-					explodeSounds.clear();
-					handleExplosionSequence(seqStart, now);
-				}
+			pruneOld(witherSounds, now, WITHER_SOUND_WINDOW_MS);
+			witherSounds.add(now);
+			if (witherSounds.size() >= WITHER_SOUND_COUNT) {
+				long seqStart = witherSounds.get(0);
+				witherSounds.clear();
+				handleWitherSequence(level, seqStart, now);
 			}
 		}
 	}
@@ -300,26 +275,15 @@ public final class TestBossHighlight {
 		}
 	}
 
-	private static void handleWitherSequence(long seqStart, long now) {
+	private static void handleWitherSequence(ClientLevel level, long seqStart, long now) {
+		// Caller holds LOCK.
 		LastKill killed = lastKill;
-		if (killed != null && killed.killedAtMs() >= seqStart - 250L) {
+		if (killed != null && !isIgnoredName(killed.name()) && killed.killedAtMs() >= seqStart - 250L) {
 			pendingWitherUntilMs = 0L;
-			addMarker(killed.pos(), killed.dimension(), COLOR_ORANGE,
-					Config.testHighlightDurationSeconds, now);
-		} else {
-			pendingWitherUntilMs = now + WITHER_PENDING_MS;
-		}
-	}
-
-	private static void handleExplosionSequence(long seqStart, long now) {
-		LastKill blazeDeath = lastNamedBlazeDeath;
-		if (blazeDeath != null && blazeDeath.killedAtMs() >= seqStart - 250L) {
-			pendingBlazeDeathUntilMs = 0L;
-			addMarker(blazeDeath.pos(), blazeDeath.dimension(), COLOR_RED,
-					Config.testHighlightDurationSeconds, now);
+			tryAddRedSpawnMarker(level, killed.pos(), now);
 			return;
 		}
-		pendingBlazeDeathUntilMs = now + BLAZE_PENDING_MS;
+		pendingWitherUntilMs = now + WITHER_PENDING_MS;
 	}
 
 	private static void onClientTick(Minecraft client) {
@@ -337,7 +301,6 @@ public final class TestBossHighlight {
 			}
 			return;
 		}
-		trackNearbyTargets(level, now);
 		if (!attackedMobs.isEmpty()) {
 			Iterator<Map.Entry<Integer, TrackedAttack>> it = attackedMobs.entrySet().iterator();
 			while (it.hasNext()) {
@@ -355,7 +318,7 @@ public final class TestBossHighlight {
 				}
 				if (entity instanceof Mob mob && mob.isDeadOrDying()) {
 					it.remove();
-					recordKill(mob, level.dimension(), now);
+					recordKill(mob, level, now);
 				} else if (entity.isRemoved() || !entity.isAlive()) {
 					it.remove();
 				}
@@ -367,32 +330,9 @@ public final class TestBossHighlight {
 	}
 
 	/**
-	 * Also tracks nearby blazes and pigmen that weren't hit directly (abilities,
-	 * other damage sources, etc.) so their death can still be detected.
-	 */
-	private static void trackNearbyTargets(ClientLevel level, long now) {
-		boolean pigmanWindow = pigmanWindowUntilMs > 0L && now <= pigmanWindowUntilMs;
-		for (Entity entity : level.entitiesForRendering()) {
-			if (!(entity instanceof Mob mob)) continue;
-			if (!mob.isAlive() || mob.isDeadOrDying()) continue;
-			boolean relevant = mob instanceof Blaze || mob instanceof ZombifiedPiglin || mob instanceof Piglin;
-			if (!relevant && pigmanWindow && mob.getName() != null
-					&& mob.getName().getString().toLowerCase(Locale.ROOT).contains("pigman")) {
-				relevant = true;
-			}
-			if (!relevant) continue;
-			int id = mob.getId();
-			TrackedAttack existing = attackedMobs.get(id);
-			if (existing == null || existing.level() != level) {
-				attackedMobs.put(id, new TrackedAttack(level, now));
-			}
-		}
-	}
-
-	/**
 	 * While the boss window is active, looks for a live blaze named with SPIRIT
-	 * (and not ASHEN). When found, marks the ground below it in green and opens
-	 * the pigman death window.
+	 * (and not ASHEN). When found, marks the ground directly under the entity's
+	 * center in green.
 	 */
 	private static void scanSpiritBlaze(Minecraft client, ClientLevel level, long now) {
 		long bossUntil = bossWindowUntilMs;
@@ -400,9 +340,8 @@ public final class TestBossHighlight {
 		Vec3 ground = findSpiritBlazeGround(level, client.player);
 		if (ground == null) return;
 		synchronized (LOCK) {
-			if (spiritWaypointPlaced || now > bossWindowUntilMs) return;
+			if (spiritWaypointPlaced || now > bossWindowUntilMs || !Config.testWaypointsEnabled) return;
 			spiritWaypointPlaced = true;
-			pigmanWindowUntilMs = now + PIGMAN_WINDOW_MS;
 			addMarker(ground, level.dimension(), COLOR_GREEN, Config.testGreenDurationSeconds, now);
 		}
 	}
@@ -410,8 +349,7 @@ public final class TestBossHighlight {
 	private static void expirePending(long now) {
 		synchronized (LOCK) {
 			if (pendingWitherUntilMs > 0L && now > pendingWitherUntilMs) pendingWitherUntilMs = 0L;
-			if (pendingBlazeDeathUntilMs > 0L && now > pendingBlazeDeathUntilMs) pendingBlazeDeathUntilMs = 0L;
-			if (pigmanWindowUntilMs > 0L && now > pigmanWindowUntilMs) pigmanWindowUntilMs = 0L;
+			if (redSpawnCooldownUntilMs > 0L && now >= redSpawnCooldownUntilMs) redSpawnCooldownUntilMs = 0L;
 			if (bossWindowUntilMs > 0L && now > bossWindowUntilMs) {
 				bossWindowUntilMs = 0L;
 				spiritWaypointPlaced = false;
@@ -419,33 +357,18 @@ public final class TestBossHighlight {
 		}
 	}
 
-	private static void recordKill(Mob mob, ResourceKey<Level> dimension, long now) {
+	private static void recordKill(Mob mob, ClientLevel level, long now) {
 		Vec3 pos = mob.position();
 		String name = cleanName(mob);
-		LastKill killed = new LastKill(pos, name, dimension, now);
-		lastKill = killed;
+		if (isIgnoredName(name)) return;
+		lastKill = new LastKill(pos, name, level.dimension(), now);
 		if (!Config.testWaypointsEnabled) return;
 
 		synchronized (LOCK) {
-			if (isPigman(mob, name)) {
-				long until = pigmanWindowUntilMs;
-				if (until > 0L && now <= until) {
-					pigmanWindowUntilMs = 0L;
-					addMarker(pos, dimension, COLOR_RED, Config.testHighlightDurationSeconds, now);
-				}
-			}
-			if (isNamedBlaze(mob, name)) {
-				lastNamedBlazeDeath = killed;
-				long pending = pendingBlazeDeathUntilMs;
-				if (pending > 0L && now <= pending) {
-					pendingBlazeDeathUntilMs = 0L;
-					addMarker(pos, dimension, COLOR_RED, Config.testHighlightDurationSeconds, now);
-				}
-			}
-			long pendingWither = pendingWitherUntilMs;
-			if (pendingWither > 0L && now <= pendingWither) {
+			long pending = pendingWitherUntilMs;
+			if (pending > 0L && now <= pending) {
 				pendingWitherUntilMs = 0L;
-				addMarker(pos, dimension, COLOR_ORANGE, Config.testHighlightDurationSeconds, now);
+				tryAddRedSpawnMarker(level, pos, now);
 			}
 		}
 	}
@@ -465,8 +388,23 @@ public final class TestBossHighlight {
 		long now = System.currentTimeMillis();
 		synchronized (LOCK) {
 			bossWindowUntilMs = now + BOSS_WINDOW_MS;
-			pigmanWindowUntilMs = now + PIGMAN_WINDOW_MS;
 			spiritWaypointPlaced = false;
+		}
+	}
+
+	/**
+	 * Adds a red boss-spawn waypoint snapped to the ground under {@code rawPos}.
+	 * Enforces the 20-second red-spawn cooldown. Caller may hold LOCK (reentrant).
+	 */
+	private static boolean tryAddRedSpawnMarker(ClientLevel level, Vec3 rawPos, long now) {
+		synchronized (LOCK) {
+			if (level == null || rawPos == null) return false;
+			if (now < redSpawnCooldownUntilMs) return false;
+			Vec3 ground = groundBelow(level, rawPos.x, rawPos.y, rawPos.z);
+			if (ground == null) return false;
+			redSpawnCooldownUntilMs = now + RED_SPAWN_COOLDOWN_MS;
+			addMarker(ground, level.dimension(), COLOR_RED, Config.testHighlightDurationSeconds, now);
+			return true;
 		}
 	}
 
@@ -484,12 +422,17 @@ public final class TestBossHighlight {
 		}
 	}
 
-	/** Manual "Probar" button: show an orange waypoint at the last killed mob. */
+	/** Manual "Probar" button: show a red waypoint at the last killed mob. */
 	public static boolean triggerManual() {
 		try {
 			LastKill killed = lastKill;
-			if (killed == null) return false;
-			addMarker(killed.pos(), killed.dimension(), COLOR_ORANGE,
+			if (killed == null || isIgnoredName(killed.name())) return false;
+			Minecraft mc = Minecraft.getInstance();
+			ClientLevel level = mc == null ? null : mc.level;
+			if (level == null || !level.dimension().equals(killed.dimension())) return false;
+			Vec3 ground = groundBelow(level, killed.pos().x, killed.pos().y, killed.pos().z);
+			if (ground == null) return false;
+			addMarker(ground, level.dimension(), COLOR_RED,
 					Config.testHighlightDurationSeconds, System.currentTimeMillis());
 			return true;
 		} catch (Throwable ignored) {
@@ -516,15 +459,11 @@ public final class TestBossHighlight {
 	private static void clearTransient() {
 		activeMarkers.clear();
 		witherSounds.clear();
-		explodeSounds.clear();
 		witchBatches.clear();
-		lastNamedBlazeDeath = null;
-		pigmanWindowUntilMs = 0L;
+		pendingWitherUntilMs = 0L;
+		redSpawnCooldownUntilMs = 0L;
 		bossWindowUntilMs = 0L;
 		spiritWaypointPlaced = false;
-		pendingWitherUntilMs = 0L;
-		pendingBlazeDeathUntilMs = 0L;
-		lastWitchMarkerAtMs = 0L;
 	}
 
 	static LastKill lastKilled() {
@@ -560,9 +499,10 @@ public final class TestBossHighlight {
 		for (Entity entity : level.entitiesForRendering()) {
 			if (!(entity instanceof Blaze blaze)) continue;
 			if (!blaze.isAlive() || blaze.isDeadOrDying()) continue;
-			String name = cleanName(blaze).toLowerCase(Locale.ROOT);
-			if (name.isEmpty()) continue;
-			if (!name.contains("spirit") || name.contains("ashen")) continue;
+			String name = cleanName(blaze);
+			if (isIgnoredName(name)) continue;
+			String lower = name.toLowerCase(Locale.ROOT);
+			if (lower.isEmpty() || !lower.contains("spirit") || lower.contains("ashen")) continue;
 			double dist = blaze.distanceToSqr(player);
 			if (dist <= bestDist) {
 				bestDist = dist;
@@ -570,12 +510,27 @@ public final class TestBossHighlight {
 			}
 		}
 		if (best == null) return null;
-		BlockPos base = best.blockPosition();
-		for (int dy = 0; dy <= GROUND_SCAN_DEPTH; dy++) {
-			BlockPos ground = base.below(dy);
-			if (isSolidGround(level, ground)) {
-				return new Vec3(ground.getX() + 0.5, ground.getY() + 1.04, ground.getZ() + 0.5);
+		// Use the exact entity center X/Z (not the ground block center) so the
+		// waypoint sits as close as possible to the center of the flying blaze.
+		return groundBelow(level, best.getX(), best.getY(), best.getZ());
+	}
+
+	/**
+	 * Finds the top surface of the first solid ground block at or below the
+	 * column at {@code (x, y, z)} and returns the exact X/Z center on that
+	 * ground surface. Returns null if no ground is found in range.
+	 */
+	private static Vec3 groundBelow(ClientLevel level, double x, double y, double z) {
+		try {
+			if (level == null || !isFinite(x) || !isFinite(y) || !isFinite(z)) return null;
+			BlockPos base = BlockPos.containing(x, y, z);
+			for (int dy = 0; dy <= GROUND_SCAN_DEPTH; dy++) {
+				BlockPos ground = base.below(dy);
+				if (isSolidGround(level, ground)) {
+					return new Vec3(x, ground.getY() + 1.0, z);
+				}
 			}
+		} catch (Throwable ignored) {
 		}
 		return null;
 	}
@@ -587,6 +542,24 @@ public final class TestBossHighlight {
 		} catch (Throwable ignored) {
 			return false;
 		}
+	}
+
+	private static boolean hasIgnoredEntityNear(ClientLevel level, Vec3 point) {
+		try {
+			for (Entity entity : level.entitiesForRendering()) {
+				if (entity == null) continue;
+				String name = cleanName(entity);
+				if (!isIgnoredName(name)) continue;
+				double dx = entity.getX() - point.x;
+				double dy = entity.getY() - point.y;
+				double dz = entity.getZ() - point.z;
+				if (dx * dx + dz * dz <= IGNORED_ENTITY_RADIUS_SQR && Math.abs(dy) <= IGNORED_ENTITY_VERTICAL) {
+					return true;
+				}
+			}
+		} catch (Throwable ignored) {
+		}
+		return false;
 	}
 
 	/** Called from {@code LevelRenderEvents.BEFORE_GIZMOS} while the gizmo collector is active. */
@@ -607,24 +580,16 @@ public final class TestBossHighlight {
 			Vec3 base = marker.pos();
 			if (base == null || !isFinite(base.x) || !isFinite(base.y) || !isFinite(base.z)) continue;
 			int color = marker.color();
-			Gizmos.circle(new Vec3(base.x, base.y + 0.04, base.z), (float) radius,
-					GizmoStyle.stroke(color, 3.5f)).setAlwaysOnTop();
-			Gizmos.line(base, base.add(0.0, pillarHeight, 0.0), color, 3.0f).setAlwaysOnTop();
+			Vec3 surface = new Vec3(base.x, base.y + 0.04, base.z);
+			Gizmos.circle(surface, (float) radius, GizmoStyle.stroke(color, 3.5f)).setAlwaysOnTop();
+			Gizmos.line(surface, surface.add(0.0, pillarHeight, 0.0), color, 3.0f).setAlwaysOnTop();
 		}
 	}
 
-	private static boolean isPigman(Mob mob, String name) {
-		if (mob instanceof ZombifiedPiglin || mob instanceof Piglin) return true;
-		return name != null && name.toLowerCase(Locale.ROOT).contains("pigman");
-	}
-
-	private static boolean isNamedBlaze(Mob mob, String name) {
-		if (!(mob instanceof Blaze)) return false;
-		String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
-		for (String alias : NAMED_BLAZES) {
-			if (lower.contains(alias)) return true;
-		}
-		return false;
+	private static boolean isIgnoredName(String name) {
+		if (name == null || name.isEmpty()) return false;
+		String lower = stripFormatting(name).toLowerCase(Locale.ROOT);
+		return lower.contains("corrupted") || lower.contains("totem of corruption");
 	}
 
 	private static boolean isWitchParticle(ParticleOptions options) {
@@ -654,14 +619,6 @@ public final class TestBossHighlight {
 		for (String value : soundStrings(sound, soundEvent)) {
 			String n = normalizeSound(value);
 			if (n.contains("entity.wither.spawn") || n.endsWith("wither.spawn")) return true;
-		}
-		return false;
-	}
-
-	private static boolean isExplosionSound(SoundInstance sound, WeighedSoundEvents soundEvent) {
-		for (String value : soundStrings(sound, soundEvent)) {
-			String n = normalizeSound(value);
-			if (n.contains("random.explode") || n.contains("generic.explode")) return true;
 		}
 		return false;
 	}

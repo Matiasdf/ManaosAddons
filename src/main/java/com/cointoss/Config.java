@@ -69,9 +69,9 @@ public final class Config {
 	public static int ragnarockVolumePercent = 80;
 	public static boolean ragnarockMuteDefaultHowl = false; // mute wolf.howl1/howl2 after CASTING IN 1s
 
-	// TEST tab (sound waypoints)
+	// TEST tab (boss waypoints)
 	public static boolean testWaypointsEnabled = true;
-	public static int testHighlightDurationSeconds = 3; // 1..5 (orange/red)
+	public static int testHighlightDurationSeconds = 3; // 1..5 (red boss spawn)
 	public static int testHighlightSizePercent = 30; // 10..50 (x1..x5)
 	public static int testGreenDurationSeconds = 3; // 1..5 (green SPIRIT blaze)
 

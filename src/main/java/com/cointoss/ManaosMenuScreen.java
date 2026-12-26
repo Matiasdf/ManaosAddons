@@ -1041,7 +1041,7 @@ public final class ManaosMenuScreen extends Screen {
 		return rowY;
 	}
 
-	/** TEST tab: sound waypoint toggle, status, test/clear buttons, durations and size. */
+	/** TEST tab: boss waypoint toggle, status, test/clear buttons, red/green durations and size. */
 	private int drawTestTab(GuiGraphicsExtractor g, int x, int y, int w) {
 		int rowY = y;
 		rowY = drawToggleRow(g, x, rowY, w, I18n.testEnabled(), I18n.testEnabledDesc(), Config.testWaypointsEnabled, 360);

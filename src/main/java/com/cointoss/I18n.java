@@ -137,16 +137,16 @@ public final class I18n {
 	}
 	public static String ragCancelled() { return "CANCELLED"; }
 
-	// TEST (sound waypoints)
-	public static String testEnabled() { return tr("Waypoints por sonido", "Sound waypoints"); }
+	// TEST (boss waypoints)
+	public static String testEnabled() { return tr("Waypoints de jefe", "Boss waypoints"); }
 	public static String testEnabledDesc() {
-		return tr("Círculo y pilar: naranja con muchas partículas witch o sonido Wither, rojo al morir minibosses/pigman y verde bajo el blaze SPIRIT",
-				"Circle and pillar: orange on a big witch particle burst or Wither sound, red on miniboss/pigman death and green under the SPIRIT blaze");
+		return tr("Círculo y pilar al ras del suelo: rojo al aparecer el jefe (partículas witch o sonido Wither) y verde bajo el blaze SPIRIT",
+				"Circle and pillar at ground level: red on boss spawn (witch particles or Wither sound) and green under the SPIRIT blaze");
 	}
 	public static String testTry() { return tr("Probar", "Test"); }
 	public static String testClear() { return tr("Limpiar", "Clear"); }
-	public static String testDuration() { return tr("Duración naranja/rojo (s)", "Orange/red duration (s)"); }
-	public static String testDurationDesc() { return tr("Cuánto duran los waypoints naranja y rojo", "How long orange and red waypoints stay visible"); }
+	public static String testDuration() { return tr("Duración roja (s)", "Red duration (s)"); }
+	public static String testDurationDesc() { return tr("Cuánto dura el waypoint rojo de aparición del jefe", "How long the red boss spawn waypoint stays visible"); }
 	public static String testGreenDuration() { return tr("Duración verde (s)", "Green duration (s)"); }
 	public static String testGreenDurationDesc() { return tr("Cuánto dura el waypoint verde del blaze volando (SPIRIT)", "How long the flying blaze (SPIRIT) green waypoint stays visible"); }
 	public static String testSize() { return tr("Tamaño del resaltado (x1-x5)", "Highlight size (x1-x5)"); }
