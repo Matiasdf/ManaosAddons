@@ -140,15 +140,15 @@ public final class I18n {
 	// TEST (boss waypoints)
 	public static String testEnabled() { return tr("Waypoints de jefe", "Boss waypoints"); }
 	public static String testEnabledDesc() {
-		return tr("Círculo y pilar al ras del suelo: rojo al aparecer el jefe (partículas witch o sonido Wither) y verde bajo el jefe volando (bajo 100M/50M de vida, o al subir ~2 bloques y desaparecer su nametag)",
-				"Ground-level circle and pillar: red on boss spawn (witch particles or Wither sound) and green under the flying boss (below 100M/50M health, or when it rises ~2 blocks and its nametag disappears)");
+		return tr("Círculo y pilar al ras del suelo: rojo al aparecer el jefe (muchas partículas witch y varios sonidos Wither spawn) y verde bajo el jefe al bajar de 100M HP y otro al bajar de 50M HP",
+				"Ground-level circle and pillar: red on boss spawn (many witch particles and several Wither spawn sounds) and green under the boss when it drops below 100M HP and again below 50M HP");
 	}
 	public static String testTry() { return tr("Probar", "Test"); }
 	public static String testClear() { return tr("Limpiar", "Clear"); }
 	public static String testDuration() { return tr("Duración roja (s)", "Red duration (s)"); }
 	public static String testDurationDesc() { return tr("Cuánto dura el waypoint rojo de aparición del jefe", "How long the red boss spawn waypoint stays visible"); }
 	public static String testGreenDuration() { return tr("Duración verde (s)", "Green duration (s)"); }
-	public static String testGreenDurationDesc() { return tr("Cuánto dura el waypoint verde al ras del suelo bajo el jefe volando", "How long the ground-level green waypoint under the flying boss stays visible"); }
+	public static String testGreenDurationDesc() { return tr("Cuánto dura el waypoint verde al ras del suelo bajo el jefe al bajar de 100M/50M HP", "How long the ground-level green waypoint under the boss stays visible after dropping below 100M/50M HP"); }
 	public static String testSize() { return tr("Tamaño del resaltado (x1-x5)", "Highlight size (x1-x5)"); }
 	public static String testSizeDesc() { return tr("Escala del círculo y el pilar (x1 = 10% ... x5 = 50%)", "Scale of the circle and pillar (x1 = 10% ... x5 = 50%)"); }
 	public static String testLastMobLabel() { return tr("Último mob", "Last mob"); }

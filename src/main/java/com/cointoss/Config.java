@@ -73,10 +73,7 @@ public final class Config {
 	public static boolean testWaypointsEnabled = true;
 	public static int testHighlightDurationSeconds = 3; // 1..5 (red boss spawn)
 	public static int testHighlightSizePercent = 30; // 10..50 (x1..x5)
-	public static int testGreenDurationSeconds = 3; // 1..5 (green flying boss center)
-	public static double testGreenRiseMinBlocks = 1.8; // Blaze Slayer rise detection lower bound
-	public static double testGreenRiseMaxBlocks = 2.2; // Blaze Slayer rise detection upper bound
-	public static int testGreenRiseWindowMs = 1500; // nametag disappearance check window after rising
+	public static int testGreenDurationSeconds = 3; // 1..5 (green health waypoint under boss)
 
 	private Config() {
 	}
@@ -169,9 +166,6 @@ public final class Config {
 			testHighlightDurationSeconds = clampInt(getInt(map, "testHighlightDurationSeconds", testHighlightDurationSeconds), 1, 5);
 			testHighlightSizePercent = clampInt(getInt(map, "testHighlightSizePercent", testHighlightSizePercent), 10, 50);
 			testGreenDurationSeconds = clampInt(getInt(map, "testGreenDurationSeconds", testGreenDurationSeconds), 1, 5);
-			testGreenRiseMinBlocks = clampDouble(getDouble(map, "testGreenRiseMinBlocks", testGreenRiseMinBlocks), 0.1, 8.0);
-			testGreenRiseMaxBlocks = clampDouble(getDouble(map, "testGreenRiseMaxBlocks", testGreenRiseMaxBlocks), testGreenRiseMinBlocks + 0.05, 10.0);
-			testGreenRiseWindowMs = clampInt(getInt(map, "testGreenRiseWindowMs", testGreenRiseWindowMs), 250, 5000);
 		} catch (IOException e) {
 			LOGGER.warn("Could not read config", e);
 		}
@@ -227,10 +221,7 @@ public final class Config {
 					+ "testWaypointsEnabled=" + testWaypointsEnabled + "\n"
 					+ "testHighlightDurationSeconds=" + testHighlightDurationSeconds + "\n"
 					+ "testHighlightSizePercent=" + testHighlightSizePercent + "\n"
-					+ "testGreenDurationSeconds=" + testGreenDurationSeconds + "\n"
-					+ "testGreenRiseMinBlocks=" + testGreenRiseMinBlocks + "\n"
-					+ "testGreenRiseMaxBlocks=" + testGreenRiseMaxBlocks + "\n"
-					+ "testGreenRiseWindowMs=" + testGreenRiseWindowMs + "\n";
+					+ "testGreenDurationSeconds=" + testGreenDurationSeconds + "\n";
 			Files.writeString(file, out, StandardCharsets.UTF_8);
 		} catch (IOException e) {
 			LOGGER.warn("Could not save config", e);
