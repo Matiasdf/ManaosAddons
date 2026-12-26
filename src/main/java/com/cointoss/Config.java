@@ -73,7 +73,7 @@ public final class Config {
 	public static boolean testWaypointsEnabled = true;
 	public static int testHighlightDurationSeconds = 3; // 1..5 (red boss spawn)
 	public static int testHighlightSizePercent = 30; // 10..50 (x1..x5)
-	public static int testGreenDurationSeconds = 3; // 1..5 (green SPIRIT blaze)
+	public static int testGreenDurationSeconds = 3; // 1..5 (green flying boss center)
 
 	private Config() {
 	}
