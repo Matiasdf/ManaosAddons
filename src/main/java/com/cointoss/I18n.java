@@ -140,15 +140,15 @@ public final class I18n {
 	// TEST (boss waypoints)
 	public static String testEnabled() { return tr("Waypoints de jefe", "Boss waypoints"); }
 	public static String testEnabledDesc() {
-		return tr("Círculo y pilar: rojo al aparecer el jefe (partículas witch o sonido Wither) o morir un miniboss (3 explosiones tras iniciar misión), y verde en el centro del jefe volando (bajo 100M/50M de vida o al desaparecer sus name tags)",
-				"Circle and pillar: red on boss spawn (witch particles or Wither sound) or miniboss death (3 explosions after quest start), and green at the flying boss center (below 100M/50M health or when its name tags disappear)");
+		return tr("Círculo y pilar al ras del suelo: rojo al aparecer el jefe (partículas witch o sonido Wither) y verde bajo el jefe volando (bajo 100M/50M de vida, al desaparecer sus name tags o al elevarse)",
+				"Ground-level circle and pillar: red on boss spawn (witch particles or Wither sound) and green under the flying boss (below 100M/50M health, when its name tags disappear, or when it rises)");
 	}
 	public static String testTry() { return tr("Probar", "Test"); }
 	public static String testClear() { return tr("Limpiar", "Clear"); }
 	public static String testDuration() { return tr("Duración roja (s)", "Red duration (s)"); }
-	public static String testDurationDesc() { return tr("Cuánto dura el waypoint rojo (aparición del jefe o muerte de miniboss)", "How long the red waypoint (boss spawn or miniboss death) stays visible"); }
+	public static String testDurationDesc() { return tr("Cuánto dura el waypoint rojo de aparición del jefe", "How long the red boss spawn waypoint stays visible"); }
 	public static String testGreenDuration() { return tr("Duración verde (s)", "Green duration (s)"); }
-	public static String testGreenDurationDesc() { return tr("Cuánto dura el waypoint verde en el centro del jefe volando", "How long the green waypoint at the flying boss center stays visible"); }
+	public static String testGreenDurationDesc() { return tr("Cuánto dura el waypoint verde al ras del suelo bajo el jefe volando", "How long the ground-level green waypoint under the flying boss stays visible"); }
 	public static String testSize() { return tr("Tamaño del resaltado (x1-x5)", "Highlight size (x1-x5)"); }
 	public static String testSizeDesc() { return tr("Escala del círculo y el pilar (x1 = 10% ... x5 = 50%)", "Scale of the circle and pillar (x1 = 10% ... x5 = 50%)"); }
 	public static String testLastMobLabel() { return tr("Último mob", "Last mob"); }

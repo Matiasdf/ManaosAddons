@@ -5,7 +5,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
@@ -55,12 +54,10 @@ import net.minecraft.world.phys.Vec3;
  * spawn point. After a red boss-spawn waypoint is detected, no new red
  * boss-spawn waypoint is detected for 20 s; reading the boss spawn chat also
  * blocks red boss-spawn waypoints for 15 s.</li>
- * <li>Red (miniboss): after {@code SLAYER QUEST STARTED!} is read in chat, a
- * burst of three explosion sounds ({@code random.explode1..4}) marks the
- * miniboss ground location.</li>
- * <li>Green (flying boss): 1 s after the boss health drops below 100M and
- * again 1 s after it drops below 50M, or 1 s after all of its name-tag
- * holograms disappear, the green waypoint is placed at the boss center.</li>
+ * <li>Green (flying boss): 1 s after the boss health drops below 100M, drops
+ * below 50M, all of its name-tag holograms disappear, or the boss rises well
+ * above the ground beneath it, the green waypoint is placed on the ground
+ * directly under the boss center.</li>
  * <li>Mobs/entities named Corrupted or Totem of Corruption never produce a
  * waypoint.</li>
  * </ul>
@@ -77,21 +74,22 @@ public final class TestBossHighlight {
 	private static final int WITHER_SOUND_COUNT = 4;
 	/** After the 4th sound, wait this long for the mob death to be reported. */
 	private static final long WITHER_PENDING_MS = 2000L;
-	/** Rolling window for the 3 explosion sounds (any explode1..4 variant). */
-	private static final long EXPLODE_SOUND_WINDOW_MS = 3000L;
-	private static final int EXPLODE_SOUND_COUNT = 3;
-	/** After the 3rd explosion, wait this long for a named blaze death. */
-	private static final long BLAZE_PENDING_MS = 2000L;
-	/** Miniboss detection stays enabled after SLAYER QUEST STARTED!. */
-	private static final long MINIBOSS_DETECTION_MS = 3_600_000L;
 	/** Delay between a green trigger and placing the waypoint. */
 	private static final long GREEN_TRIGGER_DELAY_MS = 1000L;
 	private static final long GREEN_HEALTH_100M = 100_000_000L;
 	private static final long GREEN_HEALTH_50M = 50_000_000L;
+	/** Boss feet height above the ground below that counts as flying. */
+	private static final double RISE_GROUND_GAP = 4.0;
+	/** Gap at or below which the flight trigger is re-armed (boss landed). */
+	private static final double RISE_REARM_GAP = 2.0;
+	/** Fast-ascension backup: vertical rise over the rolling window. */
+	private static final long RISE_DELTA_WINDOW_MS = 2000L;
+	private static final double RISE_DELTA_Y = 2.0;
 	/** Stop tracking a mob that was hit but never died (e.g. despawned). */
 	private static final long ATTACK_TRACK_TTL_MS = 300_000L;
 	private static final double BOSS_SEARCH_RANGE = 64.0;
 	private static final double BOSS_SEARCH_RANGE_SQR = BOSS_SEARCH_RANGE * BOSS_SEARCH_RANGE;
+	private static final double BOSS_VERTICAL_RANGE = 128.0;
 	private static final double LABEL_HORIZONTAL_RADIUS = 10.0;
 	private static final double LABEL_HORIZONTAL_SQR = LABEL_HORIZONTAL_RADIUS * LABEL_HORIZONTAL_RADIUS;
 	private static final double LABEL_MIN_DY = -3.0;
@@ -113,14 +111,6 @@ public final class TestBossHighlight {
 	private static final int COLOR_RED = 0xFFFF3B30;
 	private static final int COLOR_GREEN = 0xFF35E06A;
 
-	private static final Set<String> NAMED_BLAZES = Set.of(
-			"smoldering blaze",
-			"millenia-aged blaze",
-			"flare demon",
-			"kindleheart demon",
-			"burningsoul demon"
-	);
-
 	private static final Pattern FORMATTING_CODE = Pattern.compile("(?i)(?:\u00A7|&)[0-9a-fk-orx]");
 	private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 	private static final Pattern NUMBER_UNIT = Pattern.compile("([0-9][0-9.,]*)\\s*([kKmMbB])?");
@@ -129,15 +119,11 @@ public final class TestBossHighlight {
 	private static final Map<Integer, TrackedAttack> attackedMobs = new ConcurrentHashMap<>();
 	private static final List<Marker> activeMarkers = new CopyOnWriteArrayList<>();
 	private static final List<Long> witherSounds = new ArrayList<>();
-	private static final List<ExplosionSound> explodeSounds = new ArrayList<>();
 	private static final List<WitchBatch> witchBatches = new ArrayList<>();
 
 	private static volatile LastKill lastKill;
-	private static volatile LastKill lastNamedBlazeDeath;
 	private static volatile long pendingWitherUntilMs = 0L;
-	private static volatile long pendingBlazeDeathUntilMs = 0L;
 	private static volatile long redSpawnCooldownUntilMs = 0L;
-	private static volatile long minibossDetectionUntilMs = 0L;
 
 	// Boss / green flying-phase state.
 	private static volatile long bossWindowUntilMs = 0L;
@@ -148,9 +134,13 @@ public final class TestBossHighlight {
 	private static volatile boolean hadOwnNameLabel = false;
 	private static volatile boolean green100Triggered = false;
 	private static volatile boolean green50Triggered = false;
+	private static volatile boolean riseTriggered = false;
 	private static volatile long pendingGreen100AtMs = 0L;
 	private static volatile long pendingGreen50AtMs = 0L;
 	private static volatile long pendingGreenHologramAtMs = 0L;
+	private static volatile long pendingGreenRiseAtMs = 0L;
+	private static volatile double lastBossFeetY = Double.NaN;
+	private static volatile long lastBossFeetYAtMs = 0L;
 
 	private TestBossHighlight() {}
 
@@ -162,8 +152,6 @@ public final class TestBossHighlight {
 	private record TrackedAttack(ClientLevel level, long attackedAtMs) {}
 
 	private record WitchBatch(double x, double y, double z, int count, long atMs) {}
-
-	private record ExplosionSound(long atMs, Vec3 pos) {}
 
 	public static void register() {
 		ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
@@ -294,35 +282,18 @@ public final class TestBossHighlight {
 		ClientLevel level = mc == null ? null : mc.level;
 		if (level == null || mc.player == null) return;
 		boolean witherSpawn = isWitherSpawnSound(sound, soundEvent);
-		boolean explosion = isExplosionSound(sound, soundEvent);
-		if (!witherSpawn && !explosion) return;
+		if (!witherSpawn) return;
 		long now = System.currentTimeMillis();
 		synchronized (LOCK) {
-			if (witherSpawn) {
-				if (now < redSpawnCooldownUntilMs) {
+			if (now < redSpawnCooldownUntilMs) {
+				witherSounds.clear();
+			} else {
+				pruneOld(witherSounds, now, WITHER_SOUND_WINDOW_MS);
+				witherSounds.add(now);
+				if (witherSounds.size() >= WITHER_SOUND_COUNT) {
+					long seqStart = witherSounds.get(0);
 					witherSounds.clear();
-				} else {
-					pruneOld(witherSounds, now, WITHER_SOUND_WINDOW_MS);
-					witherSounds.add(now);
-					if (witherSounds.size() >= WITHER_SOUND_COUNT) {
-						long seqStart = witherSounds.get(0);
-						witherSounds.clear();
-						handleWitherSequence(level, seqStart, now);
-					}
-				}
-			}
-			if (explosion && now <= minibossDetectionUntilMs) {
-				Vec3 soundPos = soundPosition(sound);
-				pruneExplodeSounds(now);
-				explodeSounds.add(new ExplosionSound(now, soundPos));
-				while (explodeSounds.size() > 8) {
-					explodeSounds.remove(0);
-				}
-				if (explodeSounds.size() >= EXPLODE_SOUND_COUNT) {
-					long seqStart = explodeSounds.get(0).atMs();
-					Vec3 burstPos = aggregateExplosionPosition();
-					explodeSounds.clear();
-					handleExplosionSequence(level, seqStart, burstPos, now);
+					handleWitherSequence(level, seqStart, now);
 				}
 			}
 		}
@@ -334,14 +305,6 @@ public final class TestBossHighlight {
 			long t = it.next();
 			long elapsed = now - t;
 			if (elapsed >= 0L && elapsed > windowMs) it.remove();
-		}
-	}
-
-	private static void pruneExplodeSounds(long now) {
-		Iterator<ExplosionSound> it = explodeSounds.iterator();
-		while (it.hasNext()) {
-			long elapsed = now - it.next().atMs();
-			if (elapsed < 0L || elapsed > EXPLODE_SOUND_WINDOW_MS) it.remove();
 		}
 	}
 
@@ -364,24 +327,6 @@ public final class TestBossHighlight {
 		pendingWitherUntilMs = now + WITHER_PENDING_MS;
 	}
 
-	/** Caller holds LOCK. */
-	private static void handleExplosionSequence(ClientLevel level, long seqStart, Vec3 burstPos, long now) {
-		LastKill blazeDeath = lastNamedBlazeDeath;
-		Vec3 pos = null;
-		if (blazeDeath != null && !isIgnoredName(blazeDeath.name())
-				&& blazeDeath.killedAtMs() >= seqStart - 250L) {
-			pos = blazeDeath.pos();
-		} else if (burstPos != null) {
-			pos = burstPos;
-		}
-		if (pos == null) {
-			pendingBlazeDeathUntilMs = now + BLAZE_PENDING_MS;
-			return;
-		}
-		pendingBlazeDeathUntilMs = 0L;
-		addRedGroundMarker(level, pos, now, true);
-	}
-
 	private static void onClientTick(Minecraft client) {
 		if (client == null) return;
 		long now = System.currentTimeMillis();
@@ -397,7 +342,6 @@ public final class TestBossHighlight {
 			}
 			return;
 		}
-		trackNearbyBlazes(level, now);
 		expireState(now);
 		processTrackedDeaths(level, now);
 		scanBossAndGreen(client, level, now);
@@ -433,27 +377,10 @@ public final class TestBossHighlight {
 	}
 
 	/**
-	 * Tracks nearby blazes during the slayer quest so named miniboss deaths are
-	 * recorded even when they were not hit directly by the local player.
-	 */
-	private static void trackNearbyBlazes(ClientLevel level, long now) {
-		if (now > minibossDetectionUntilMs) return;
-		try {
-			for (Entity entity : level.entitiesForRendering()) {
-				if (!(entity instanceof Blaze blaze)) continue;
-				if (!blaze.isAlive() || blaze.isDeadOrDying() || blaze.isRemoved()) continue;
-				String name = cleanName(blaze);
-				if (isIgnoredName(name)) continue;
-				attackedMobs.putIfAbsent(blaze.getId(), new TrackedAttack(level, now));
-			}
-		} catch (Throwable ignored) {
-		}
-	}
-
-	/**
 	 * During the boss window, tracks boss health/name-tag holograms and the
 	 * flying phase: green triggers are scheduled 1 s after health goes below
-	 * 100M, below 50M, or all boss name tags disappear.
+	 * 100M, below 50M, all boss name tags disappear, or the boss rises at least
+	 * 4 blocks above the ground directly beneath it.
 	 */
 	private static void scanBossAndGreen(Minecraft client, ClientLevel level, long now) {
 		long windowUntil = bossWindowUntilMs;
@@ -462,7 +389,7 @@ public final class TestBossHighlight {
 		if (player == null) return;
 		Mob boss = findBossEntity(level, player, now);
 		if (boss == null) return;
-		if (distanceSqr(boss, player) > 48.0 * 48.0) return;
+		if (!isWithinBossRange(boss, player)) return;
 
 		String ownText = entityText(boss);
 		boolean ownLabel = isBossLabelText(ownText);
@@ -489,6 +416,9 @@ public final class TestBossHighlight {
 		}
 		Long health = findBossHealth(boss, ownText, labelTexts);
 		Vec3 center = entityCenter(boss);
+		Vec3 groundUnderBoss = groundBelow(level, boss.getX(), boss.getY(), boss.getZ());
+		double groundGap = groundUnderBoss == null ? Double.NaN : boss.getY() - groundUnderBoss.y;
+		double bossFeetY = boss.getY();
 		synchronized (LOCK) {
 			if (now > bossWindowUntilMs) return;
 			bossEntityId = boss.getId();
@@ -496,6 +426,13 @@ public final class TestBossHighlight {
 				lastBossCenter = center;
 				lastBossCenterAtMs = now;
 			}
+			double prevFeetY = lastBossFeetY;
+			long prevFeetAt = lastBossFeetYAtMs;
+			boolean fastRise = Double.isFinite(prevFeetY) && prevFeetAt > 0L && now > prevFeetAt
+					&& now - prevFeetAt <= RISE_DELTA_WINDOW_MS
+					&& bossFeetY - prevFeetY >= RISE_DELTA_Y;
+			lastBossFeetY = bossFeetY;
+			lastBossFeetYAtMs = now;
 			if (separateLabels) hadSeparateLabels = true;
 			if (ownLabel) hadOwnNameLabel = true;
 			boolean disappeared = false;
@@ -519,6 +456,19 @@ public final class TestBossHighlight {
 					green50Triggered = true;
 					pendingGreen50AtMs = now + GREEN_TRIGGER_DELAY_MS;
 				}
+			}
+			if (isFinite(groundGap)) {
+				if (groundGap < RISE_REARM_GAP) {
+					if (pendingGreenRiseAtMs == 0L) riseTriggered = false;
+				} else if (groundGap >= RISE_GROUND_GAP && !riseTriggered
+						&& pendingGreenRiseAtMs == 0L) {
+					riseTriggered = true;
+					pendingGreenRiseAtMs = now + GREEN_TRIGGER_DELAY_MS;
+				}
+			}
+			if (fastRise && !riseTriggered && pendingGreenRiseAtMs == 0L) {
+				riseTriggered = true;
+				pendingGreenRiseAtMs = now + GREEN_TRIGGER_DELAY_MS;
 			}
 		}
 	}
@@ -556,7 +506,7 @@ public final class TestBossHighlight {
 				if (entity instanceof Mob mob) {
 					if (isUsableBossCandidate(mob, player)) candidates.add(mob);
 				} else if (isLabelEntity(entity, null, player)) {
-					if (distanceSqr(entity, player) > BOSS_SEARCH_RANGE_SQR) continue;
+					if (!isWithinBossRange(entity, player)) continue;
 					if (isStrongBossMarker(labelText(entity))) {
 						markerPositions.add(new Vec3(entity.getX(), entity.getY(), entity.getZ()));
 					}
@@ -633,14 +583,28 @@ public final class TestBossHighlight {
 	private static boolean isUsableBossCandidate(Mob mob, Entity player) {
 		if (mob == null || mob == player) return false;
 		if (!mob.isAlive() || mob.isDeadOrDying() || mob.isRemoved()) return false;
-		if (distanceSqr(mob, player) > BOSS_SEARCH_RANGE_SQR) return false;
+		if (!isWithinBossRange(mob, player)) return false;
 		return !isIgnoredName(cleanName(mob));
+	}
+
+	private static boolean isWithinBossRange(Entity entity, Entity player) {
+		try {
+			if (entity == null || player == null) return false;
+			double dx = entity.getX() - player.getX();
+			double dz = entity.getZ() - player.getZ();
+			double dy = entity.getY() - player.getY();
+			return dx * dx + dz * dz <= BOSS_SEARCH_RANGE_SQR
+					&& Math.abs(dy) <= BOSS_VERTICAL_RANGE;
+		} catch (Throwable ignored) {
+			return false;
+		}
 	}
 
 	private static void processPendingGreen(ClientLevel level, Entity player, long now) {
 		boolean fire100 = false;
 		boolean fire50 = false;
 		boolean fireHologram = false;
+		boolean fireRise = false;
 		synchronized (LOCK) {
 			if (pendingGreen100AtMs > 0L && now >= pendingGreen100AtMs) {
 				pendingGreen100AtMs = 0L;
@@ -654,8 +618,12 @@ public final class TestBossHighlight {
 				pendingGreenHologramAtMs = 0L;
 				fireHologram = true;
 			}
+			if (pendingGreenRiseAtMs > 0L && now >= pendingGreenRiseAtMs) {
+				pendingGreenRiseAtMs = 0L;
+				fireRise = true;
+			}
 		}
-		if (!fire100 && !fire50 && !fireHologram) return;
+		if (!fire100 && !fire50 && !fireHologram && !fireRise) return;
 		Vec3 center = null;
 		int id = bossEntityId;
 		Entity tracked = id >= 0 ? level.getEntity(id) : null;
@@ -673,23 +641,18 @@ public final class TestBossHighlight {
 			}
 		}
 		if (center == null) return;
+		Vec3 ground = groundBelow(level, center.x, center.y, center.z);
+		if (ground == null) return;
 		synchronized (LOCK) {
 			if (!Config.testWaypointsEnabled) return;
-			addMarker(center, level.dimension(), COLOR_GREEN, Config.testGreenDurationSeconds, now);
+			addMarker(ground, level.dimension(), COLOR_GREEN, Config.testGreenDurationSeconds, now);
 		}
 	}
 
 	private static void expireState(long now) {
 		synchronized (LOCK) {
 			if (pendingWitherUntilMs > 0L && now > pendingWitherUntilMs) pendingWitherUntilMs = 0L;
-			if (pendingBlazeDeathUntilMs > 0L && now > pendingBlazeDeathUntilMs) pendingBlazeDeathUntilMs = 0L;
 			if (redSpawnCooldownUntilMs > 0L && now >= redSpawnCooldownUntilMs) redSpawnCooldownUntilMs = 0L;
-			if (minibossDetectionUntilMs > 0L && now > minibossDetectionUntilMs) {
-				minibossDetectionUntilMs = 0L;
-				explodeSounds.clear();
-				lastNamedBlazeDeath = null;
-				pendingBlazeDeathUntilMs = 0L;
-			}
 			if (bossWindowUntilMs > 0L && now > bossWindowUntilMs) {
 				resetBossState();
 			}
@@ -706,9 +669,13 @@ public final class TestBossHighlight {
 		hadOwnNameLabel = false;
 		green100Triggered = false;
 		green50Triggered = false;
+		riseTriggered = false;
 		pendingGreen100AtMs = 0L;
 		pendingGreen50AtMs = 0L;
 		pendingGreenHologramAtMs = 0L;
+		pendingGreenRiseAtMs = 0L;
+		lastBossFeetY = Double.NaN;
+		lastBossFeetYAtMs = 0L;
 	}
 
 	private static void beginBossWindow(long now) {
@@ -726,14 +693,6 @@ public final class TestBossHighlight {
 		if (!Config.testWaypointsEnabled) return;
 
 		synchronized (LOCK) {
-			if (isNamedBlaze(mob, name) && now <= minibossDetectionUntilMs) {
-				lastNamedBlazeDeath = killed;
-				long pending = pendingBlazeDeathUntilMs;
-				if (pending > 0L && now <= pending) {
-					pendingBlazeDeathUntilMs = 0L;
-					addRedGroundMarker(level, pos, now, true);
-				}
-			}
 			long pendingWither = pendingWitherUntilMs;
 			if (pendingWither > 0L && now <= pendingWither) {
 				pendingWitherUntilMs = 0L;
@@ -747,15 +706,6 @@ public final class TestBossHighlight {
 		String plain = stripFormatting(raw).toLowerCase(Locale.ROOT);
 		if (plain.isEmpty()) return;
 		long now = System.currentTimeMillis();
-
-		if (plain.contains("slayer quest started")) {
-			synchronized (LOCK) {
-				minibossDetectionUntilMs = now + MINIBOSS_DETECTION_MS;
-				explodeSounds.clear();
-				lastNamedBlazeDeath = null;
-				pendingBlazeDeathUntilMs = 0L;
-			}
-		}
 
 		boolean spawnAnnouncement = plain.contains("slayer boss")
 				&& plain.contains("inferno demonlord");
@@ -787,20 +737,6 @@ public final class TestBossHighlight {
 			redSpawnCooldownUntilMs = now + RED_SPAWN_COOLDOWN_MS;
 			addMarker(ground, level.dimension(), COLOR_RED, Config.testHighlightDurationSeconds, now);
 			return true;
-		}
-	}
-
-	private static boolean addRedGroundMarker(ClientLevel level, Vec3 rawPos, long now,
-			boolean checkIgnoredNear) {
-		try {
-			if (level == null || rawPos == null) return false;
-			if (checkIgnoredNear && hasIgnoredEntityNear(level, rawPos)) return false;
-			Vec3 ground = groundBelow(level, rawPos.x, rawPos.y, rawPos.z);
-			if (ground == null) return false;
-			addMarker(ground, level.dimension(), COLOR_RED, Config.testHighlightDurationSeconds, now);
-			return true;
-		} catch (Throwable ignored) {
-			return false;
 		}
 	}
 
@@ -856,13 +792,9 @@ public final class TestBossHighlight {
 		// Caller holds LOCK.
 		activeMarkers.clear();
 		witherSounds.clear();
-		explodeSounds.clear();
 		witchBatches.clear();
 		pendingWitherUntilMs = 0L;
-		pendingBlazeDeathUntilMs = 0L;
 		redSpawnCooldownUntilMs = 0L;
-		minibossDetectionUntilMs = 0L;
-		lastNamedBlazeDeath = null;
 		resetBossState();
 	}
 
@@ -980,15 +912,6 @@ public final class TestBossHighlight {
 		} catch (Throwable ignored) {
 			return false;
 		}
-	}
-
-	private static boolean isNamedBlaze(Mob mob, String name) {
-		if (!(mob instanceof Blaze)) return false;
-		String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
-		for (String alias : NAMED_BLAZES) {
-			if (lower.contains(alias)) return true;
-		}
-		return false;
 	}
 
 	private static String cleanName(Entity entity) {
@@ -1207,43 +1130,6 @@ public final class TestBossHighlight {
 			if (n.contains("entity.wither.spawn") || n.endsWith("wither.spawn")) return true;
 		}
 		return false;
-	}
-
-	private static boolean isExplosionSound(SoundInstance sound, WeighedSoundEvents soundEvent) {
-		for (String value : soundStrings(sound, soundEvent)) {
-			String n = normalizeSound(value);
-			if (n.contains("random.explode") || n.contains("generic.explode")) return true;
-		}
-		return false;
-	}
-
-	private static Vec3 soundPosition(SoundInstance sound) {
-		try {
-			if (sound == null || sound.isRelative()) return null;
-			double x = sound.getX();
-			double y = sound.getY();
-			double z = sound.getZ();
-			if (!isFinite(x) || !isFinite(y) || !isFinite(z)) return null;
-			return new Vec3(x, y, z);
-		} catch (Throwable ignored) {
-			return null;
-		}
-	}
-
-	private static Vec3 aggregateExplosionPosition() {
-		double sumX = 0.0;
-		double sumY = 0.0;
-		double sumZ = 0.0;
-		int count = 0;
-		for (ExplosionSound entry : explodeSounds) {
-			Vec3 pos = entry.pos();
-			if (pos == null || !isFinite(pos.x) || !isFinite(pos.y) || !isFinite(pos.z)) continue;
-			sumX += pos.x;
-			sumY += pos.y;
-			sumZ += pos.z;
-			count++;
-		}
-		return count > 0 ? new Vec3(sumX / count, sumY / count, sumZ / count) : null;
 	}
 
 	private static List<String> soundStrings(SoundInstance sound, WeighedSoundEvents soundEvent) {
