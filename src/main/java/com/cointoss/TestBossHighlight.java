@@ -5,6 +5,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
@@ -54,10 +55,10 @@ import net.minecraft.world.phys.Vec3;
  * spawn point. After a red boss-spawn waypoint is detected, no new red
  * boss-spawn waypoint is detected for 20 s; reading the boss spawn chat also
  * blocks red boss-spawn waypoints for 15 s.</li>
- * <li>Green (flying boss): 1 s after the boss health drops below 100M, drops
- * below 50M, all of its name-tag holograms disappear, or the boss rises well
- * above the ground beneath it, the green waypoint is placed on the ground
- * directly under the boss center.</li>
+ * <li>Green (flying boss): 1 s after the boss health drops below 100M or
+ * below 50M, or after the Blaze Slayer ascends ~2 blocks and its nametag
+ * disappears within a short window, the green waypoint is placed on the
+ * ground directly under the boss center.</li>
  * <li>Mobs/entities named Corrupted or Totem of Corruption never produce a
  * waypoint.</li>
  * </ul>
@@ -78,13 +79,16 @@ public final class TestBossHighlight {
 	private static final long GREEN_TRIGGER_DELAY_MS = 1000L;
 	private static final long GREEN_HEALTH_100M = 100_000_000L;
 	private static final long GREEN_HEALTH_50M = 50_000_000L;
-	/** Boss feet height above the ground below that counts as flying. */
-	private static final double RISE_GROUND_GAP = 4.0;
-	/** Gap at or below which the flight trigger is re-armed (boss landed). */
-	private static final double RISE_REARM_GAP = 2.0;
-	/** Fast-ascension backup: vertical rise over the rolling window. */
-	private static final long RISE_DELTA_WINDOW_MS = 2000L;
-	private static final double RISE_DELTA_Y = 2.0;
+	/** Cooldown between two confirmed rise-mechanic activations. */
+	private static final long RISE_MECHANIC_COOLDOWN_MS = 4000L;
+	/** Boss must descend this much after a confirmation before re-arming. */
+	private static final double RISE_DESCENT_REARM = 1.0;
+	/**
+	 * Maximum distance at which nametag disappearance is trusted; leaving
+	 * this range resets the baseline instead of counting as a disappearance.
+	 */
+	private static final double NAMETAG_TRACK_RANGE = 48.0;
+	private static final double NAMETAG_TRACK_RANGE_SQR = NAMETAG_TRACK_RANGE * NAMETAG_TRACK_RANGE;
 	/** Stop tracking a mob that was hit but never died (e.g. despawned). */
 	private static final long ATTACK_TRACK_TTL_MS = 300_000L;
 	private static final double BOSS_SEARCH_RANGE = 64.0;
@@ -127,20 +131,27 @@ public final class TestBossHighlight {
 
 	// Boss / green flying-phase state.
 	private static volatile long bossWindowUntilMs = 0L;
+	private static volatile UUID bossUuid;
 	private static volatile int bossEntityId = -1;
 	private static volatile Vec3 lastBossCenter;
 	private static volatile long lastBossCenterAtMs = 0L;
-	private static volatile boolean hadSeparateLabels = false;
-	private static volatile boolean hadOwnNameLabel = false;
 	private static volatile boolean green100Triggered = false;
 	private static volatile boolean green50Triggered = false;
-	private static volatile boolean riseTriggered = false;
 	private static volatile long pendingGreen100AtMs = 0L;
 	private static volatile long pendingGreen50AtMs = 0L;
-	private static volatile long pendingGreenHologramAtMs = 0L;
 	private static volatile long pendingGreenRiseAtMs = 0L;
-	private static volatile double lastBossFeetY = Double.NaN;
-	private static volatile long lastBossFeetYAtMs = 0L;
+	// Blaze Slayer rise + nametag state.
+	private static volatile double bossLastY = Double.NaN;
+	private static volatile double bossAnchorY = Double.NaN;
+	private static volatile long bossYUpdatedAtMs = 0L;
+	private static volatile boolean hadVisibleNameTag = false;
+	private static volatile boolean nameTagVisibleLast = false;
+	private static volatile boolean usingSeparateNameTags = false;
+	private static volatile long lastNameTagHiddenAtMs = 0L;
+	private static volatile long riseWindowUntilMs = 0L;
+	private static volatile boolean riseMechanicTriggered = false;
+	private static volatile double riseTriggerY = Double.NaN;
+	private static volatile long riseCooldownUntilMs = 0L;
 
 	private TestBossHighlight() {}
 
@@ -377,10 +388,10 @@ public final class TestBossHighlight {
 	}
 
 	/**
-	 * During the boss window, tracks boss health/name-tag holograms and the
-	 * flying phase: green triggers are scheduled 1 s after health goes below
-	 * 100M, below 50M, all boss name tags disappear, or the boss rises at least
-	 * 4 blocks above the ground directly beneath it.
+	 * During the boss window, tracks the Blaze Slayer (by UUID), its health
+	 * and its nametag visibility. The flying mechanic is confirmed only when
+	 * the boss ascends about 2 blocks and its nametag disappears within the
+	 * following detection window.
 	 */
 	private static void scanBossAndGreen(Minecraft client, ClientLevel level, long now) {
 		long windowUntil = bossWindowUntilMs;
@@ -389,10 +400,26 @@ public final class TestBossHighlight {
 		if (player == null) return;
 		Mob boss = findBossEntity(level, player, now);
 		if (boss == null) return;
-		if (!isWithinBossRange(boss, player)) return;
+		if (!isWithinBossRange(boss, player)) {
+			synchronized (LOCK) {
+				UUID tracked = bossUuid;
+				if (tracked != null && tracked.equals(entityUuid(boss))) resetRiseTracking();
+			}
+			return;
+		}
+		boolean tagRangeReliable = isWithinNameTagRange(boss, player);
+
+		// Vanilla synced flag: the boss has a custom name and it is marked
+		// visible. This is independent of render distance while in range.
+		boolean ownNameTagVisible = false;
+		try {
+			Component custom = boss.getCustomName();
+			ownNameTagVisible = boss.hasCustomName() && boss.isCustomNameVisible()
+					&& custom != null && !stripFormatting(custom.getString()).isEmpty();
+		} catch (Throwable ignored) {
+		}
 
 		String ownText = entityText(boss);
-		boolean ownLabel = isBossLabelText(ownText);
 		boolean separateLabels = false;
 		List<String> labelTexts = new ArrayList<>();
 		double bx = boss.getX();
@@ -416,36 +443,26 @@ public final class TestBossHighlight {
 		}
 		Long health = findBossHealth(boss, ownText, labelTexts);
 		Vec3 center = entityCenter(boss);
-		Vec3 groundUnderBoss = groundBelow(level, boss.getX(), boss.getY(), boss.getZ());
-		double groundGap = groundUnderBoss == null ? Double.NaN : boss.getY() - groundUnderBoss.y;
-		double bossFeetY = boss.getY();
+		double y = boss.getY();
+		double minRise = Double.isFinite(Config.testGreenRiseMinBlocks)
+				? Math.max(0.1, Config.testGreenRiseMinBlocks) : 1.8;
+		double maxRise = Double.isFinite(Config.testGreenRiseMaxBlocks)
+				? Math.max(minRise + 0.05, Config.testGreenRiseMaxBlocks)
+				: Math.max(minRise + 0.05, 2.2);
+		long nametagWindowMs = Math.max(250L,
+				Math.min(5000L, (long) Config.testGreenRiseWindowMs));
 		synchronized (LOCK) {
 			if (now > bossWindowUntilMs) return;
+			UUID uuid = entityUuid(boss);
+			if (uuid == null) return;
+			if (bossUuid != null && !bossUuid.equals(uuid)) {
+				resetRiseTracking();
+			}
+			bossUuid = uuid;
 			bossEntityId = boss.getId();
 			if (center != null) {
 				lastBossCenter = center;
 				lastBossCenterAtMs = now;
-			}
-			double prevFeetY = lastBossFeetY;
-			long prevFeetAt = lastBossFeetYAtMs;
-			boolean fastRise = Double.isFinite(prevFeetY) && prevFeetAt > 0L && now > prevFeetAt
-					&& now - prevFeetAt <= RISE_DELTA_WINDOW_MS
-					&& bossFeetY - prevFeetY >= RISE_DELTA_Y;
-			lastBossFeetY = bossFeetY;
-			lastBossFeetYAtMs = now;
-			if (separateLabels) hadSeparateLabels = true;
-			if (ownLabel) hadOwnNameLabel = true;
-			boolean disappeared = false;
-			if (hadSeparateLabels && !separateLabels) {
-				hadSeparateLabels = false;
-				disappeared = true;
-			}
-			if (hadOwnNameLabel && !ownLabel) {
-				hadOwnNameLabel = false;
-				disappeared = true;
-			}
-			if (disappeared && pendingGreenHologramAtMs == 0L) {
-				pendingGreenHologramAtMs = now + GREEN_TRIGGER_DELAY_MS;
 			}
 			if (health != null) {
 				if (!green100Triggered && health < GREEN_HEALTH_100M) {
@@ -457,46 +474,122 @@ public final class TestBossHighlight {
 					pendingGreen50AtMs = now + GREEN_TRIGGER_DELAY_MS;
 				}
 			}
-			if (isFinite(groundGap)) {
-				if (groundGap < RISE_REARM_GAP) {
-					if (pendingGreenRiseAtMs == 0L) riseTriggered = false;
-				} else if (groundGap >= RISE_GROUND_GAP && !riseTriggered
-						&& pendingGreenRiseAtMs == 0L) {
-					riseTriggered = true;
-					pendingGreenRiseAtMs = now + GREEN_TRIGGER_DELAY_MS;
+			if (!tagRangeReliable) {
+				// Too far away to trust nametag rendering: reset the baseline
+				// instead of counting distance as a nametag disappearance.
+				resetRiseTracking();
+				return;
+			}
+
+			// Separate nametag entities (ArmorStand / TextDisplay holograms)
+			// take priority once seen; otherwise use the entity's own synced
+			// custom-name-visible flag.
+			if (separateLabels) usingSeparateNameTags = true;
+			boolean currentNameTagVisible = separateLabels
+					|| (!usingSeparateNameTags && ownNameTagVisible);
+			if (currentNameTagVisible) {
+				hadVisibleNameTag = true;
+			} else if (hadVisibleNameTag && nameTagVisibleLast) {
+				lastNameTagHiddenAtMs = now;
+			}
+			nameTagVisibleLast = currentNameTagVisible;
+
+			// Continuous Y tracking. The anchor only moves down so small
+			// fluctuations and jumps cannot look like a repeated ascent.
+			bossLastY = y;
+			bossYUpdatedAtMs = now;
+			if (!Double.isFinite(bossAnchorY) || y < bossAnchorY) {
+				bossAnchorY = y;
+			}
+
+			// Re-arm a confirmed mechanic only after the boss descends again
+			// and the cooldown has elapsed.
+			if (riseMechanicTriggered && now >= riseCooldownUntilMs
+					&& Double.isFinite(riseTriggerY)
+					&& y <= riseTriggerY - RISE_DESCENT_REARM) {
+				riseMechanicTriggered = false;
+				riseTriggerY = Double.NaN;
+				bossAnchorY = y;
+			}
+
+			// If the nametag never disappeared within the window, drop the
+			// window and re-anchor at the current height so the same plateau
+			// cannot retrigger on every tick.
+			if (riseWindowUntilMs > 0L && now > riseWindowUntilMs) {
+				riseWindowUntilMs = 0L;
+				bossAnchorY = y;
+			}
+
+			double rise = y - bossAnchorY;
+			boolean ascentInTolerance = rise >= minRise && rise <= maxRise;
+			if (!riseMechanicTriggered && now >= riseCooldownUntilMs
+					&& pendingGreenRiseAtMs == 0L && riseWindowUntilMs == 0L
+					&& ascentInTolerance) {
+				// Start the detection window as soon as the ~2 block rise is seen.
+				riseWindowUntilMs = now + nametagWindowMs;
+			}
+
+			// Confirm when the ascent window is open and the nametag is hidden
+			// (either it disappeared during the window, or just before the rise).
+			if (!riseMechanicTriggered && riseWindowUntilMs > 0L && now <= riseWindowUntilMs
+					&& hadVisibleNameTag && !currentNameTagVisible
+					&& lastNameTagHiddenAtMs > 0L) {
+				long sinceHidden = now - lastNameTagHiddenAtMs;
+				if (sinceHidden >= 0L && sinceHidden <= nametagWindowMs) {
+					confirmRiseMechanicLocked(now, y);
 				}
 			}
-			if (fastRise && !riseTriggered && pendingGreenRiseAtMs == 0L) {
-				riseTriggered = true;
-				pendingGreenRiseAtMs = now + GREEN_TRIGGER_DELAY_MS;
+
+			// If the boss moved well beyond the tolerance without a window
+			// (e.g. teleported more than 2.2 blocks), re-anchor so future
+			// ascents start from a fresh baseline.
+			if (!riseMechanicTriggered && riseWindowUntilMs == 0L
+					&& pendingGreenRiseAtMs == 0L && rise > maxRise) {
+				bossAnchorY = y;
 			}
 		}
 	}
 
+	/** Caller holds LOCK. */
+	private static void confirmRiseMechanicLocked(long now, double y) {
+		if (riseMechanicTriggered) return;
+		riseMechanicTriggered = true;
+		riseTriggerY = y;
+		riseWindowUntilMs = 0L;
+		riseCooldownUntilMs = now + RISE_MECHANIC_COOLDOWN_MS;
+		bossAnchorY = y;
+		if (pendingGreenRiseAtMs == 0L) {
+			pendingGreenRiseAtMs = now + GREEN_TRIGGER_DELAY_MS;
+		}
+	}
+
 	/**
-	 * Finds the boss mob. Tries the tracked entity id, then an explicitly named
-	 * boss/spirit mob, then the living mob closest below the boss name-tag
-	 * holograms, and finally the closest blaze to the last known boss center
-	 * (used while it flies after the holograms disappear).
+	 * Finds the tracked Blaze Slayer. Once its UUID is known, only that exact
+	 * entity is followed. Otherwise it is acquired as a Blaze explicitly named
+	 * as the boss/spirit, directly below its boss holograms, or closest to its
+	 * last known center (never an ordinary unnamed Blaze).
 	 */
 	private static Mob findBossEntity(ClientLevel level, Entity player, long now) {
-		int trackedId = bossEntityId;
-		if (trackedId >= 0) {
-			Entity tracked = level.getEntity(trackedId);
-			if (tracked instanceof Mob mob) {
-				if (isUsableBossCandidate(mob, player)) {
-					return mob;
+		UUID uuid = bossUuid;
+		if (uuid != null) {
+			Mob tracked = resolveTrackedBoss(level, uuid);
+			if (tracked == null) {
+				synchronized (LOCK) {
+					if (uuid.equals(bossUuid)) resetBossState();
 				}
-				if (!mob.isAlive() || mob.isDeadOrDying()) {
-					// The tracked boss died: stop its flying-phase detection
-					// instead of reacquiring a nearby unrelated mob.
-					synchronized (LOCK) {
-						resetBossState();
-					}
-					return null;
-				}
+				return null;
 			}
-			bossEntityId = -1;
+			if (!tracked.isAlive() || tracked.isDeadOrDying() || tracked.isRemoved()
+					|| isIgnoredName(cleanName(tracked))) {
+				// The tracked boss died or vanished: reset instead of
+				// reacquiring a nearby unrelated Blaze.
+				synchronized (LOCK) {
+					if (uuid.equals(bossUuid)) resetBossState();
+				}
+				return null;
+			}
+			bossEntityId = tracked.getId();
+			return tracked;
 		}
 		List<Mob> candidates = new ArrayList<>();
 		List<Vec3> markerPositions = new ArrayList<>();
@@ -528,7 +621,7 @@ public final class TestBossHighlight {
 			}
 		}
 		if (namedBest != null) {
-			bossEntityId = namedBest.getId();
+			rememberBoss(namedBest);
 			return namedBest;
 		}
 		if (!markerPositions.isEmpty()) {
@@ -542,7 +635,6 @@ public final class TestBossHighlight {
 					if (dx * dx + dz * dz > 64.0) continue;
 					if (dy < LABEL_MIN_DY || dy > 18.0) continue;
 					double score = dx * dx + dz * dz + dy * dy * 0.25;
-					if (mob instanceof Blaze) score -= 4.0;
 					if (score < bestScore) {
 						bestScore = score;
 						best = mob;
@@ -550,7 +642,7 @@ public final class TestBossHighlight {
 				}
 			}
 			if (best != null) {
-				bossEntityId = best.getId();
+				rememberBoss(best);
 				return best;
 			}
 		}
@@ -566,25 +658,69 @@ public final class TestBossHighlight {
 				if (dx * dx + dz * dz > 32.0 * 32.0) continue;
 				if (dy < -8.0 || dy > 40.0) continue;
 				double score = dx * dx + dz * dz + dy * dy;
-				if (mob instanceof Blaze) score -= 9.0;
 				if (score < bestScore) {
 					bestScore = score;
 					best = mob;
 				}
 			}
 			if (best != null) {
-				bossEntityId = best.getId();
+				rememberBoss(best);
 				return best;
 			}
 		}
 		return null;
 	}
 
+	private static void rememberBoss(Mob mob) {
+		UUID uuid = entityUuid(mob);
+		if (uuid == null) return;
+		bossUuid = uuid;
+		bossEntityId = mob.getId();
+	}
+
+	private static Mob resolveTrackedBoss(ClientLevel level, UUID uuid) {
+		if (level == null || uuid == null) return null;
+		int id = bossEntityId;
+		if (id >= 0) {
+			Entity cached = level.getEntity(id);
+			if (cached instanceof Mob mob && uuid.equals(entityUuid(mob))) return mob;
+		}
+		try {
+			for (Entity entity : level.entitiesForRendering()) {
+				if (entity instanceof Mob mob && uuid.equals(entityUuid(mob))) return mob;
+			}
+		} catch (Throwable ignored) {
+		}
+		return null;
+	}
+
+	private static UUID entityUuid(Entity entity) {
+		try {
+			return entity == null ? null : entity.getUUID();
+		} catch (Throwable ignored) {
+			return null;
+		}
+	}
+
 	private static boolean isUsableBossCandidate(Mob mob, Entity player) {
-		if (mob == null || mob == player) return false;
+		if (!(mob instanceof Blaze)) return false;
+		if (mob == player) return false;
 		if (!mob.isAlive() || mob.isDeadOrDying() || mob.isRemoved()) return false;
 		if (!isWithinBossRange(mob, player)) return false;
 		return !isIgnoredName(cleanName(mob));
+	}
+
+	private static boolean isWithinNameTagRange(Entity boss, Entity player) {
+		try {
+			if (boss == null || player == null) return false;
+			double dx = boss.getX() - player.getX();
+			double dz = boss.getZ() - player.getZ();
+			double dy = boss.getY() - player.getY();
+			return dx * dx + dz * dz <= NAMETAG_TRACK_RANGE_SQR
+					&& Math.abs(dy) <= NAMETAG_TRACK_RANGE;
+		} catch (Throwable ignored) {
+			return false;
+		}
 	}
 
 	private static boolean isWithinBossRange(Entity entity, Entity player) {
@@ -603,7 +739,6 @@ public final class TestBossHighlight {
 	private static void processPendingGreen(ClientLevel level, Entity player, long now) {
 		boolean fire100 = false;
 		boolean fire50 = false;
-		boolean fireHologram = false;
 		boolean fireRise = false;
 		synchronized (LOCK) {
 			if (pendingGreen100AtMs > 0L && now >= pendingGreen100AtMs) {
@@ -614,20 +749,17 @@ public final class TestBossHighlight {
 				pendingGreen50AtMs = 0L;
 				fire50 = true;
 			}
-			if (pendingGreenHologramAtMs > 0L && now >= pendingGreenHologramAtMs) {
-				pendingGreenHologramAtMs = 0L;
-				fireHologram = true;
-			}
 			if (pendingGreenRiseAtMs > 0L && now >= pendingGreenRiseAtMs) {
 				pendingGreenRiseAtMs = 0L;
 				fireRise = true;
 			}
 		}
-		if (!fire100 && !fire50 && !fireHologram && !fireRise) return;
+		if (!fire100 && !fire50 && !fireRise) return;
 		Vec3 center = null;
 		int id = bossEntityId;
+		UUID uuid = bossUuid;
 		Entity tracked = id >= 0 ? level.getEntity(id) : null;
-		if (tracked instanceof Mob mob) {
+		if (tracked instanceof Mob mob && (uuid == null || uuid.equals(entityUuid(mob)))) {
 			if (!mob.isAlive() || mob.isDeadOrDying() || mob.isRemoved()) return;
 			center = entityCenter(mob);
 		} else {
@@ -662,20 +794,31 @@ public final class TestBossHighlight {
 	private static void resetBossState() {
 		// Caller holds LOCK.
 		bossWindowUntilMs = 0L;
+		bossUuid = null;
 		bossEntityId = -1;
 		lastBossCenter = null;
 		lastBossCenterAtMs = 0L;
-		hadSeparateLabels = false;
-		hadOwnNameLabel = false;
 		green100Triggered = false;
 		green50Triggered = false;
-		riseTriggered = false;
 		pendingGreen100AtMs = 0L;
 		pendingGreen50AtMs = 0L;
-		pendingGreenHologramAtMs = 0L;
 		pendingGreenRiseAtMs = 0L;
-		lastBossFeetY = Double.NaN;
-		lastBossFeetYAtMs = 0L;
+		resetRiseTracking();
+	}
+
+	/** Caller holds LOCK. */
+	private static void resetRiseTracking() {
+		bossLastY = Double.NaN;
+		bossAnchorY = Double.NaN;
+		bossYUpdatedAtMs = 0L;
+		hadVisibleNameTag = false;
+		nameTagVisibleLast = false;
+		usingSeparateNameTags = false;
+		lastNameTagHiddenAtMs = 0L;
+		riseWindowUntilMs = 0L;
+		riseMechanicTriggered = false;
+		riseTriggerY = Double.NaN;
+		riseCooldownUntilMs = 0L;
 	}
 
 	private static void beginBossWindow(long now) {

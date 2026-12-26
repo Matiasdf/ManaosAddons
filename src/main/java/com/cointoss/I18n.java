@@ -140,8 +140,8 @@ public final class I18n {
 	// TEST (boss waypoints)
 	public static String testEnabled() { return tr("Waypoints de jefe", "Boss waypoints"); }
 	public static String testEnabledDesc() {
-		return tr("Círculo y pilar al ras del suelo: rojo al aparecer el jefe (partículas witch o sonido Wither) y verde bajo el jefe volando (bajo 100M/50M de vida, al desaparecer sus name tags o al elevarse)",
-				"Ground-level circle and pillar: red on boss spawn (witch particles or Wither sound) and green under the flying boss (below 100M/50M health, when its name tags disappear, or when it rises)");
+		return tr("Círculo y pilar al ras del suelo: rojo al aparecer el jefe (partículas witch o sonido Wither) y verde bajo el jefe volando (bajo 100M/50M de vida, o al subir ~2 bloques y desaparecer su nametag)",
+				"Ground-level circle and pillar: red on boss spawn (witch particles or Wither sound) and green under the flying boss (below 100M/50M health, or when it rises ~2 blocks and its nametag disappears)");
 	}
 	public static String testTry() { return tr("Probar", "Test"); }
 	public static String testClear() { return tr("Limpiar", "Clear"); }
