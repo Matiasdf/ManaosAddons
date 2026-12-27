@@ -416,10 +416,28 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockMageLevel = oldMageLevel;
 		}
 
+		assertEq("Ragnarock countdown mode parse first3", RagnarockCountdownMode.FIRST_3S,
+				RagnarockCountdownMode.parse("first3"));
+		assertEq("Ragnarock countdown mode parse one", RagnarockCountdownMode.ONE_SECOND,
+				RagnarockCountdownMode.parse("one"));
+		assertEq("Ragnarock countdown mode parse each", RagnarockCountdownMode.EACH_SECOND,
+				RagnarockCountdownMode.parse("each"));
+		assertEq("Ragnarock countdown mode parse fallback", RagnarockCountdownMode.EACH_SECOND,
+				RagnarockCountdownMode.parse("bogus"));
+		assertEq("Ragnarock lever click sound id", true,
+				RagnarockHud.isLeverClickSoundId("minecraft:block.lever.click"));
+		assertEq("Ragnarock lever click sound path", true,
+				RagnarockHud.isLeverClickSoundId("minecraft:sounds/block/lever/click.ogg"));
+		assertEq("Ragnarock lever non-click ignored", false,
+				RagnarockHud.isLeverClickSoundId("minecraft:entity.cow.ambient"));
+		assertEq("Ragnarock non-lever sound ignored", false,
+				RagnarockHud.isLeverClickSoundId("minecraft:block.stone.click"));
+
 		boolean oldRagEnabled = Config.ragnarockEnabled;
 		double oldRagTextSeconds = Config.ragnarockTextSeconds;
 		boolean oldRagMage = Config.ragnarockMageEnabled;
 		boolean oldRagMute = Config.ragnarockMuteDefaultHowl;
+		String oldRagMode = Config.ragnarockCountdownMode;
 		try {
 			Config.ragnarockEnabled = true;
 			Config.ragnarockMuteDefaultHowl = false;
@@ -452,28 +470,87 @@ public final class CatalogPersistenceTest {
 			Config.ragnarockEnabled = true;
 			Config.ragnarockTextSeconds = 1.5;
 			Config.ragnarockMageEnabled = false;
+
+			// Mode: each second (1s countdown reset on every CASTING IN; lever-click fallback).
+			Config.ragnarockCountdownMode = RagnarockCountdownMode.EACH_SECOND.key();
 			RagnarockHud.resetTimersForTests();
 			RagnarockHud.onActionbarAt("\u00A7eCASTING IN 3s", 1_000L);
-			assertEq("Ragnarock cooldown starts on actionbar", 21_000L, RagnarockHud.cooldownEndMsForTests());
-			assertEq("Ragnarock casting starts at 3s", 3.0, round2(RagnarockHud.castingRemainingAt(1_000L)));
-			assertEq("Ragnarock casting counts tenths", 2.5, round2(RagnarockHud.castingRemainingAt(1_500L)));
+			assertEq("Ragnarock each cooldown starts on actionbar", 21_000L, RagnarockHud.cooldownEndMsForTests());
+			assertEq("Ragnarock each starts a 1s countdown", 1.0, round2(RagnarockHud.castingRemainingAt(1_000L)));
+			assertEq("Ragnarock each counts exact tenths", 0.5, round2(RagnarockHud.castingRemainingAt(1_500L)));
 			RagnarockHud.onActionbarAt("CASTING IN 2s", 2_000L);
-			assertEq("Ragnarock casting re-anchors on actionbar", 2.0, round2(RagnarockHud.castingRemainingAt(2_000L)));
-			assertEq("Ragnarock cooldown not extended by 2s actionbar", 21_000L, RagnarockHud.cooldownEndMsForTests());
-			RagnarockHud.onActionbarAt("CASTING IN 1s", 3_000L);
-			assertEq("Ragnarock cooldown not extended by 1s actionbar", 21_000L, RagnarockHud.cooldownEndMsForTests());
-			assertEq("Ragnarock wolf howl triggers cast", true, RagnarockHud.triggerCastAt(4_000L));
-			assertEq("Ragnarock cast text starts on wolf howl", 5_500L, RagnarockHud.castTextEndMsForTests());
-			assertEq("Ragnarock buff starts on wolf howl", 14_000L, RagnarockHud.buffEndMsForTests());
+			assertEq("Ragnarock each resets 1s on 2s", 1.0, round2(RagnarockHud.castingRemainingAt(2_000L)));
+			RagnarockHud.onChatLineAt("CASTING IN 2s", 2_200L);
+			assertEq("Ragnarock each ignores duplicate chat line", 0.8, round2(RagnarockHud.castingRemainingAt(2_200L)));
+			assertEq("Ragnarock each cooldown not extended", 21_000L, RagnarockHud.cooldownEndMsForTests());
+			RagnarockHud.onChatLineAt("CASTING IN 1s", 3_000L);
+			assertEq("Ragnarock each accepts chat CASTING IN", 1.0, round2(RagnarockHud.castingRemainingAt(3_000L)));
+			RagnarockHud.onLeverClickAt(3_500L);
+			assertEq("Ragnarock lever click re-anchors 1s", 1.0, round2(RagnarockHud.castingRemainingAt(3_500L)));
+			assertEq("Ragnarock lever click counts exact tenths", 0.6, round2(RagnarockHud.castingRemainingAt(3_900L)));
+			RagnarockHud.onLeverClickAt(4_600L);
+			assertEq("Ragnarock lever fallback continues when actionbar hidden", 1.0,
+					round2(RagnarockHud.castingRemainingAt(4_600L)));
+			assertEq("Ragnarock wolf howl triggers cast", true, RagnarockHud.triggerCastAt(5_700L));
+			assertEq("Ragnarock cast text starts on wolf howl", 7_200L, RagnarockHud.castTextEndMsForTests());
+			assertEq("Ragnarock buff starts on wolf howl", 15_700L, RagnarockHud.buffEndMsForTests());
 			assertEq("Ragnarock wolf howl does not extend cooldown", 21_000L, RagnarockHud.cooldownEndMsForTests());
-			assertEq("Ragnarock extra wolf howl ignored", false, RagnarockHud.triggerCastAt(4_100L));
+			assertEq("Ragnarock extra wolf howl ignored", false, RagnarockHud.triggerCastAt(5_800L));
 			RagnarockHud.onActionbarAt("CASTING IN 3s", 100_000L);
 			assertEq("Ragnarock stale casting window ignored", false, RagnarockHud.triggerCastAt(104_000L));
+
+			// Lever click shortly before CASTING IN backdates the exact anchor.
+			RagnarockHud.resetTimersForTests();
+			RagnarockHud.onLeverClickAt(900L);
+			RagnarockHud.onActionbarAt("CASTING IN 3s", 1_000L);
+			assertEq("Ragnarock each backdates anchor to lever click", 0.9, round2(RagnarockHud.castingRemainingAt(1_000L)));
+			assertEq("Ragnarock each backdated countdown decays", 0.5, round2(RagnarockHud.castingRemainingAt(1_400L)));
+
+			// Mode: first CASTING IN 3s only (single smooth 3s countdown).
+			Config.ragnarockCountdownMode = RagnarockCountdownMode.FIRST_3S.key();
+			RagnarockHud.resetTimersForTests();
+			RagnarockHud.onActionbarAt("CASTING IN 2s", 500L);
+			assertEq("Ragnarock first3 ignores 2s before 3s", 0.0, round2(RagnarockHud.castingRemainingAt(500L)));
+			assertEq("Ragnarock first3 no cooldown before 3s", 0L, RagnarockHud.cooldownEndMsForTests());
+			RagnarockHud.onActionbarAt("CASTING IN 3s", 1_000L);
+			assertEq("Ragnarock first3 starts at 3s", 3.0, round2(RagnarockHud.castingRemainingAt(1_000L)));
+			assertEq("Ragnarock first3 smooth tenths", 1.5, round2(RagnarockHud.castingRemainingAt(2_500L)));
+			assertEq("Ragnarock first3 cooldown starts on 3s", 21_000L, RagnarockHud.cooldownEndMsForTests());
+			RagnarockHud.onActionbarAt("CASTING IN 3s", 1_200L);
+			assertEq("Ragnarock first3 ignores duplicate 3s", 2.8, round2(RagnarockHud.castingRemainingAt(1_200L)));
+			RagnarockHud.onActionbarAt("CASTING IN 2s", 2_000L);
+			assertEq("Ragnarock first3 ignores later 2s", 1.5, round2(RagnarockHud.castingRemainingAt(2_500L)));
+			RagnarockHud.onActionbarAt("CASTING IN 1s", 3_000L);
+			assertEq("Ragnarock first3 ignores later 1s", 0.8, round2(RagnarockHud.castingRemainingAt(3_200L)));
+			assertEq("Ragnarock first3 cooldown not extended", 21_000L, RagnarockHud.cooldownEndMsForTests());
+			assertEq("Ragnarock first3 wolf howl triggers cast", true, RagnarockHud.triggerCastAt(4_000L));
+			assertEq("Ragnarock first3 cast text", 5_500L, RagnarockHud.castTextEndMsForTests());
+			assertEq("Ragnarock first3 buff", 14_000L, RagnarockHud.buffEndMsForTests());
+			assertEq("Ragnarock first3 extra howl ignored", false, RagnarockHud.triggerCastAt(4_100L));
+
+			// Mode: only CASTING IN 1s (millisecond 1s countdown).
+			Config.ragnarockCountdownMode = RagnarockCountdownMode.ONE_SECOND.key();
+			RagnarockHud.resetTimersForTests();
+			RagnarockHud.onActionbarAt("CASTING IN 3s", 1_000L);
+			RagnarockHud.onActionbarAt("CASTING IN 2s", 2_000L);
+			assertEq("Ragnarock one ignores 3s and 2s", 0.0, round2(RagnarockHud.castingRemainingAt(2_500L)));
+			assertEq("Ragnarock one no cooldown before 1s", 0L, RagnarockHud.cooldownEndMsForTests());
+			RagnarockHud.onChatLineAt("CASTING IN 1s", 3_100L);
+			assertEq("Ragnarock one starts on 1s", 1.0, round2(RagnarockHud.castingRemainingAt(3_100L)));
+			assertEq("Ragnarock one millisecond tenths", 0.55, round2(RagnarockHud.castingRemainingAt(3_550L)));
+			assertEq("Ragnarock one cooldown starts on 1s", 23_100L, RagnarockHud.cooldownEndMsForTests());
+			RagnarockHud.onLeverClickAt(3_200L);
+			assertEq("Ragnarock one ignores lever click re-anchor", 0.9, round2(RagnarockHud.castingRemainingAt(3_200L)));
+			assertEq("Ragnarock one wolf howl triggers cast", true, RagnarockHud.triggerCastAt(4_100L));
+			assertEq("Ragnarock one cast text", 5_600L, RagnarockHud.castTextEndMsForTests());
+			assertEq("Ragnarock one buff", 14_100L, RagnarockHud.buffEndMsForTests());
+			assertEq("Ragnarock one cooldown not extended", 23_100L, RagnarockHud.cooldownEndMsForTests());
 		} finally {
 			RagnarockHud.resetTimersForTests();
 			Config.ragnarockEnabled = oldRagEnabled;
 			Config.ragnarockTextSeconds = oldRagTextSeconds;
 			Config.ragnarockMageEnabled = oldRagMage;
+			Config.ragnarockCountdownMode = oldRagMode;
 		}
 
 		String oldLang = Config.language;
@@ -663,8 +740,10 @@ public final class CatalogPersistenceTest {
 
 		// Ragnarock casting numbers and CANCELLED state.
 		boolean oldRag = Config.ragnarockEnabled;
+		String oldRagMode2 = Config.ragnarockCountdownMode;
 		try {
 			Config.ragnarockEnabled = true;
+			Config.ragnarockCountdownMode = RagnarockCountdownMode.EACH_SECOND.key();
 			RagnarockHud.resetTimersForTests();
 			RagnarockHud.onActionbarAt("CASTING IN 3s", 1_000L);
 			assertEq("Ragnarock casting shows 3", 3, RagnarockHud.castingNumberForTests());
@@ -683,6 +762,7 @@ public final class CatalogPersistenceTest {
 		} finally {
 			RagnarockHud.resetTimersForTests();
 			Config.ragnarockEnabled = oldRag;
+			Config.ragnarockCountdownMode = oldRagMode2;
 		}
 	}
 
@@ -876,6 +956,26 @@ public final class CatalogPersistenceTest {
 			}
 			assertEq("legendary pet result recorded", true, foundLegendary);
 
+			// Fixed display priority: dye, Legendary/Epic pet, Power VII, Dragon Claw, then the rest.
+			DragonProfitTracker.clearForTests();
+			DragonProfitTracker.recordChat(true, "Aspect of the Dragons");
+			DragonProfitTracker.recordChat(true, "Dragon Horn");
+			DragonProfitTracker.recordChat(true, "Dragon Claw");
+			DragonProfitTracker.recordChat(true, "Power VII");
+			DragonProfitTracker.recordChat(true, "Epic Ender Dragon");
+			DragonProfitTracker.recordChat(true, "Legendary Ender Dragon");
+			DragonProfitTracker.recordChat(true, "Pearlescent Dye");
+			List<DragonProfitTracker.Entry> ordered = DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL);
+			List<String> orderedNames = new ArrayList<>();
+			for (DragonProfitTracker.Entry e : ordered) orderedNames.add(e.name());
+			assertEq("dragon priority first five",
+					List.of("Pearlescent Dye", "Legendary Ender Dragon", "Epic Ender Dragon",
+							"Power VII", "Dragon Claw"),
+					orderedNames.subList(0, Math.min(5, orderedNames.size())));
+			assertEq("dragon priority total entries", 7, orderedNames.size());
+			DragonProfitTracker.clearForTests();
+			DragonProfitTracker.onChatCoinMessage(jackpot, Component.literal(jackpot));
+
 			// Scope selector switches HUD/menu data source.
 			Config.lastDragonProfitScope = "SESSION";
 			assertEq("active scope session", DragonProfitTracker.Scope.SESSION,
@@ -883,7 +983,7 @@ public final class CatalogPersistenceTest {
 			DragonProfitTracker.clear(DragonProfitTracker.Scope.SESSION);
 			assertEq("session clear empties session", 0,
 					DragonProfitTracker.list(DragonProfitTracker.Scope.SESSION).size());
-			assertEq("session clear keeps total", 3,
+			assertEq("session clear keeps total", 1,
 					DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).size());
 			Config.lastDragonProfitScope = "TOTAL";
 			assertEq("active scope total", DragonProfitTracker.Scope.TOTAL,
@@ -923,13 +1023,14 @@ public final class CatalogPersistenceTest {
 		double oldRagTextScale = Config.ragnarockTextScale;
 		int oldRagTextX = Config.ragnarockTextX, oldRagTextY = Config.ragnarockTextY;
 		String oldRagSound = Config.ragnarockSound;
+		String oldRagMode = Config.ragnarockCountdownMode;
 		int oldRagVolume = Config.ragnarockVolumePercent;
 		boolean oldRagMage = Config.ragnarockMageEnabled;
 		int oldRagMageLevel = Config.ragnarockMageLevel;
 		boolean oldMineshaftHud = Config.mineshaftHudEnabled;
 		double oldMineshaftScale = Config.mineshaftHudScale;
 		int oldMineshaftX = Config.mineshaftHudX, oldMineshaftY = Config.mineshaftHudY;
-		boolean oldScrollTooltip = Config.scrollTooltipEnabled, oldDragonHud = Config.dragonProfitHudEnabled;
+		boolean oldDragonHud = Config.dragonProfitHudEnabled;
 		String oldDragonScope = Config.lastDragonProfitScope;
 		double oldDragonScale = Config.dragonProfitHudScale;
 		int oldDragonX = Config.dragonProfitHudX, oldDragonY = Config.dragonProfitHudY;
@@ -981,7 +1082,7 @@ public final class CatalogPersistenceTest {
 			Config.mineshaftHudScale = 2.25;
 			Config.mineshaftHudX = 77;
 			Config.mineshaftHudY = 88;
-			Config.scrollTooltipEnabled = false;
+			Config.ragnarockCountdownMode = RagnarockCountdownMode.ONE_SECOND.key();
 			Config.lastDragonProfitScope = "SESSION";
 			Config.dragonProfitHudEnabled = false;
 			Config.dragonProfitHudScale = 1.5;
@@ -1020,7 +1121,7 @@ public final class CatalogPersistenceTest {
 					saved.contains("mineshaftHudEnabled=false") && saved.contains("mineshaftHudScale=2.25")
 							&& saved.contains("mineshaftHudX=77") && saved.contains("mineshaftHudY=88"));
 			assertEq("saved has bridge bot", true, saved.contains("bridgeBotName=GuildBridge"));
-			assertEq("saved has scroll tooltip option", true, saved.contains("scrollTooltipEnabled=false"));
+			assertEq("saved has ragnarock countdown mode", true, saved.contains("ragnarockCountdownMode=one"));
 			assertEq("saved has dragon profit settings", true,
 					saved.contains("lastDragonProfitScope=SESSION")
 							&& saved.contains("dragonProfitHudEnabled=false")
@@ -1067,7 +1168,7 @@ public final class CatalogPersistenceTest {
 			Config.mineshaftHudScale = 1.0;
 			Config.mineshaftHudX = -1;
 			Config.mineshaftHudY = -1;
-			Config.scrollTooltipEnabled = true;
+			Config.ragnarockCountdownMode = RagnarockCountdownMode.DEFAULT_KEY;
 			Config.lastDragonProfitScope = "TOTAL";
 			Config.dragonProfitHudEnabled = true;
 			Config.dragonProfitHudScale = 1.0;
@@ -1120,7 +1221,7 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded mineshaft x", 77, Config.mineshaftHudX);
 			assertEq("loaded mineshaft y", 88, Config.mineshaftHudY);
 			assertEq("loaded bridge bot", "GuildBridge", Config.bridgeBotName);
-			assertEq("loaded scroll tooltip option", false, Config.scrollTooltipEnabled);
+			assertEq("loaded ragnarock countdown mode", "one", Config.ragnarockCountdownMode);
 			assertEq("loaded dragon scope", "SESSION", Config.lastDragonProfitScope);
 			assertEq("loaded dragon hud", false, Config.dragonProfitHudEnabled);
 			assertEq("loaded dragon hud scale", 1.5, Config.dragonProfitHudScale);
@@ -1173,7 +1274,7 @@ public final class CatalogPersistenceTest {
 			Config.mineshaftHudScale = oldMineshaftScale;
 			Config.mineshaftHudX = oldMineshaftX;
 			Config.mineshaftHudY = oldMineshaftY;
-			Config.scrollTooltipEnabled = oldScrollTooltip;
+			Config.ragnarockCountdownMode = oldRagMode;
 			Config.lastDragonProfitScope = oldDragonScope;
 			Config.dragonProfitHudEnabled = oldDragonHud;
 			Config.dragonProfitHudScale = oldDragonScale;

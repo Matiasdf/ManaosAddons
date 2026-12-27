@@ -234,10 +234,27 @@ public final class DragonProfitTracker {
 
 	private static List<Entry> sorted(Map<String, Entry> src) {
 		List<Entry> out = new ArrayList<>(src.values());
-		out.sort(Comparator.comparingInt(Entry::total).reversed()
+		out.sort(Comparator.comparingInt((Entry e) -> priorityRank(e.name()))
+				.thenComparing(Comparator.comparingInt(Entry::total).reversed())
 				.thenComparing(Comparator.comparingInt((Entry e) -> Rarity.rank(e.name())).reversed())
 				.thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER));
 		return Collections.unmodifiableList(out);
+	}
+
+	/**
+	 * Fixed display priority for the main dragon drops: dyes first, then the
+	 * Ender Dragon pets, Power VII and Dragon Claw; every other drop follows.
+	 */
+	static int priorityRank(String name) {
+		if (name == null) return 6;
+		return switch (name.toLowerCase(Locale.ROOT).trim()) {
+			case "pearlescent dye", "dyes" -> 1;
+			case "legendary ender dragon" -> 2;
+			case "epic ender dragon" -> 3;
+			case "power vii" -> 4;
+			case "dragon claw" -> 5;
+			default -> 6;
+		};
 	}
 
 	public static synchronized int totalDropped() {

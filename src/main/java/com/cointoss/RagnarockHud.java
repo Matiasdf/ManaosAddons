@@ -22,14 +22,21 @@ import net.minecraft.resources.Identifier;
 /**
  * Ragnarock helper.
  *
- * <p>Detection is based on the action bar ({@code CASTING IN 3s/2s/1s}) followed
- * by a wolf howl sound. The cooldown countdown starts the instant the casting
- * action bar appears, so the HUD counts down immediately. The wolf howl (only
- * valid while a casting action bar was just seen) then starts the damage buff,
- * the big cast text and the local configured sound, without extending the
- * cooldown. The damage/cooldown HUD shows fixed 10s damage and 20s base cooldown
- * countdowns (reduced when the Mage dungeon option is enabled); the cast text
- * has its own position, size, duration and {@code &} colour codes.
+ * <p>Detection is based on the action bar (and chat copies of it) showing
+ * {@code CASTING IN 3s/2s/1s}, followed by a wolf howl sound. The casting
+ * countdown has three selectable modes:
+ * <ul>
+ *   <li>{@code first3}: only the first {@code CASTING IN 3s} starts a 3s countdown
+ *       and later 2s/1s updates do not re-anchor it.</li>
+ *   <li>{@code one}: only {@code CASTING IN 1s} starts a 1s millisecond countdown.</li>
+ *   <li>{@code each}: every {@code CASTING IN} second resets a 1s countdown,
+ *       re-anchored by the Ragnarock lever-click sound when the action bar is
+ *       missing or late.</li>
+ * </ul>
+ * The wolf howl starts the damage buff, the big cast text and the local
+ * configured sound. The damage/cooldown HUD shows fixed 10s damage and 20s base
+ * cooldown countdowns (reduced when the Mage dungeon option is enabled); the
+ * cast text has its own position, size, duration and {@code &} colour codes.
  */
 public final class RagnarockHud implements HudElement {
 	public static final RagnarockHud INSTANCE = new RagnarockHud();
@@ -39,7 +46,10 @@ public final class RagnarockHud implements HudElement {
 	private static final double MAGE_MIN_COOLDOWN_SECONDS = 5.0;
 	private static final int MAGE_LEVEL_MIN = 1;
 	private static final int MAGE_LEVEL_MAX = 50;
-	private static final long CASTING_WINDOW_MS = 3000L;
+	private static final long CASTING_TRIGGER_WINDOW_MS = 3500L;
+	private static final long LEVER_CHAIN_WINDOW_MS = 1500L;
+	private static final long LEVER_BACKDATE_WINDOW_MS = 300L;
+	private static final long LEVER_DOUBLE_CLICK_GUARD_MS = 80L;
 	private static final long MUTE_HOWL_WINDOW_MS = 4000L;
 	private static final long CANCELLED_DISPLAY_MS = 3000L;
 	private static final double MIN_SCALE = 0.4;
@@ -47,10 +57,21 @@ public final class RagnarockHud implements HudElement {
 
 	private static final Pattern CASTING_ACTIONBAR = Pattern.compile("casting\\s+in\\s+\\d+\\s*s", Pattern.CASE_INSENSITIVE);
 	private static final Pattern CASTING_NUMBER = Pattern.compile("casting\\s+in\\s+(\\d+)\\s*s", Pattern.CASE_INSENSITIVE);
-	private static final Pattern CASTING_ONE_SECOND = Pattern.compile("casting\\s+in\\s+1\\s*s", Pattern.CASE_INSENSITIVE);
 
+	/** Timestamp of the current casting countdown anchor (may be backdated to a lever click). */
 	private static volatile long lastCastingMs = 0L;
+	/** Duration in milliseconds of the current anchored countdown step. */
+	private static volatile long castingDurationMs = 0L;
+	/** Last {@code CASTING IN Ns} number that anchored the countdown. */
 	private static volatile int castingNumber = 0;
+	/** Receipt time of the last accepted countdown anchor (for duplicate filtering). */
+	private static volatile long lastAnchorAtMs = 0L;
+	/** Number of the last accepted casting signal. */
+	private static volatile int lastSignalNumber = 0;
+	/** Last CASTING IN (action bar/chat) or accepted fallback lever click; keeps the cast context alive. */
+	private static volatile long lastCastingSignalMs = 0L;
+	/** Last lever-click (Ragnarock use sound) timestamp. */
+	private static volatile long lastLeverClickMs = 0L;
 	private static volatile long castTextEndMs = 0L;
 	private static volatile long buffEndMs = 0L;
 	private static volatile long cooldownEndMs = 0L;
@@ -62,10 +83,12 @@ public final class RagnarockHud implements HudElement {
 	public static void register() {
 		ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
 			String plain = message == null ? "" : message.getString();
+			long now = System.currentTimeMillis();
 			if (overlay) {
-				onActionbar(plain);
-			} else if (isCancelledMessage(plain)) {
-				onCancelledAt(System.currentTimeMillis());
+				onActionbarAt(plain, now);
+			} else {
+				if (isCancelledMessage(plain)) onCancelledAt(now);
+				onChatLineAt(plain, now);
 			}
 		});
 		ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
@@ -83,10 +106,10 @@ public final class RagnarockHud implements HudElement {
 
 	private static void tick(Minecraft client) {
 		if (!Config.ragnarockEnabled || client == null || client.player == null || client.level == null) {
-			lastCastingMs = 0L;
-			castingNumber = 0;
+			clearCastingState();
 			muteHowlUntilMs = 0L;
 			cancelledUntilMs = 0L;
+			lastLeverClickMs = 0L;
 		}
 	}
 
@@ -97,41 +120,99 @@ public final class RagnarockHud implements HudElement {
 
 	/**
 	 * Action bar handler with an explicit clock (also used by the offline tests).
-	 * The cooldown starts on the first {@code CASTING IN Ns} message; the later
-	 * 2s/1s updates and the wolf howl must not extend it.
 	 */
 	static void onActionbarAt(String raw, long now) {
 		if (!Config.ragnarockEnabled || raw == null || raw.isEmpty()) return;
 		String plain = stripFormatting(raw);
 		if (plain.isEmpty()) return;
-		if (CASTING_ACTIONBAR.matcher(plain).find()) {
-			synchronized (RagnarockHud.class) {
-				lastCastingMs = now;
-				castingNumber = parseCastingNumber(plain);
-				if (now >= cooldownEndMs) {
-					cooldownEndMs = now + cooldownMs();
+		if (!CASTING_ACTIONBAR.matcher(plain).find()) return;
+		handleCastingSignal(parseCastingNumber(plain), now);
+	}
+
+	/** Chat copy of the casting countdown (non-action-bar line). */
+	static void onChatLineAt(String raw, long now) {
+		if (!Config.ragnarockEnabled || raw == null || raw.isEmpty()) return;
+		String plain = stripFormatting(raw);
+		if (plain.isEmpty()) return;
+		if (!CASTING_ACTIONBAR.matcher(plain).find()) return;
+		handleCastingSignal(parseCastingNumber(plain), now);
+	}
+
+	private static void handleCastingSignal(int number, long now) {
+		if (number <= 0) return;
+		RagnarockCountdownMode mode = RagnarockCountdownMode.parse(Config.ragnarockCountdownMode);
+		synchronized (RagnarockHud.class) {
+			// Only "CASTING IN 1s" arms the default wolf howl mute window.
+			if (Config.ragnarockMuteDefaultHowl && number == 1) {
+				muteHowlUntilMs = now + MUTE_HOWL_WINDOW_MS;
+			}
+			// Any CASTING IN line keeps the cast context alive for the wolf howl.
+			lastCastingSignalMs = now;
+			switch (mode) {
+				case FIRST_3S -> {
+					if (number != 3) break;
+					// Ignore repeated 3s lines while the 3s countdown is already running.
+					if (castingDurationMs > 0L && lastCastingMs > 0L && now - lastCastingMs < 3000L) break;
+					anchorCasting(now, 3000L, number, now);
 				}
-				// Only the "CASTING IN 1s" action bar arms the default wolf howl mute
-				// (for the next ~4 seconds) when the option is enabled.
-				if (Config.ragnarockMuteDefaultHowl && CASTING_ONE_SECOND.matcher(plain).find()) {
-					muteHowlUntilMs = now + MUTE_HOWL_WINDOW_MS;
+				case ONE_SECOND -> {
+					if (number != 1) break;
+					// The server repeats "CASTING IN 1s" while the countdown runs; ignore duplicates.
+					if (castingDurationMs > 0L && lastCastingMs > 0L
+							&& lastSignalNumber == number && now - lastCastingMs < 1000L) break;
+					anchorCasting(now, 1000L, number, now);
+				}
+				case EACH_SECOND -> {
+					// Ignore repeated lines for the same second while its 1s countdown is running.
+					if (castingDurationMs > 0L && lastCastingMs > 0L
+							&& lastSignalNumber == number && now - lastCastingMs < 1000L) break;
+					long anchor = backdatedAnchor(now);
+					anchorCasting(anchor, 1000L, number, now);
 				}
 			}
 		}
 	}
 
+	/** Uses a very recent lever click as the exact anchor for the current second. */
+	private static long backdatedAnchor(long now) {
+		long click = lastLeverClickMs;
+		if (click > 0L && now >= click && now - click <= LEVER_BACKDATE_WINDOW_MS) return click;
+		return now;
+	}
+
+	private static void anchorCasting(long anchorMs, long durationMs, int number, long now) {
+		lastCastingMs = anchorMs;
+		castingDurationMs = durationMs;
+		castingNumber = number;
+		lastAnchorAtMs = now;
+		lastSignalNumber = number;
+		if (now >= cooldownEndMs) {
+			cooldownEndMs = now + cooldownMs();
+		}
+	}
+
+	/** Clears the active casting countdown and cast context. */
+	private static void clearCastingState() {
+		lastCastingMs = 0L;
+		castingDurationMs = 0L;
+		castingNumber = 0;
+		lastAnchorAtMs = 0L;
+		lastSignalNumber = 0;
+		lastCastingSignalMs = 0L;
+	}
+
 	/**
-	 * Remaining casting time in seconds, counted from the last
-	 * {@code CASTING IN Ns} action bar message using the client clock. Each
-	 * action bar update re-anchors the count so lag doesn't desync it.
+	 * Remaining casting time in seconds, counted with the client clock from the
+	 * current countdown anchor. Exact (no cumulative drift): remaining is always
+	 * computed directly from the anchor timestamp.
 	 */
 	static double castingRemainingAt(long now) {
 		long seen = lastCastingMs;
-		int number = castingNumber;
-		if (seen <= 0L || number <= 0) return 0.0;
-		if (now <= seen) return number;
-		double elapsed = (now - seen) / 1000.0;
-		return Math.max(0.0, number - elapsed);
+		long duration = castingDurationMs;
+		if (seen <= 0L || duration <= 0L) return 0.0;
+		if (now <= seen) return duration / 1000.0;
+		double remaining = (seen + duration - now) / 1000.0;
+		return Math.max(0.0, remaining);
 	}
 
 	private static int parseCastingNumber(String plain) {
@@ -156,8 +237,7 @@ public final class RagnarockHud implements HudElement {
 		if (!Config.ragnarockEnabled) return;
 		synchronized (RagnarockHud.class) {
 			cancelledUntilMs = now + CANCELLED_DISPLAY_MS;
-			lastCastingMs = 0L;
-			castingNumber = 0;
+			clearCastingState();
 		}
 	}
 
@@ -171,23 +251,50 @@ public final class RagnarockHud implements HudElement {
 
 	private static void onSound(SoundInstance sound, WeighedSoundEvents soundEvent, float volume) {
 		if (!Config.ragnarockEnabled || sound == null) return;
-		if (!isWolfHowl(sound, soundEvent)) return;
-		triggerCastAt(System.currentTimeMillis());
+		long now = System.currentTimeMillis();
+		if (isWolfHowl(sound, soundEvent)) {
+			triggerCastAt(now);
+			return;
+		}
+		if (isLeverClick(sound, soundEvent)) {
+			onLeverClickAt(now);
+		}
+	}
+
+	/**
+	 * Lever-click (Ragnarock use sound) fallback for {@code each}-second mode:
+	 * re-anchors the 1s countdown precisely and keeps it working when the
+	 * {@code CASTING IN} action bar line is hidden by another action bar.
+	 */
+	static void onLeverClickAt(long now) {
+		if (!Config.ragnarockEnabled) return;
+		synchronized (RagnarockHud.class) {
+			long previousClick = lastLeverClickMs;
+			lastLeverClickMs = now;
+			if (RagnarockCountdownMode.parse(Config.ragnarockCountdownMode) != RagnarockCountdownMode.EACH_SECOND) return;
+			if (previousClick > 0L && now >= previousClick && now - previousClick < LEVER_DOUBLE_CLICK_GUARD_MS) return;
+			long signal = lastCastingSignalMs;
+			if (signal <= 0L || now < signal || now - signal > LEVER_CHAIN_WINDOW_MS) return;
+			// If the countdown is already anchored at (or after) this click, keep it.
+			if (lastCastingMs >= now) return;
+			int number = lastSignalNumber > 0 ? lastSignalNumber : 1;
+			anchorCasting(now, 1000L, number, now);
+			lastCastingSignalMs = now;
+		}
 	}
 
 	/**
 	 * Triggered by the wolf howl after the casting action bar was seen. Starts
 	 * the buff, cast text and local sound. The cooldown was already started by
-	 * the action bar, so it is not reset or extended here.
+	 * the casting signal, so it is not reset or extended here.
 	 */
 	static boolean triggerCastAt(long now) {
 		if (!Config.ragnarockEnabled) return false;
 		synchronized (RagnarockHud.class) {
-			long seen = lastCastingMs;
-			if (seen <= 0L || now - seen > CASTING_WINDOW_MS) return false;
+			long signal = lastCastingSignalMs > 0L ? lastCastingSignalMs : lastCastingMs;
+			if (signal <= 0L || now - signal > CASTING_TRIGGER_WINDOW_MS) return false;
 			// Consume the casting state so extra wolf sounds don't retrigger it.
-			lastCastingMs = 0L;
-			castingNumber = 0;
+			clearCastingState();
 			cast(now);
 			return true;
 		}
@@ -197,7 +304,7 @@ public final class RagnarockHud implements HudElement {
 		long textMs = Math.round(Config.ragnarockTextSeconds * 1000.0);
 		castTextEndMs = now + Math.max(0L, textMs);
 		buffEndMs = now + BUFF_MS;
-		// Safety fallback if a wolf howl was somehow accepted without an action bar.
+		// Safety fallback if a wolf howl was somehow accepted without an accepted countdown signal.
 		if (cooldownEndMs <= now) cooldownEndMs = now + cooldownMs();
 		Sfx.ragnarock();
 	}
@@ -216,8 +323,8 @@ public final class RagnarockHud implements HudElement {
 
 	static void resetTimersForTests() {
 		synchronized (RagnarockHud.class) {
-			lastCastingMs = 0L;
-			castingNumber = 0;
+			clearCastingState();
+			lastLeverClickMs = 0L;
 			castTextEndMs = 0L;
 			buffEndMs = 0L;
 			cooldownEndMs = 0L;
@@ -262,10 +369,33 @@ public final class RagnarockHud implements HudElement {
 		return false;
 	}
 
+	private static boolean isLeverClick(SoundInstance sound, WeighedSoundEvents soundEvent) {
+		try {
+			Identifier id = sound.getIdentifier();
+			if (id != null && isLeverClickSoundId(id.toString())) return true;
+			if (soundEvent != null) {
+				Sound resolved = soundEvent.getSound(SoundInstance.createUnseededRandom());
+				if (resolved != null) {
+					if (resolved.getLocation() != null && isLeverClickSoundId(resolved.getLocation().toString())) return true;
+					if (resolved.getPath() != null && isLeverClickSoundId(resolved.getPath().toString())) return true;
+				}
+			}
+		} catch (Exception ignored) {
+		}
+		return false;
+	}
+
 	static boolean isWolfSoundId(String id) {
 		if (id == null || id.isEmpty()) return false;
 		String s = id.toLowerCase(Locale.ROOT);
 		return s.contains("wolf") || s.contains("howl") || s.contains("ragna");
+	}
+
+	/** True for the vanilla lever click sound ({@code block.lever.click}) used by Ragnarock. */
+	static boolean isLeverClickSoundId(String id) {
+		if (id == null || id.isEmpty()) return false;
+		String s = id.toLowerCase(Locale.ROOT);
+		return s.contains("lever") && (s.contains("click") || s.contains("toggle"));
 	}
 
 	/**
@@ -396,8 +526,9 @@ public final class RagnarockHud implements HudElement {
 			else if (cooldownEndMs > now) cooldownLine = I18n.ragCooldown((cooldownEndMs - now) / 1000.0);
 		}
 		String castingLine = null;
-		if (!preview && lastCastingMs > 0L && now - lastCastingMs <= CASTING_WINDOW_MS && castingNumber > 0) {
-			castingLine = I18n.ragCasting(castingRemainingAt(now));
+		if (!preview) {
+			double remaining = castingRemainingAt(now);
+			if (remaining > 0.0) castingLine = I18n.ragCasting(remaining);
 		}
 		String cancelledLine = null;
 		if (!preview && cancelledUntilMs > now) {

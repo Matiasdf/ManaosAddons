@@ -78,12 +78,6 @@ public final class I18n {
 		return tr("Muestra lo que sostienes como en primera persona estando en tercera persona",
 				"Shows what you hold like in first person while in third person");
 	}
-	public static String scrollTooltip() { return "Scroll Tooltip"; }
-	public static String scrollTooltipDesc() {
-		return tr("Rueda del mouse o ↑/↓ para desplazar tooltips largos de items",
-				"Mouse wheel or ↑/↓ to scroll long item tooltips");
-	}
-
 	// Mineshaft / Vanguard
 	public static String mineshaftHudEnabled() { return tr("HUD de cooldown (30s)", "Cooldown HUD (30s)"); }
 	public static String mineshaftHudEnabledDesc() { return tr("Muestra un texto movible/redimensionable de 30 segundos tras entrar al Mineshaft", "Shows a movable/resizable 30-second text HUD after entering the Mineshaft"); }
@@ -105,6 +99,20 @@ public final class I18n {
 	// Ragnarock
 	public static String ragEnabled() { return tr("Ragnarock", "Ragnarock"); }
 	public static String ragEnabledDesc() { return tr("Muestra un HUD de daño/casting/cooldown y texto al castear", "Shows a damage/casting/cooldown HUD and text when casting"); }
+	public static String ragCountdownMode() { return tr("Conteo de casting", "Casting countdown"); }
+	public static String ragCountdownModeDesc() {
+		return tr("Elige cuando empieza el conteo de casting de Ragnarock",
+				"Choose when the Ragnarock casting countdown starts");
+	}
+	public static String ragCountdownFirst3() {
+		return tr("Iniciar conteo a partir del CASTING IN 3s", "Start countdown from CASTING IN 3s");
+	}
+	public static String ragCountdownOne() {
+		return tr("Iniciar conteo a partir del CASTING IN 1s", "Start countdown from CASTING IN 1s");
+	}
+	public static String ragCountdownEach() {
+		return tr("Iniciar conteo a partir de cada segundo", "Start countdown every second");
+	}
 	public static String ragText() { return tr("Texto", "Text"); }
 	public static String ragColorHint() {
 		return es() ? "(puedes usar & &cC&6O&eL&aO&bR&dE&5S&e!&r)" : "(you can use & &cC&6O&eL&aO&bR&dS&e!&r)";

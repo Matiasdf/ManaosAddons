@@ -27,7 +27,6 @@ public final class Config {
 	public static boolean boopEnabled = true;
 	// Hud tab
 	public static boolean hudShowHeldItemThirdPerson = true; // render first-person held item/hand while in F5
-	public static boolean scrollTooltipEnabled = true; // wheel / arrow keys scroll long tooltips
 	public static int coinVolumePercent = 50; // coin toss sounds
 	public static int femmeVolumePercent = 50; // Femme Soule spawn sound (separate slider)
 	public static int boopVolumePercent = 50; // boop notification sound (separate slider)
@@ -69,6 +68,7 @@ public final class Config {
 	public static String ragnarockSound = RagnarockSound.DEFAULT_KEY;
 	public static int ragnarockVolumePercent = 80;
 	public static boolean ragnarockMuteDefaultHowl = false; // mute wolf.howl1/howl2 after CASTING IN 1s
+	public static String ragnarockCountdownMode = RagnarockCountdownMode.DEFAULT_KEY; // first3 | one | each
 
 	// Dragon Profit Tracker tab
 	public static String lastDragonProfitScope = "TOTAL"; // SESSION | TOTAL (menu selector + HUD)
@@ -114,7 +114,6 @@ public final class Config {
 			showEffects = true;
 			boopEnabled = getBool(map, "boopEnabled", boopEnabled);
 			hudShowHeldItemThirdPerson = getBool(map, "hudShowHeldItemThirdPerson", hudShowHeldItemThirdPerson);
-			scrollTooltipEnabled = getBool(map, "scrollTooltipEnabled", scrollTooltipEnabled);
 			int old = getInt(map, "volumePercent", coinVolumePercent);
 			coinVolumePercent = clampInt(getInt(map, "coinVolumePercent", old), 0, 100);
 			femmeVolumePercent = clampInt(getInt(map, "femmeVolumePercent", femmeVolumePercent), 0, 100);
@@ -163,6 +162,8 @@ public final class Config {
 			ragnarockSound = RagnarockSound.byKey(getString(map, "ragnarockSound", ragnarockSound)).key();
 			ragnarockVolumePercent = clampInt(getInt(map, "ragnarockVolumePercent", ragnarockVolumePercent), 0, 100);
 			ragnarockMuteDefaultHowl = getBool(map, "ragnarockMuteDefaultHowl", ragnarockMuteDefaultHowl);
+			ragnarockCountdownMode = RagnarockCountdownMode.parse(
+					getString(map, "ragnarockCountdownMode", ragnarockCountdownMode)).key();
 
 			String dragonScope = getString(map, "lastDragonProfitScope", lastDragonProfitScope);
 			lastDragonProfitScope = "SESSION".equalsIgnoreCase(dragonScope) ? "SESSION" : "TOTAL";
@@ -190,7 +191,6 @@ public final class Config {
 					+ "showEffects=" + showEffects + "\n"
 					+ "boopEnabled=" + boopEnabled + "\n"
 					+ "hudShowHeldItemThirdPerson=" + hudShowHeldItemThirdPerson + "\n"
-					+ "scrollTooltipEnabled=" + scrollTooltipEnabled + "\n"
 					+ "coinVolumePercent=" + coinVolumePercent + "\n"
 					+ "femmeVolumePercent=" + femmeVolumePercent + "\n"
 					+ "boopVolumePercent=" + boopVolumePercent + "\n"
@@ -225,6 +225,7 @@ public final class Config {
 					+ "ragnarockSound=" + (ragnarockSound == null ? RagnarockSound.DEFAULT_KEY : ragnarockSound) + "\n"
 					+ "ragnarockVolumePercent=" + ragnarockVolumePercent + "\n"
 					+ "ragnarockMuteDefaultHowl=" + ragnarockMuteDefaultHowl + "\n"
+					+ "ragnarockCountdownMode=" + RagnarockCountdownMode.parse(ragnarockCountdownMode).key() + "\n"
 					+ "lastDragonProfitScope=" + lastDragonProfitScope + "\n"
 					+ "dragonProfitHudEnabled=" + dragonProfitHudEnabled + "\n"
 					+ "dragonProfitHudScale=" + dragonProfitHudScale + "\n"

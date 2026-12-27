@@ -74,7 +74,7 @@ public final class ManaosMenuScreen extends Screen {
 	/** Width used by settings rows: content minus the scrollbar lane. */
 	private static final int ROW_W = CONTENT_W - SCROLLBAR_W - SCROLLBAR_GAP; // 452
 	private static final int SIDEBAR_SLOT_H = 24;
-	private static final int SIDEBAR_SLOT_COUNT = 12; // 6 tabs + 3 reserved mechanic slots + Dragon Profit Tracker + Info + Idioma
+	private static final int SIDEBAR_SLOT_COUNT = 9; // 6 tabs + Dragon Profit Tracker (below HUD) + Info + Idioma
 	private static final int LINE_STEP = 11;
 	private static final int KIND_NONE = 0;
 	private static final int KIND_CONFIG = 1;
@@ -587,6 +587,9 @@ public final class ManaosMenuScreen extends Screen {
 			case 313 -> { draggingFemmeVolume = true; setFemmeVolumeFromMouse(mouseX); }
 			case 314 -> Sfx.playFemmeSpawn(Config.femmeVolumePercent);
 			case 330 -> { Config.ragnarockMageEnabled = !Config.ragnarockMageEnabled; Config.save(); }
+			case 332 -> { Config.ragnarockCountdownMode = RagnarockCountdownMode.FIRST_3S.key(); Config.save(); }
+			case 333 -> { Config.ragnarockCountdownMode = RagnarockCountdownMode.ONE_SECOND.key(); Config.save(); }
+			case 334 -> { Config.ragnarockCountdownMode = RagnarockCountdownMode.EACH_SECOND.key(); Config.save(); }
 			case 307 -> { Config.ragnarockMuteDefaultHowl = !Config.ragnarockMuteDefaultHowl; Config.save(); }
 			case 331 -> { draggingRagnarockMageLevel = true; setRagnarockMageLevelFromMouse(mouseX); }
 			case 340 -> { Config.mineshaftHudEnabled = !Config.mineshaftHudEnabled; Config.save(); }
@@ -686,7 +689,6 @@ public final class ManaosMenuScreen extends Screen {
 			case 7 -> { draggingBoopVolume = true; setBoopVolumeFromMouse(mouseX); }
 			case 6 -> { Config.boopEnabled = !Config.boopEnabled; Config.save(); }
 			case 350 -> { Config.hudShowHeldItemThirdPerson = !Config.hudShowHeldItemThirdPerson; Config.save(); }
-			case 351 -> { Config.scrollTooltipEnabled = !Config.scrollTooltipEnabled; Config.save(); }
 			case 361 -> { Config.dragonProfitHudEnabled = !Config.dragonProfitHudEnabled; Config.save(); }
 			case 362 -> {
 				saveMenuState();
@@ -844,14 +846,13 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, tabBaseY + 3 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabVanguard(), tab == 3, 117);
 		drawTab(graphics, x + 8, tabBaseY + 4 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabRagnarock(), tab == 4, 118);
 		drawTab(graphics, x + 8, tabBaseY + 5 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabHud(), tab == 9, 119);
-		// Slots 6..8 are intentionally left empty: space reserved for 3 future mechanics.
-		drawTab(graphics, x + 8, tabBaseY + 9 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabDragonProfit(), tab == 10, 101);
-		drawTab(graphics, x + 8, tabBaseY + 10 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
-		drawTab(graphics, x + 8, tabBaseY + 11 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
+		drawTab(graphics, x + 8, tabBaseY + 6 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabDragonProfit(), tab == 10, 101);
+		drawTab(graphics, x + 8, tabBaseY + 7 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
+		drawTab(graphics, x + 8, tabBaseY + 8 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
 		graphics.disableScissor();
 		clipClicks(sideClickStart, x + 1, sidebarTop, x + SIDEBAR_W - 1, sidebarBottom);
 		drawScrollbar(graphics, sidebarBar);
-		Paint.text(graphics, this.font, "v1.1.7", x + 12, y + MENU_H - 12, MUTED, false, 0);
+		Paint.text(graphics, this.font, "v1.1.8", x + 12, y + MENU_H - 12, MUTED, false, 0);
 
 		// Header/content area
 		int cx = x + SIDEBAR_W + PAD;
@@ -1011,7 +1012,6 @@ public final class ManaosMenuScreen extends Screen {
 	private int drawHudTab(GuiGraphicsExtractor g, int x, int y, int w) {
 		int rowY = y;
 		rowY = drawToggleRow(g, x, rowY, w, I18n.hudHeldItemThirdPerson(), I18n.hudHeldItemThirdPersonDesc(), Config.hudShowHeldItemThirdPerson, 350);
-		rowY = drawToggleRow(g, x, rowY, w, I18n.scrollTooltip(), I18n.scrollTooltipDesc(), Config.scrollTooltipEnabled, 351);
 		rowY = drawToggleRow(g, x, rowY, w, I18n.boopNotifier(), I18n.boopNotifierDesc(), Config.boopEnabled, 6);
 		rowY = drawSliderRow(g, x, rowY, w, I18n.boopVolume(), I18n.boopVolumeDesc(), Config.boopVolumePercent, 100, "%", 7);
 		return rowY;
@@ -1174,6 +1174,7 @@ public final class ManaosMenuScreen extends Screen {
 		g.enableScissor(x - 2, clipTop, x + w + 2, clipBottom);
 
 		int rowY = drawToggleRow(g, x, y - ragScroll, w, I18n.ragEnabled(), I18n.ragEnabledDesc(), Config.ragnarockEnabled, 301);
+		rowY = drawRagnarockCountdownModeRow(g, x, rowY, w);
 
 		// Text + colour hint + duration
 		int rowH = 42;
@@ -1231,6 +1232,44 @@ public final class ManaosMenuScreen extends Screen {
 			registerContentScrollbar(KIND_RAGNAROCK, clipTop, clipBottom - 4, ragScroll, maxScroll,
 					viewportH / (float) Math.max(1, ragContentHeight));
 		}
+	}
+
+	/** Mutually exclusive Ragnarock casting countdown modes (radio-style options). */
+	private int drawRagnarockCountdownModeRow(GuiGraphicsExtractor g, int x, int y, int w) {
+		RagnarockCountdownMode current = RagnarockCountdownMode.parse(Config.ragnarockCountdownMode);
+		int textX = x + 8;
+		int textW = Math.max(20, w - 16);
+		List<String> labelLines = wrapText(this.font, I18n.ragCountdownMode(), textW);
+		List<String> descLines = wrapText(this.font, I18n.ragCountdownModeDesc(), textW);
+		int labelY = y + 5;
+		int descY = labelY + labelLines.size() * LINE_STEP + 1;
+		int optionsY = descY + descLines.size() * LINE_STEP + 4;
+		int optionH = 18;
+		int optionGap = 3;
+		int h = (optionsY - y) + 3 * optionH + 2 * optionGap + 7;
+		drawRound(g, x, y, w, h, PANEL);
+		drawOutline(g, x, y, w, h, 0xFF2A2D31);
+		drawWrappedLines(g, this.font, labelLines, textX, labelY, TEXT);
+		drawWrappedLines(g, this.font, descLines, textX, descY, MUTED);
+		int oy = optionsY;
+		oy = drawRagnarockModeOption(g, x + 8, oy, w - 16, optionH,
+				I18n.ragCountdownFirst3(), current == RagnarockCountdownMode.FIRST_3S, 332);
+		oy = drawRagnarockModeOption(g, x + 8, oy, w - 16, optionH,
+				I18n.ragCountdownOne(), current == RagnarockCountdownMode.ONE_SECOND, 333);
+		drawRagnarockModeOption(g, x + 8, oy, w - 16, optionH,
+				I18n.ragCountdownEach(), current == RagnarockCountdownMode.EACH_SECOND, 334);
+		return y + h + 4;
+	}
+
+	private int drawRagnarockModeOption(GuiGraphicsExtractor g, int x, int y, int w, int h,
+			String label, boolean selected, int action) {
+		drawRound(g, x, y, w, h, selected ? 0xFF3E2454 : 0xFF202226);
+		drawOutline(g, x, y, w, h, selected ? ACCENT : 0xFF3A3A3A);
+		if (selected) g.fill(x + 1, y + 2, x + 3, y + h - 2, ACCENT);
+		Paint.fittedText(g, this.font, label, x + 8, y + 5, Math.max(10, w - 16),
+				selected ? TEXT : 0xFFCFCFCF, false, 0);
+		clicks.add(new Rect(x, y, w, h, action));
+		return y + h + 3;
 	}
 
 	private int drawRagnarockSoundRow(GuiGraphicsExtractor g, int x, int y, int w) {
