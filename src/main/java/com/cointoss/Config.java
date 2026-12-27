@@ -69,11 +69,12 @@ public final class Config {
 	public static int ragnarockVolumePercent = 80;
 	public static boolean ragnarockMuteDefaultHowl = false; // mute wolf.howl1/howl2 after CASTING IN 1s
 
-	// TEST tab (boss waypoints)
-	public static boolean testWaypointsEnabled = true;
-	public static int testHighlightDurationSeconds = 3; // 1..5 (red boss spawn)
-	public static int testHighlightSizePercent = 30; // 10..50 (x1..x5)
-	public static int testGreenDurationSeconds = 3; // 1..5 (green health waypoint under boss)
+	// Dragon Profit Tracker tab
+	public static boolean dragonProfitArchfiendHelmet = true; // ON: chat WOMP WOMP/JACKPOT, OFF: inventory additions
+	public static boolean dragonProfitHudEnabled = true;
+	public static double dragonProfitHudScale = 1.0;
+	public static int dragonProfitHudX = -1; // -1 => default centered position
+	public static int dragonProfitHudY = -1;
 
 	private Config() {
 	}
@@ -161,11 +162,13 @@ public final class Config {
 			ragnarockVolumePercent = clampInt(getInt(map, "ragnarockVolumePercent", ragnarockVolumePercent), 0, 100);
 			ragnarockMuteDefaultHowl = getBool(map, "ragnarockMuteDefaultHowl", ragnarockMuteDefaultHowl);
 
-			testWaypointsEnabled = getBool(map, "testWaypointsEnabled",
-					getBool(map, "testAutopetEnabled", testWaypointsEnabled));
-			testHighlightDurationSeconds = clampInt(getInt(map, "testHighlightDurationSeconds", testHighlightDurationSeconds), 1, 5);
-			testHighlightSizePercent = clampInt(getInt(map, "testHighlightSizePercent", testHighlightSizePercent), 10, 50);
-			testGreenDurationSeconds = clampInt(getInt(map, "testGreenDurationSeconds", testGreenDurationSeconds), 1, 5);
+			dragonProfitArchfiendHelmet = getBool(map, "dragonProfitArchfiendHelmet", dragonProfitArchfiendHelmet);
+			dragonProfitHudEnabled = getBool(map, "dragonProfitHudEnabled", dragonProfitHudEnabled);
+			dragonProfitHudScale = clampDouble(getDouble(map, "dragonProfitHudScale", dragonProfitHudScale), 0.4, 4.0);
+			int dx = getInt(map, "dragonProfitHudX", dragonProfitHudX);
+			int dy = getInt(map, "dragonProfitHudY", dragonProfitHudY);
+			dragonProfitHudX = dx < 0 ? -1 : dx;
+			dragonProfitHudY = dy < 0 ? -1 : dy;
 		} catch (IOException e) {
 			LOGGER.warn("Could not read config", e);
 		}
@@ -218,10 +221,11 @@ public final class Config {
 					+ "ragnarockSound=" + (ragnarockSound == null ? RagnarockSound.DEFAULT_KEY : ragnarockSound) + "\n"
 					+ "ragnarockVolumePercent=" + ragnarockVolumePercent + "\n"
 					+ "ragnarockMuteDefaultHowl=" + ragnarockMuteDefaultHowl + "\n"
-					+ "testWaypointsEnabled=" + testWaypointsEnabled + "\n"
-					+ "testHighlightDurationSeconds=" + testHighlightDurationSeconds + "\n"
-					+ "testHighlightSizePercent=" + testHighlightSizePercent + "\n"
-					+ "testGreenDurationSeconds=" + testGreenDurationSeconds + "\n";
+					+ "dragonProfitArchfiendHelmet=" + dragonProfitArchfiendHelmet + "\n"
+					+ "dragonProfitHudEnabled=" + dragonProfitHudEnabled + "\n"
+					+ "dragonProfitHudScale=" + dragonProfitHudScale + "\n"
+					+ "dragonProfitHudX=" + dragonProfitHudX + "\n"
+					+ "dragonProfitHudY=" + dragonProfitHudY + "\n";
 			Files.writeString(file, out, StandardCharsets.UTF_8);
 		} catch (IOException e) {
 			LOGGER.warn("Could not save config", e);

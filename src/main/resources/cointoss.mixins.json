@@ -4,7 +4,6 @@
 	"package": "com.cointoss.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"ClientPacketListenerMixin",
 		"GameRendererMixin",
 		"SoundManagerMixin"
 	],

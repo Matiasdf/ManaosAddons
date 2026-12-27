@@ -20,11 +20,13 @@ public final class CoinTossClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		Config.init();
 		CoinHistory.init();
+		DragonProfitTracker.init();
 		ChatFilter.register();
 		VanguardParty.register();
 		RagnarockHud.register();
 		BoopNotifier.register();
-		TestBossHighlight.register();
+		DragonProfitTracker.register();
+		DragonProfitHud.register();
 
 		HudElementRegistry.attachElementAfter(
 				VanillaHudElements.MISC_OVERLAYS,

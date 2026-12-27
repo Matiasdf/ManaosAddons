@@ -146,6 +146,9 @@ public final class ChatFilter {
 				return true;
 			}
 
+			// Dragon Profit Tracker reads WOMP WOMP!/JACKPOT! dragon drops (when enabled).
+			DragonProfitTracker.onChatCoinMessage(plain, message);
+
 			if (!Config.enabled) {
 				return true;
 			}

@@ -19,7 +19,7 @@ public final class I18n {
 	public static String tabVanguard() { return tr("Mineshaft", "Mineshaft"); }
 	public static String tabRagnarock() { return tr("Ragnarock", "Ragnarock"); }
 	public static String tabHud() { return tr("HUD", "HUD"); }
-	public static String tabTest() { return "TEST"; }
+	public static String tabDragonProfit() { return "Dragon Profit Tracker"; }
 	public static String tabInfo() { return tr("Info", "Info"); }
 	public static String tabLanguage() { return tr("Idioma", "Language"); }
 
@@ -29,7 +29,7 @@ public final class I18n {
 	public static String titleVanguard() { return tr("Mineshaft", "Mineshaft"); }
 	public static String titleRagnarock() { return tr("Ragnarock", "Ragnarock"); }
 	public static String titleHud() { return tr("HUD", "HUD"); }
-	public static String titleTest() { return "TEST"; }
+	public static String titleDragonProfit() { return "Dragon Profit Tracker"; }
 	public static String titleInfo() { return tr("Info", "Info"); }
 	public static String titleLanguage() { return tr("Idioma", "Language"); }
 
@@ -39,7 +39,7 @@ public final class I18n {
 	public static String subVanguard() { return tr("Detecta la entrada al Mineshaft e invita a los que escriben !inv", "Detects Mineshaft entry and invites those who type !inv"); }
 	public static String subRagnarock() { return tr("HUD y textos de la habilidad Ragnarock", "Ragnarock ability HUD and texts"); }
 	public static String subHud() { return tr("Ajustes visuales del HUD", "HUD visual settings"); }
-	public static String subTest() { return tr("Prueba de spawn de jefe con Autopet", "Boss spawn test with Autopet"); }
+	public static String subDragonProfit() { return tr("Drops de dragón duplicados y borrados", "Dragon drops duplicated and deleted"); }
 	public static String subInfo() { return tr("Comandos y archivos", "Commands and files"); }
 	public static String subLanguage() { return tr("Cambia el idioma de todo el mod", "Change the language of the whole mod"); }
 
@@ -137,29 +137,35 @@ public final class I18n {
 	}
 	public static String ragCancelled() { return "CANCELLED"; }
 
-	// TEST (boss waypoints)
-	public static String testEnabled() { return tr("Waypoints de jefe", "Boss waypoints"); }
-	public static String testEnabledDesc() {
-		return tr("Círculo y pilar al ras del suelo: rojo al aparecer el jefe (muchas partículas witch y varios sonidos Wither spawn) y verde bajo el jefe al bajar de 100M HP y otro al bajar de 50M HP",
-				"Ground-level circle and pillar: red on boss spawn (many witch particles and several Wither spawn sounds) and green under the boss when it drops below 100M HP and again below 50M HP");
+	// Dragon Profit Tracker
+	public static String dragonArchfiendHelmet() { return "Archfiend Helmet"; }
+	public static String dragonArchfiendHelmetDesc() {
+		return tr("ON: detecta los mensajes WOMP WOMP!/JACKPOT! del chat. OFF: cuenta los drops de dragón que entren al inventario.",
+				"ON: detects WOMP WOMP!/JACKPOT! chat messages. OFF: counts dragon drops entering your inventory.");
 	}
-	public static String testTry() { return tr("Probar", "Test"); }
-	public static String testClear() { return tr("Limpiar", "Clear"); }
-	public static String testDuration() { return tr("Duración roja (s)", "Red duration (s)"); }
-	public static String testDurationDesc() { return tr("Cuánto dura el waypoint rojo de aparición del jefe", "How long the red boss spawn waypoint stays visible"); }
-	public static String testGreenDuration() { return tr("Duración verde (s)", "Green duration (s)"); }
-	public static String testGreenDurationDesc() { return tr("Cuánto dura el waypoint verde al ras del suelo bajo el jefe al bajar de 100M/50M HP", "How long the ground-level green waypoint under the boss stays visible after dropping below 100M/50M HP"); }
-	public static String testSize() { return tr("Tamaño del resaltado (x1-x5)", "Highlight size (x1-x5)"); }
-	public static String testSizeDesc() { return tr("Escala del círculo y el pilar (x1 = 10% ... x5 = 50%)", "Scale of the circle and pillar (x1 = 10% ... x5 = 50%)"); }
-	public static String testLastMobLabel() { return tr("Último mob", "Last mob"); }
-	public static String testLastMobNone() { return tr("ninguno (mata un mob primero)", "none (kill a mob first)"); }
-	public static String testLastMob(String name, double x, double y, double z) {
-		return String.format(java.util.Locale.ROOT, "%s (%.1f, %.1f, %.1f)", name == null ? "" : name, x, y, z);
+	public static String dragonHudEnabled() { return tr("HUD en pantalla", "On-screen HUD"); }
+	public static String dragonHudEnabledDesc() {
+		return tr("Muestra el Dragon Profit Tracker como HUD movible y redimensionable",
+				"Shows the Dragon Profit Tracker as a movable and resizable HUD");
 	}
-	public static String testHighlightStateLabel() { return tr("Waypoint", "Waypoint"); }
-	public static String testHighlightInactive() { return tr("inactivo", "inactive"); }
-	public static String testHighlightActive(double seconds) {
-		return tr("activo (", "active (") + String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds)) + ")";
+	public static String dragonDragHud() { return tr("Mover/redimensionar HUD", "Move/resize HUD"); }
+	public static String dragonDragTitle() { return tr("Arrastrar Dragon Profit Tracker", "Drag Dragon Profit Tracker"); }
+	public static String dragonDragHint() { return tr("Arrastra el HUD. Rueda del mouse o +/-: tamaño", "Drag the HUD. Mouse wheel or +/-: size"); }
+	public static String dragonClear() { return tr("Borrar historial", "Clear history"); }
+	public static String dragonNoEntries() { return tr("Sin drops de dragón todavía", "No dragon drops yet"); }
+	public static String dragonDropped() { return tr("Dropeado", "Dropped"); }
+	public static String dragonDeleted() { return tr("Borrado", "Deleted"); }
+	public static String dragonSummary(int dropped, int deleted) {
+		return tr("Dropeados: ", "Dropped: ") + dropped + tr("  |  Borrados: ", "  |  Deleted: ") + deleted;
+	}
+	public static String dragonDroppedStat(int count, int percent) {
+		return dragonDropped() + " (" + count + ") " + percent + "%";
+	}
+	public static String dragonDeletedStat(int count, int percent) {
+		return dragonDeleted() + " (" + count + ") " + percent + "%";
+	}
+	public static String dragonMore(int count) {
+		return tr("+" + count + " más...", "+" + count + " more...");
 	}
 
 	// Info

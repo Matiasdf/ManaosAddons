@@ -38,9 +38,6 @@ public final class ManaosMenuScreen extends Screen {
 	private boolean draggingRagnarockVolume = false;
 	private boolean draggingRagnarockMageLevel = false;
 	private boolean draggingVanguardPlayers = false;
-	private boolean draggingTestDuration = false;
-	private boolean draggingTestSize = false;
-	private boolean draggingTestGreenDuration = false;
 	// Scrolling
 	private int sidebarScroll = 0;
 	private int configScroll = 0;
@@ -76,7 +73,7 @@ public final class ManaosMenuScreen extends Screen {
 	/** Width used by settings rows: content minus the scrollbar lane. */
 	private static final int ROW_W = CONTENT_W - SCROLLBAR_W - SCROLLBAR_GAP; // 452
 	private static final int SIDEBAR_SLOT_H = 24;
-	private static final int SIDEBAR_SLOT_COUNT = 12; // 6 tabs + 3 reserved mechanic slots + TEST + Info + Idioma
+	private static final int SIDEBAR_SLOT_COUNT = 12; // 6 tabs + 3 reserved mechanic slots + Dragon Profit Tracker + Info + Idioma
 	private static final int LINE_STEP = 11;
 	private static final int KIND_NONE = 0;
 	private static final int KIND_CONFIG = 1;
@@ -86,12 +83,6 @@ public final class ManaosMenuScreen extends Screen {
 	private static final int KIND_SIDEBAR = 5;
 	private static final int RAG_MAGE_LEVEL_MIN = 1;
 	private static final int RAG_MAGE_LEVEL_MAX = 50;
-	private static final int TEST_DURATION_MIN = 1;
-	private static final int TEST_DURATION_MAX = 5;
-	private static final int TEST_GREEN_DURATION_MIN = 1;
-	private static final int TEST_GREEN_DURATION_MAX = 5;
-	private static final int TEST_SIZE_MIN = 10;
-	private static final int TEST_SIZE_MAX = 50;
 	private static final int ACCENT = 0xFFB06CFF;
 	private static final int BG = 0xF0141417;
 	private static final int BG2 = 0xFF101113;
@@ -399,9 +390,6 @@ public final class ManaosMenuScreen extends Screen {
 		if (draggingRagnarockVolume) { setRagnarockVolumeFromMouse((int) event.x()); return true; }
 		if (draggingRagnarockMageLevel) { setRagnarockMageLevelFromMouse((int) event.x()); return true; }
 		if (draggingVanguardPlayers) { setVanguardPlayersFromMouse((int) event.x()); return true; }
-		if (draggingTestDuration) { setTestDurationFromMouse((int) event.x()); return true; }
-		if (draggingTestSize) { setTestSizeFromMouse((int) event.x()); return true; }
-		if (draggingTestGreenDuration) { setTestGreenDurationFromMouse((int) event.x()); return true; }
 		return super.mouseDragged(event, dx, dy);
 	}
 
@@ -412,17 +400,13 @@ public final class ManaosMenuScreen extends Screen {
 			draggingBar = 0;
 		}
 		boolean sliderChanged = draggingCoinVolume || draggingFemmeVolume || draggingBoopVolume || draggingRagnarockVolume
-				|| draggingRagnarockMageLevel || draggingVanguardPlayers || draggingTestDuration || draggingTestSize
-				|| draggingTestGreenDuration;
+				|| draggingRagnarockMageLevel || draggingVanguardPlayers;
 		draggingCoinVolume = false;
 		draggingFemmeVolume = false;
 		draggingBoopVolume = false;
 		draggingRagnarockVolume = false;
 		draggingRagnarockMageLevel = false;
 		draggingVanguardPlayers = false;
-		draggingTestDuration = false;
-		draggingTestSize = false;
-		draggingTestGreenDuration = false;
 		if (sliderChanged) Config.save();
 		return super.mouseReleased(event);
 	}
@@ -572,7 +556,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 117 -> switchTab(3); // Vanguard
 			case 118 -> switchTab(4); // Ragnarock
 			case 119 -> switchTab(9); // HUD
-			case 101 -> switchTab(10); // TEST
+			case 101 -> switchTab(10); // Dragon Profit Tracker
 			case 102 -> switchTab(7); // Info
 			case 115 -> switchTab(8); // Language
 			case 300 -> { Config.vanguardEnabled = !Config.vanguardEnabled; Config.save(); }
@@ -698,15 +682,18 @@ public final class ManaosMenuScreen extends Screen {
 			case 6 -> { Config.boopEnabled = !Config.boopEnabled; Config.save(); }
 			case 350 -> { Config.hudShowHeldItemThirdPerson = !Config.hudShowHeldItemThirdPerson; Config.save(); }
 			case 360 -> {
-				Config.testWaypointsEnabled = !Config.testWaypointsEnabled;
-				if (!Config.testWaypointsEnabled) TestBossHighlight.clearHighlight();
+				Config.dragonProfitArchfiendHelmet = !Config.dragonProfitArchfiendHelmet;
+				DragonProfitTracker.resetInventoryBaseline();
 				Config.save();
 			}
-			case 361 -> TestBossHighlight.triggerManual();
-			case 362 -> TestBossHighlight.clearAll();
-			case 363 -> { draggingTestDuration = true; setTestDurationFromMouse(mouseX); }
-			case 364 -> { draggingTestSize = true; setTestSizeFromMouse(mouseX); }
-			case 365 -> { draggingTestGreenDuration = true; setTestGreenDurationFromMouse(mouseX); }
+			case 361 -> { Config.dragonProfitHudEnabled = !Config.dragonProfitHudEnabled; Config.save(); }
+			case 362 -> {
+				saveMenuState();
+				if (this.minecraft != null) {
+					this.minecraft.setScreenAndShow(new DragonProfitHudPositionScreen(this));
+				}
+			}
+			case 363 -> DragonProfitTracker.clear();
 			case 11 -> onClose();
 			default -> {
 				if (action >= 400 && action < 1000) {
@@ -771,28 +758,6 @@ public final class ManaosMenuScreen extends Screen {
 		v = Math.max(1, Math.min(3, v));
 		if (Config.vanguardMaxInvites != v) {
 			Config.vanguardMaxInvites = v;
-		}
-	}
-
-	private void setTestDurationFromMouse(int mouseX) {
-		int seconds = rangeSliderValueFromMouse(mouseX, TEST_DURATION_MIN, TEST_DURATION_MAX);
-		if (Config.testHighlightDurationSeconds != seconds) {
-			Config.testHighlightDurationSeconds = seconds;
-		}
-	}
-
-	private void setTestGreenDurationFromMouse(int mouseX) {
-		int seconds = rangeSliderValueFromMouse(mouseX, TEST_GREEN_DURATION_MIN, TEST_GREEN_DURATION_MAX);
-		if (Config.testGreenDurationSeconds != seconds) {
-			Config.testGreenDurationSeconds = seconds;
-		}
-	}
-
-	private void setTestSizeFromMouse(int mouseX) {
-		int raw = rangeSliderValueFromMouse(mouseX, TEST_SIZE_MIN, TEST_SIZE_MAX);
-		int percent = Math.max(TEST_SIZE_MIN, Math.min(TEST_SIZE_MAX, Math.round(raw / 10f) * 10));
-		if (Config.testHighlightSizePercent != percent) {
-			Config.testHighlightSizePercent = percent;
 		}
 	}
 
@@ -871,7 +836,7 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, tabBaseY + 4 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabRagnarock(), tab == 4, 118);
 		drawTab(graphics, x + 8, tabBaseY + 5 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabHud(), tab == 9, 119);
 		// Slots 6..8 are intentionally left empty: space reserved for 3 future mechanics.
-		drawTab(graphics, x + 8, tabBaseY + 9 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabTest(), tab == 10, 101);
+		drawTab(graphics, x + 8, tabBaseY + 9 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabDragonProfit(), tab == 10, 101);
 		drawTab(graphics, x + 8, tabBaseY + 10 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
 		drawTab(graphics, x + 8, tabBaseY + 11 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
 		graphics.disableScissor();
@@ -903,7 +868,7 @@ public final class ManaosMenuScreen extends Screen {
 				case 3 -> drawVanguard(graphics, cx, scrolledY, ROW_W, rowY, contentBottom);
 				case 7 -> drawInfoTab(graphics, cx, scrolledY, ROW_W);
 				case 9 -> drawHudTab(graphics, cx, scrolledY, ROW_W);
-				case 10 -> drawTestTab(graphics, cx, scrolledY, ROW_W);
+				case 10 -> drawDragonProfitTab(graphics, cx, scrolledY, ROW_W);
 				default -> scrolledY;
 			};
 			graphics.disableScissor();
@@ -999,7 +964,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 3 -> I18n.titleVanguard();
 			case 4 -> I18n.titleRagnarock();
 			case 9 -> I18n.titleHud();
-			case 10 -> I18n.titleTest();
+			case 10 -> I18n.titleDragonProfit();
 			case 7 -> I18n.titleInfo();
 			case 8 -> I18n.titleLanguage();
 			default -> I18n.titleCoin();
@@ -1013,7 +978,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 3 -> I18n.subVanguard();
 			case 4 -> I18n.subRagnarock();
 			case 9 -> I18n.subHud();
-			case 10 -> I18n.subTest();
+			case 10 -> I18n.subDragonProfit();
 			case 7 -> I18n.subInfo();
 			case 8 -> I18n.subLanguage();
 			default -> I18n.subCoin();
@@ -1041,48 +1006,53 @@ public final class ManaosMenuScreen extends Screen {
 		return rowY;
 	}
 
-	/** TEST tab: boss waypoint toggle, status, test/clear buttons, red/green durations and size. */
-	private int drawTestTab(GuiGraphicsExtractor g, int x, int y, int w) {
+	/** Dragon Profit Tracker tab: Archfiend Helmet toggle, HUD controls and dragon drop history. */
+	private int drawDragonProfitTab(GuiGraphicsExtractor g, int x, int y, int w) {
 		int rowY = y;
-		rowY = drawToggleRow(g, x, rowY, w, I18n.testEnabled(), I18n.testEnabledDesc(), Config.testWaypointsEnabled, 360);
-		rowY = drawTestStatus(g, x, rowY, w);
-
-		int btnGap = 8;
-		int btnW = Math.max(80, (w - btnGap) / 2);
-		drawButton(g, x, rowY, btnW, 20, I18n.testTry(), true, 361);
-		drawButton(g, x + btnW + btnGap, rowY, btnW, 20, I18n.testClear(), false, 362);
+		rowY = drawToggleRow(g, x, rowY, w, I18n.dragonArchfiendHelmet(), I18n.dragonArchfiendHelmetDesc(),
+				Config.dragonProfitArchfiendHelmet, 360);
+		rowY = drawToggleRow(g, x, rowY, w, I18n.dragonHudEnabled(), I18n.dragonHudEnabledDesc(),
+				Config.dragonProfitHudEnabled, 361);
+		int hudBtnW = Math.max(120, Math.min(w - 4, this.font.width(I18n.dragonDragHud()) + 24));
+		drawButton(g, x, rowY, hudBtnW, 20, I18n.dragonDragHud(), false, 362);
 		rowY += 24;
 
-		rowY = drawRangeSliderRow(g, x, rowY, w, I18n.testDuration(), I18n.testDurationDesc(),
-				Config.testHighlightDurationSeconds, TEST_DURATION_MIN, TEST_DURATION_MAX, "s", 363);
-		rowY = drawRangeSliderRow(g, x, rowY, w, I18n.testGreenDuration(), I18n.testGreenDurationDesc(),
-				Config.testGreenDurationSeconds, TEST_GREEN_DURATION_MIN, TEST_GREEN_DURATION_MAX, "s", 365);
-		int sizePercent = Math.max(TEST_SIZE_MIN, Math.min(TEST_SIZE_MAX, Config.testHighlightSizePercent));
-		int multiplier = Math.max(1, Math.min(5, Math.round(sizePercent / 10f)));
-		rowY = drawRangeSliderRowWithValue(g, x, rowY, w, I18n.testSize(), I18n.testSizeDesc(),
-				sizePercent, TEST_SIZE_MIN, TEST_SIZE_MAX, "x" + multiplier, 364);
-		return rowY;
-	}
+		int totalDropped = DragonProfitTracker.totalDropped();
+		int totalDeleted = DragonProfitTracker.totalDeleted();
+		int summaryH = 32;
+		drawRound(g, x, rowY, w, summaryH, PANEL_SOFT);
+		drawOutline(g, x, rowY, w, summaryH, 0xFF25282C);
+		Paint.fittedText(g, this.font, I18n.dragonSummary(totalDropped, totalDeleted), x + 8, rowY + 9,
+				Math.max(10, w - 16), TEXT, false, 0);
+		rowY += summaryH + 6;
 
-	private int drawTestStatus(GuiGraphicsExtractor g, int x, int y, int w) {
-		int rowH = 34;
-		drawRound(g, x, y, w, rowH, PANEL_SOFT);
-		drawOutline(g, x, y, w, rowH, 0xFF25282C);
-		TestBossHighlight.LastKill killed = TestBossHighlight.lastKilled();
-		String mobLine;
-		if (killed == null) {
-			mobLine = I18n.testLastMobLabel() + ": " + I18n.testLastMobNone();
+		List<DragonProfitTracker.Entry> entries = DragonProfitTracker.list();
+		if (entries.isEmpty()) {
+			drawRound(g, x, rowY, w, 28, PANEL_SOFT);
+			drawOutline(g, x, rowY, w, 28, 0xFF25282C);
+			Paint.fittedText(g, this.font, I18n.dragonNoEntries(), x + 8, rowY + 8,
+					Math.max(10, w - 16), MUTED, false, 0);
+			rowY += 32;
 		} else {
-			mobLine = I18n.testLastMobLabel() + ": "
-					+ I18n.testLastMob(killed.name(), killed.pos().x, killed.pos().y, killed.pos().z);
+			for (DragonProfitTracker.Entry e : entries) {
+				int rowH = 30;
+				drawRound(g, x, rowY, w, rowH, PANEL);
+				drawOutline(g, x, rowY, w, rowH, 0xFF2A2D31);
+				Paint.fittedText(g, this.font, e.name(), x + 8, rowY + 4, Math.max(40, w - 16),
+						e.color(), false, 0);
+				String droppedLine = I18n.dragonDroppedStat(e.dropped(), e.droppedPercent());
+				String deletedLine = I18n.dragonDeletedStat(e.deleted(), e.deletedPercent());
+				Paint.text(g, this.font, droppedLine, x + 8, rowY + 16, 0xFF66DD77, false, 0);
+				Paint.text(g, this.font, deletedLine, x + w - 8 - this.font.width(deletedLine), rowY + 16,
+						0xFFDD6666, false, 0);
+				rowY += rowH + 4;
+			}
 		}
-		long remaining = TestBossHighlight.highlightRemainingMs();
-		String stateLine = I18n.testHighlightStateLabel() + ": "
-				+ (remaining > 0L ? I18n.testHighlightActive(remaining / 1000.0) : I18n.testHighlightInactive());
-		Paint.fittedText(g, this.font, mobLine, x + 8, y + 6, Math.max(10, w - 16), TEXT, false, 0);
-		Paint.fittedText(g, this.font, stateLine, x + 8, y + 19, Math.max(10, w - 16),
-				remaining > 0L ? 0xFFFFD27A : MUTED, false, 0);
-		return y + rowH + 4;
+
+		int clearW = Math.max(120, Math.min(w - 4, this.font.width(I18n.dragonClear()) + 24));
+		drawButton(g, x, rowY, clearW, 20, I18n.dragonClear(), false, 363);
+		rowY += 24;
+		return rowY;
 	}
 
 	private int drawInfoTab(GuiGraphicsExtractor g, int x, int y, int w) {

@@ -38,6 +38,7 @@ public final class CatalogPersistenceTest {
 		testHistoryNormalizationAndSorting();
 		testNewFeatureRules();
 		testHistoryFavoritesAtomicAndCorruption();
+		testDragonProfitTracker();
 		testCrossVersionRenderCompat();
 		testConfigRoundTrip();
 
@@ -829,6 +830,50 @@ public final class CatalogPersistenceTest {
 		assertEq("GUI_TEXTURED blit resolved on this Minecraft version", true, RenderCompat.available());
 	}
 
+	private static void testDragonProfitTracker() {
+		boolean oldHelmet = Config.dragonProfitArchfiendHelmet;
+		try {
+			Config.dragonProfitArchfiendHelmet = true;
+			DragonProfitTracker.clearForTests();
+
+			String jackpot = "JACKPOT! You just DOUBLED a Aspect of the Dragons!";
+			DragonProfitTracker.onChatCoinMessage(jackpot, Component.literal(jackpot));
+			List<DragonProfitTracker.Entry> entries = DragonProfitTracker.list();
+			assertEq("dragon jackpot adds one entry", 1, entries.size());
+			assertEq("dragon jackpot counts dropped", 1, entries.get(0).dropped());
+			assertEq("dragon jackpot has no deleted", 0, entries.get(0).deleted());
+
+			String womp = "WOMP WOMP! You just DELETED a Aspect of the Dragons!";
+			DragonProfitTracker.onChatCoinMessage(womp, Component.literal(womp));
+			entries = DragonProfitTracker.list();
+			assertEq("dragon womp keeps one entry", 1, entries.size());
+			assertEq("dragon womp counts deleted", 1, entries.get(0).deleted());
+			assertEq("dragon total dropped", 1, DragonProfitTracker.totalDropped());
+			assertEq("dragon total deleted", 1, DragonProfitTracker.totalDeleted());
+
+			String horn = "JACKPOT! You just DOUBLED a Dragon Horn!";
+			DragonProfitTracker.onChatCoinMessage(horn, Component.literal(horn));
+			assertEq("dragon horn tracked separately", 2, DragonProfitTracker.list().size());
+
+			String other = "WOMP WOMP! You just DELETED a Hyperion!";
+			DragonProfitTracker.onChatCoinMessage(other, Component.literal(other));
+			assertEq("non-dragon womp ignored", 2, DragonProfitTracker.list().size());
+
+			Config.dragonProfitArchfiendHelmet = false;
+			DragonProfitTracker.onChatCoinMessage(jackpot, Component.literal(jackpot));
+			assertEq("helmet off ignores chat", 2, DragonProfitTracker.totalDropped());
+
+			assertEq("pet color legendary", "Legendary Ender Dragon",
+					DragonProfitTracker.canonicalDragonName("[Lvl 100] Ender Dragon", ChatFormatting.GOLD));
+			assertEq("pet color epic", "Epic Ender Dragon",
+					DragonProfitTracker.canonicalDragonName("[Lvl 100] Ender Dragon", ChatFormatting.DARK_PURPLE));
+			assertEq("dragon item unknown", null, DragonProfitTracker.canonicalDragonName("Hyperion", null));
+		} finally {
+			Config.dragonProfitArchfiendHelmet = oldHelmet;
+			DragonProfitTracker.clearForTests();
+		}
+	}
+
 	@SuppressWarnings("unchecked")
 	private static void testConfigRoundTrip() throws Exception {
 		Field fileField = Config.class.getDeclaredField("file");
@@ -855,6 +900,9 @@ public final class CatalogPersistenceTest {
 		boolean oldMineshaftHud = Config.mineshaftHudEnabled;
 		double oldMineshaftScale = Config.mineshaftHudScale;
 		int oldMineshaftX = Config.mineshaftHudX, oldMineshaftY = Config.mineshaftHudY;
+		boolean oldDragonHelmet = Config.dragonProfitArchfiendHelmet, oldDragonHud = Config.dragonProfitHudEnabled;
+		double oldDragonScale = Config.dragonProfitHudScale;
+		int oldDragonX = Config.dragonProfitHudX, oldDragonY = Config.dragonProfitHudY;
 		String oldBridgeBot = Config.bridgeBotName;
 		Set<String> oldDisabled = new HashSet<>(Config.disabledItems);
 
@@ -903,6 +951,11 @@ public final class CatalogPersistenceTest {
 			Config.mineshaftHudScale = 2.25;
 			Config.mineshaftHudX = 77;
 			Config.mineshaftHudY = 88;
+			Config.dragonProfitArchfiendHelmet = false;
+			Config.dragonProfitHudEnabled = false;
+			Config.dragonProfitHudScale = 1.5;
+			Config.dragonProfitHudX = 111;
+			Config.dragonProfitHudY = 222;
 			Config.bridgeBotName = "GuildBridge";
 			Config.save();
 
@@ -936,6 +989,12 @@ public final class CatalogPersistenceTest {
 					saved.contains("mineshaftHudEnabled=false") && saved.contains("mineshaftHudScale=2.25")
 							&& saved.contains("mineshaftHudX=77") && saved.contains("mineshaftHudY=88"));
 			assertEq("saved has bridge bot", true, saved.contains("bridgeBotName=GuildBridge"));
+			assertEq("saved has dragon profit settings", true,
+					saved.contains("dragonProfitArchfiendHelmet=false")
+							&& saved.contains("dragonProfitHudEnabled=false")
+							&& saved.contains("dragonProfitHudScale=1.5")
+							&& saved.contains("dragonProfitHudX=111")
+							&& saved.contains("dragonProfitHudY=222"));
 
 			Config.enabled = true;
 			Config.partyAnnounce = true;
@@ -976,6 +1035,11 @@ public final class CatalogPersistenceTest {
 			Config.mineshaftHudScale = 1.0;
 			Config.mineshaftHudX = -1;
 			Config.mineshaftHudY = -1;
+			Config.dragonProfitArchfiendHelmet = true;
+			Config.dragonProfitHudEnabled = true;
+			Config.dragonProfitHudScale = 1.0;
+			Config.dragonProfitHudX = -1;
+			Config.dragonProfitHudY = -1;
 			Config.bridgeBotName = "Kalihmortime";
 			Config.load();
 
@@ -1023,6 +1087,11 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded mineshaft x", 77, Config.mineshaftHudX);
 			assertEq("loaded mineshaft y", 88, Config.mineshaftHudY);
 			assertEq("loaded bridge bot", "GuildBridge", Config.bridgeBotName);
+			assertEq("loaded dragon helmet", false, Config.dragonProfitArchfiendHelmet);
+			assertEq("loaded dragon hud", false, Config.dragonProfitHudEnabled);
+			assertEq("loaded dragon hud scale", 1.5, Config.dragonProfitHudScale);
+			assertEq("loaded dragon hud x", 111, Config.dragonProfitHudX);
+			assertEq("loaded dragon hud y", 222, Config.dragonProfitHudY);
 
 			// Removed Boop tab (6) must redirect to the HUD tab (9) on load.
 			Files.writeString(tmp, "lastMenuTab=6\n", StandardCharsets.UTF_8);
@@ -1070,6 +1139,11 @@ public final class CatalogPersistenceTest {
 			Config.mineshaftHudScale = oldMineshaftScale;
 			Config.mineshaftHudX = oldMineshaftX;
 			Config.mineshaftHudY = oldMineshaftY;
+			Config.dragonProfitArchfiendHelmet = oldDragonHelmet;
+			Config.dragonProfitHudEnabled = oldDragonHud;
+			Config.dragonProfitHudScale = oldDragonScale;
+			Config.dragonProfitHudX = oldDragonX;
+			Config.dragonProfitHudY = oldDragonY;
 			Config.bridgeBotName = oldBridgeBot;
 			try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
 		}
