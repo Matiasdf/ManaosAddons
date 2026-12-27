@@ -78,6 +78,11 @@ public final class I18n {
 		return tr("Muestra lo que sostienes como en primera persona estando en tercera persona",
 				"Shows what you hold like in first person while in third person");
 	}
+	public static String scrollTooltip() { return "Scroll Tooltip"; }
+	public static String scrollTooltipDesc() {
+		return tr("Rueda del mouse o ↑/↓ para desplazar tooltips largos de items",
+				"Mouse wheel or ↑/↓ to scroll long item tooltips");
+	}
 
 	// Mineshaft / Vanguard
 	public static String mineshaftHudEnabled() { return tr("HUD de cooldown (30s)", "Cooldown HUD (30s)"); }
@@ -138,11 +143,6 @@ public final class I18n {
 	public static String ragCancelled() { return "CANCELLED"; }
 
 	// Dragon Profit Tracker
-	public static String dragonArchfiendHelmet() { return "Archfiend Helmet"; }
-	public static String dragonArchfiendHelmetDesc() {
-		return tr("ON: detecta los mensajes WOMP WOMP!/JACKPOT! del chat. OFF: cuenta los drops de dragón que entren al inventario.",
-				"ON: detects WOMP WOMP!/JACKPOT! chat messages. OFF: counts dragon drops entering your inventory.");
-	}
 	public static String dragonHudEnabled() { return tr("HUD en pantalla", "On-screen HUD"); }
 	public static String dragonHudEnabledDesc() {
 		return tr("Muestra el Dragon Profit Tracker como HUD movible y redimensionable",
@@ -152,18 +152,13 @@ public final class I18n {
 	public static String dragonDragTitle() { return tr("Arrastrar Dragon Profit Tracker", "Drag Dragon Profit Tracker"); }
 	public static String dragonDragHint() { return tr("Arrastra el HUD. Rueda del mouse o +/-: tamaño", "Drag the HUD. Mouse wheel or +/-: size"); }
 	public static String dragonClear() { return tr("Borrar historial", "Clear history"); }
+	public static String dragonClearTitle() { return tr("¿Borrar historial de dragones?", "Clear dragon history?"); }
+	public static String dragonClearBody(boolean sessionScope) {
+		return sessionScope
+				? tr("Se borrarán los drops de dragón de esta sesión.", "Dragon drops from this session will be deleted.")
+				: tr("Se borrará el historial total de drops de dragón.", "The total dragon drop history will be deleted.");
+	}
 	public static String dragonNoEntries() { return tr("Sin drops de dragón todavía", "No dragon drops yet"); }
-	public static String dragonDropped() { return tr("Dropeado", "Dropped"); }
-	public static String dragonDeleted() { return tr("Borrado", "Deleted"); }
-	public static String dragonSummary(int dropped, int deleted) {
-		return tr("Dropeados: ", "Dropped: ") + dropped + tr("  |  Borrados: ", "  |  Deleted: ") + deleted;
-	}
-	public static String dragonDroppedStat(int count, int percent) {
-		return dragonDropped() + " (" + count + ") " + percent + "%";
-	}
-	public static String dragonDeletedStat(int count, int percent) {
-		return dragonDeleted() + " (" + count + ") " + percent + "%";
-	}
 	public static String dragonMore(int count) {
 		return tr("+" + count + " más...", "+" + count + " more...");
 	}

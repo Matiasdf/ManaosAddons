@@ -113,14 +113,8 @@ public final class RagnarockHudPositionScreen extends Screen {
 		if (inside) {
 			dragOffsetX = cx - mx;
 			dragOffsetY = cy - my;
-		} else {
-			dragOffsetX = 0;
-			dragOffsetY = 0;
-			cx = mx;
-			cy = my;
-			clampCenter();
+			dragging = true;
 		}
-		dragging = true;
 		return true;
 	}
 

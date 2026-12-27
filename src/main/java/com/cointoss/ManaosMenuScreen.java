@@ -18,6 +18,7 @@ public final class ManaosMenuScreen extends Screen {
 	private int historyPage = 0;
 	private CoinHistory.Scope historyScope = CoinHistory.Scope.TOTAL;
 	private boolean confirmClearHistory = false;
+	private boolean confirmDragonClear = false;
 	private String pendingDeleteHistoryName = null;
 	private String pendingPlusDupName = null;
 	private String pendingMinusDupName = null;
@@ -348,7 +349,7 @@ public final class ManaosMenuScreen extends Screen {
 		if (focusedRagBox() != null) {
 			this.setFocused(null);
 		}
-		boolean modal = (pendingDeleteHistoryName != null) || pendingPlusDupName != null || pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null || confirmClearHistory;
+		boolean modal = (pendingDeleteHistoryName != null) || pendingPlusDupName != null || pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null || confirmClearHistory || confirmDragonClear;
 		if (!modal) {
 			if (contentBar.active() && insideBar(contentBar, mx, my)) {
 				beginBarDrag(contentBar, 1, my);
@@ -363,7 +364,8 @@ public final class ManaosMenuScreen extends Screen {
 			if (mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h) {
 				// When a modal is open, only allow its confirm/cancel buttons.
 				if (modal && !(r.action == 109 || r.action == 110 || r.action == 111 || r.action == 112
-						|| r.action == 145 || r.action == 146 || r.action == 155 || r.action == 156 || r.action == 165 || r.action == 166 || r.action == 175 || r.action == 176)) {
+						|| r.action == 145 || r.action == 146 || r.action == 155 || r.action == 156 || r.action == 165 || r.action == 166 || r.action == 175 || r.action == 176
+						|| r.action == 366 || r.action == 367)) {
 					continue;
 				}
 				handleClick(r.action, mx);
@@ -374,8 +376,10 @@ public final class ManaosMenuScreen extends Screen {
 		if (modal) {
 			pendingDeleteHistoryName = null;
 			pendingPlusDupName = null;
+			pendingMinusDupName = null;
 			pendingMinusDelName = null;
 			confirmClearHistory = false;
+			confirmDragonClear = false;
 			return true;
 		}
 		return super.mouseClicked(event, doubled);
@@ -421,6 +425,7 @@ public final class ManaosMenuScreen extends Screen {
 			sidebarScroll = Math.max(0, Math.min(max, sidebarScroll + (verticalAmount > 0 ? -SIDEBAR_SLOT_H : SIDEBAR_SLOT_H)));
 			return true;
 		}
+		if (tab == 10 && confirmDragonClear) return true;
 		if (tab == 2) { // History
 			if (confirmClearHistory || pendingDeleteHistoryName != null || pendingPlusDupName != null || pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null) return true;
 			historyPage = Math.max(0, historyPage + (verticalAmount > 0 ? -1 : 1));
@@ -681,11 +686,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 7 -> { draggingBoopVolume = true; setBoopVolumeFromMouse(mouseX); }
 			case 6 -> { Config.boopEnabled = !Config.boopEnabled; Config.save(); }
 			case 350 -> { Config.hudShowHeldItemThirdPerson = !Config.hudShowHeldItemThirdPerson; Config.save(); }
-			case 360 -> {
-				Config.dragonProfitArchfiendHelmet = !Config.dragonProfitArchfiendHelmet;
-				DragonProfitTracker.resetInventoryBaseline();
-				Config.save();
-			}
+			case 351 -> { Config.scrollTooltipEnabled = !Config.scrollTooltipEnabled; Config.save(); }
 			case 361 -> { Config.dragonProfitHudEnabled = !Config.dragonProfitHudEnabled; Config.save(); }
 			case 362 -> {
 				saveMenuState();
@@ -693,7 +694,14 @@ public final class ManaosMenuScreen extends Screen {
 					this.minecraft.setScreenAndShow(new DragonProfitHudPositionScreen(this));
 				}
 			}
-			case 363 -> DragonProfitTracker.clear();
+			case 363 -> { confirmDragonClear = true; }
+			case 364 -> { Config.lastDragonProfitScope = "SESSION"; Config.save(); }
+			case 365 -> { Config.lastDragonProfitScope = "TOTAL"; Config.save(); }
+			case 366 -> {
+				DragonProfitTracker.clear(DragonProfitTracker.activeScope());
+				confirmDragonClear = false;
+			}
+			case 367 -> { confirmDragonClear = false; }
 			case 11 -> onClose();
 			default -> {
 				if (action >= 400 && action < 1000) {
@@ -707,6 +715,7 @@ public final class ManaosMenuScreen extends Screen {
 		tab = newTab;
 		configScroll = 0;
 		confirmClearHistory = false;
+		confirmDragonClear = false;
 		pendingDeleteHistoryName = null;
 		pendingPlusDupName = null;
 		pendingMinusDupName = null;
@@ -903,7 +912,8 @@ public final class ManaosMenuScreen extends Screen {
 		boolean historyModal = tab == 2 && (confirmClearHistory || pendingDeleteHistoryName != null
 				|| pendingPlusDupName != null || pendingMinusDupName != null
 				|| pendingPlusDelName != null || pendingMinusDelName != null);
-		if (!historyModal) drawScrollbar(graphics, contentBar);
+		boolean dragonModal = tab == 10 && confirmDragonClear;
+		if (!historyModal && !dragonModal) drawScrollbar(graphics, contentBar);
 
 		int btnW = Math.max(68, this.font.width(I18n.close()) + 16);
 		int btnH = 18;
@@ -1001,32 +1011,34 @@ public final class ManaosMenuScreen extends Screen {
 	private int drawHudTab(GuiGraphicsExtractor g, int x, int y, int w) {
 		int rowY = y;
 		rowY = drawToggleRow(g, x, rowY, w, I18n.hudHeldItemThirdPerson(), I18n.hudHeldItemThirdPersonDesc(), Config.hudShowHeldItemThirdPerson, 350);
+		rowY = drawToggleRow(g, x, rowY, w, I18n.scrollTooltip(), I18n.scrollTooltipDesc(), Config.scrollTooltipEnabled, 351);
 		rowY = drawToggleRow(g, x, rowY, w, I18n.boopNotifier(), I18n.boopNotifierDesc(), Config.boopEnabled, 6);
 		rowY = drawSliderRow(g, x, rowY, w, I18n.boopVolume(), I18n.boopVolumeDesc(), Config.boopVolumePercent, 100, "%", 7);
 		return rowY;
 	}
 
-	/** Dragon Profit Tracker tab: Archfiend Helmet toggle, HUD controls and dragon drop history. */
+	/** Dragon Profit Tracker tab: HUD controls, scope selector and dragon drop history. */
 	private int drawDragonProfitTab(GuiGraphicsExtractor g, int x, int y, int w) {
 		int rowY = y;
-		rowY = drawToggleRow(g, x, rowY, w, I18n.dragonArchfiendHelmet(), I18n.dragonArchfiendHelmetDesc(),
-				Config.dragonProfitArchfiendHelmet, 360);
 		rowY = drawToggleRow(g, x, rowY, w, I18n.dragonHudEnabled(), I18n.dragonHudEnabledDesc(),
 				Config.dragonProfitHudEnabled, 361);
 		int hudBtnW = Math.max(120, Math.min(w - 4, this.font.width(I18n.dragonDragHud()) + 24));
 		drawButton(g, x, rowY, hudBtnW, 20, I18n.dragonDragHud(), false, 362);
 		rowY += 24;
 
-		int totalDropped = DragonProfitTracker.totalDropped();
-		int totalDeleted = DragonProfitTracker.totalDeleted();
-		int summaryH = 32;
-		drawRound(g, x, rowY, w, summaryH, PANEL_SOFT);
-		drawOutline(g, x, rowY, w, summaryH, 0xFF25282C);
-		Paint.fittedText(g, this.font, I18n.dragonSummary(totalDropped, totalDeleted), x + 8, rowY + 9,
-				Math.max(10, w - 16), TEXT, false, 0);
-		rowY += summaryH + 6;
+		DragonProfitTracker.Scope scope = DragonProfitTracker.activeScope();
+		boolean session = scope == DragonProfitTracker.Scope.SESSION;
+		int sessionW = Math.max(64, this.font.width(I18n.session()) + 14);
+		int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
+		drawScopeButton(g, x, rowY, sessionW, 16, I18n.session(), session, 364);
+		drawScopeButton(g, x + sessionW + 4, rowY, totalW, 16, I18n.total(), !session, 365);
+		String scopeHint = session ? I18n.sinceOpened() : I18n.allSaved();
+		int hintX = x + sessionW + 4 + totalW + 8;
+		Paint.fittedText(g, this.font, scopeHint, hintX, rowY + 4, Math.max(10, x + w - hintX),
+				MUTED, false, 0);
+		rowY += 22;
 
-		List<DragonProfitTracker.Entry> entries = DragonProfitTracker.list();
+		List<DragonProfitTracker.Entry> entries = DragonProfitTracker.list(scope);
 		if (entries.isEmpty()) {
 			drawRound(g, x, rowY, w, 28, PANEL_SOFT);
 			drawOutline(g, x, rowY, w, 28, 0xFF25282C);
@@ -1038,10 +1050,10 @@ public final class ManaosMenuScreen extends Screen {
 				int rowH = 30;
 				drawRound(g, x, rowY, w, rowH, PANEL);
 				drawOutline(g, x, rowY, w, rowH, 0xFF2A2D31);
-				Paint.fittedText(g, this.font, e.name(), x + 8, rowY + 4, Math.max(40, w - 16),
-						e.color(), false, 0);
-				String droppedLine = I18n.dragonDroppedStat(e.dropped(), e.droppedPercent());
-				String deletedLine = I18n.dragonDeletedStat(e.deleted(), e.deletedPercent());
+				Paint.fittedText(g, this.font, "x" + e.total() + " " + e.name(), x + 8, rowY + 4,
+						Math.max(40, w - 16), e.color(), false, 0);
+				String droppedLine = I18n.duplicated() + " (" + e.dropped() + ") " + e.droppedPercent() + "%";
+				String deletedLine = I18n.deleted() + " (" + e.deleted() + ") " + e.deletedPercent() + "%";
 				Paint.text(g, this.font, droppedLine, x + 8, rowY + 16, 0xFF66DD77, false, 0);
 				Paint.text(g, this.font, deletedLine, x + w - 8 - this.font.width(deletedLine), rowY + 16,
 						0xFFDD6666, false, 0);
@@ -1052,6 +1064,9 @@ public final class ManaosMenuScreen extends Screen {
 		int clearW = Math.max(120, Math.min(w - 4, this.font.width(I18n.dragonClear()) + 24));
 		drawButton(g, x, rowY, clearW, 20, I18n.dragonClear(), false, 363);
 		rowY += 24;
+		if (confirmDragonClear) {
+			drawConfirmPopup(g, I18n.dragonClearTitle(), I18n.dragonClearBody(session), 366, 367);
+		}
 		return rowY;
 	}
 

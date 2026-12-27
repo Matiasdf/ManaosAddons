@@ -87,10 +87,12 @@ public final class CoinFlipOverlay implements HudElement {
 	public void stopAll() {
 		List<Component> toReplay = new ArrayList<>();
 		synchronized (queue) {
-			if (current != null && !posted && current.originalMessage() != null) {
-				toReplay.add(current.originalMessage());
+			if (current != null && !posted) {
+				ChatFilter.recordResult(current);
+				if (current.originalMessage() != null) toReplay.add(current.originalMessage());
 			}
 			for (ChatFilter.Result r : queue) {
+				ChatFilter.recordResult(r);
 				if (r.originalMessage() != null) toReplay.add(r.originalMessage());
 			}
 			queue.clear();
@@ -580,6 +582,8 @@ public final class CoinFlipOverlay implements HudElement {
 			return;
 		}
 		posted = true;
+		// Result is now visible: record it in history and the Dragon Profit Tracker.
+		ChatFilter.recordResult(current);
 		// Show chat again at result time (before replaying the result message).
 		if (current.originalMessage() == null) {
 			return;

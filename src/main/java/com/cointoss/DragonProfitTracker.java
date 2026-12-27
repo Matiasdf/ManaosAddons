@@ -10,41 +10,30 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
+import java.util.HashSet;
 import java.util.regex.Pattern;
 
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Tracks Ender Dragon drops (Aspect of the Dragons, Dragon Horn/Claw/Scale,
  * dragon fragments/armor, Ender Dragon pets, etc.) and how many were obtained
- * ("dropped") or deleted by the High Class Archfiend Helmet.
+ * ("dropped"/duplicated) or deleted.
  *
- * <p>There are two detection modes:
- * <ul>
- * <li><b>Archfiend Helmet ON</b>: reads the chat result lines
+ * <p>Detection always comes from the chat result lines
  * {@code JACKPOT! You just DOUBLED a ...} (dropped) and
- * {@code WOMP WOMP! You just DELETED a ...} (deleted).</li>
- * <li><b>Archfiend Helmet OFF</b>: the chat lines do not appear, so new dragon
- * items appearing in the player's inventory are counted as dropped.</li>
- * </ul>
- * The totals are persisted in {@code config/cointoss/dragon_profit.txt}.
+ * {@code WOMP WOMP! You just DELETED a ...} (deleted). The totals are kept per
+ * scope: {@code SESSION} lives in memory, {@code TOTAL} is persisted in
+ * {@code config/cointoss/dragon_profit.txt}.
  */
 public final class DragonProfitTracker {
 	private static final Logger LOGGER = LoggerFactory.getLogger(CoinTossClient.MOD_ID);
@@ -53,18 +42,16 @@ public final class DragonProfitTracker {
 	private static final Pattern QUANTITY_SUFFIX = Pattern.compile("(?i)\\s*x\\d{1,4}\\s*[.!]*$");
 	private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
-	private static final Map<String, Entry> ENTRIES = new LinkedHashMap<>();
-	private static List<Entry> cache;
+	public enum Scope { SESSION, TOTAL }
+
+	private static final Map<String, Entry> TOTAL = new LinkedHashMap<>();
+	private static final Map<String, Entry> SESSION = new LinkedHashMap<>();
+	private static List<Entry> totalCache;
+	private static List<Entry> sessionCache;
 	private static Path file;
 
 	private static final Map<String, String> CANONICAL_BY_KEY = new HashMap<>();
 	private static final Set<String> DRAGON_ITEMS = new HashSet<>();
-
-	// Inventory fallback mode (Archfiend Helmet off).
-	private static final Map<String, Integer> LAST_INVENTORY = new HashMap<>();
-	private static boolean inventoryBaselineReady = false;
-	private static Object lastLevelRef = null;
-	private static Object lastPlayerRef = null;
 
 	public record Entry(String name, int dropped, int deleted, int color) {
 		public int total() { return dropped + deleted; }
@@ -109,7 +96,7 @@ public final class DragonProfitTracker {
 
 	private DragonProfitTracker() {}
 
-	/** Loads the saved dragon history. */
+	/** Loads the saved dragon history (TOTAL scope). */
 	public static void init() {
 		try {
 			Path dir = FabricLoader.getInstance().getConfigDir().resolve(CoinTossClient.MOD_ID);
@@ -123,21 +110,13 @@ public final class DragonProfitTracker {
 		}
 	}
 
-	/** Registers the inventory fallback scanner. */
-	public static void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			try {
-				onClientTick(client);
-			} catch (Throwable ignored) {
-			}
-		});
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> resetInventoryBaseline());
+	public static Scope activeScope() {
+		return "SESSION".equalsIgnoreCase(Config.lastDragonProfitScope) ? Scope.SESSION : Scope.TOTAL;
 	}
 
-	/** Called by ChatFilter for every received GAME message (before it is hidden). */
+	/** Called by ChatFilter for every non-animated GAME message (before it is hidden). */
 	public static void onChatCoinMessage(String plain, Component original) {
 		try {
-			if (!Config.dragonProfitArchfiendHelmet) return;
 			if (plain == null || plain.isEmpty()) return;
 			boolean dropped;
 			String marker;
@@ -154,8 +133,24 @@ public final class DragonProfitTracker {
 			String canonical = canonicalDragonName(item, null);
 			if (canonical == null) return;
 			ChatFormatting color = ChatFilter.rarityColor(item, original);
+			int argb = Rarity.argb(color != null ? color : Rarity.color(canonical), 1f);
+			recordCountInternal(dropped, canonical, 1, argb);
+		} catch (Throwable ignored) {
+		}
+	}
+
+	/** Records an animated coinflip result (called when the result lands on screen). */
+	public static void recordResult(ChatFilter.Result result) {
+		try {
+			if (result == null) return;
+			String canonical = canonicalDragonName(result.item(), result.color());
+			if (canonical == null) {
+				canonical = canonicalDragonName(result.item(), null);
+			}
+			if (canonical == null) return;
+			ChatFormatting color = result.color() != null ? result.color() : Rarity.color(canonical);
 			int argb = Rarity.argb(color, 1f);
-			recordCount(dropped, canonical, 1, argb);
+			recordCountInternal(result.win(), canonical, 1, argb);
 		} catch (Throwable ignored) {
 		}
 	}
@@ -164,106 +159,7 @@ public final class DragonProfitTracker {
 	public static void recordChat(boolean dropped, String itemName) {
 		String canonical = canonicalDragonName(itemName, null);
 		if (canonical == null) return;
-		recordCount(dropped, canonical, 1, Rarity.argb(canonical, 1f));
-	}
-
-	private static void onClientTick(Minecraft client) {
-		if (client == null) return;
-		if (Config.dragonProfitArchfiendHelmet) {
-			// Chat mode: inventory scanning is disabled.
-			if (inventoryBaselineReady || !LAST_INVENTORY.isEmpty()) resetInventoryBaseline();
-			lastLevelRef = null;
-			lastPlayerRef = null;
-			return;
-		}
-		if (client.level == null || client.player == null) {
-			resetInventoryBaseline();
-			return;
-		}
-		scanInventory(client);
-	}
-
-	/** Clears the baseline so the next inventory scan only tracks additions after it. */
-	public static void resetInventoryBaseline() {
-		synchronized (DragonProfitTracker.class) {
-			LAST_INVENTORY.clear();
-			inventoryBaselineReady = false;
-			lastLevelRef = null;
-			lastPlayerRef = null;
-		}
-	}
-
-	private static void scanInventory(Minecraft client) {
-		Object level = client.level;
-		Object player = client.player;
-		Map<String, Integer> counts = new HashMap<>();
-		try {
-			Inventory inventory = client.player.getInventory();
-			int size = inventory.getContainerSize();
-			for (int i = 0; i < size; i++) {
-				ItemStack stack = inventory.getItem(i);
-				countDragonStack(counts, stack);
-			}
-			ItemStack carried = client.player.containerMenu.getCarried();
-			countDragonStack(counts, carried);
-		} catch (Throwable ignored) {
-			return;
-		}
-
-		synchronized (DragonProfitTracker.class) {
-			if (level != lastLevelRef || player != lastPlayerRef) {
-				LAST_INVENTORY.clear();
-				inventoryBaselineReady = false;
-				lastLevelRef = level;
-				lastPlayerRef = player;
-			}
-			if (!inventoryBaselineReady) {
-				LAST_INVENTORY.clear();
-				LAST_INVENTORY.putAll(counts);
-				inventoryBaselineReady = true;
-				return;
-			}
-			for (Map.Entry<String, Integer> entry : counts.entrySet()) {
-				String name = entry.getKey();
-				int now = entry.getValue() == null ? 0 : entry.getValue();
-				int before = LAST_INVENTORY.getOrDefault(name, 0);
-				if (now > before) {
-					int added = now - before;
-					recordCountInternal(true, name, added, Rarity.argb(name, 1f));
-				}
-			}
-			LAST_INVENTORY.clear();
-			LAST_INVENTORY.putAll(counts);
-		}
-	}
-
-	private static void countDragonStack(Map<String, Integer> counts, ItemStack stack) {
-		if (stack == null || stack.isEmpty()) return;
-		Component hover = stack.getHoverName();
-		String raw = hover == null ? "" : hover.getString();
-		ChatFormatting hint = hoverColor(hover);
-		String canonical = canonicalDragonName(raw, hint);
-		if (canonical == null) return;
-		int amount = Math.max(1, stack.getCount());
-		counts.merge(canonical, amount, Integer::sum);
-	}
-
-	private static ChatFormatting hoverColor(Component component) {
-		if (component == null) return null;
-		final ChatFormatting[] found = new ChatFormatting[1];
-		component.visit((Style style, String text) -> {
-			if (found[0] != null) return java.util.Optional.empty();
-			if (style != null && style.getColor() != null) {
-				String name = style.getColor().serialize();
-				if (name != null) {
-					String n = name.toLowerCase(Locale.ROOT);
-					if (n.equals("gold") || n.equals("yellow")) found[0] = ChatFormatting.GOLD;
-					else if (n.equals("dark_purple") || n.equals("light_purple")) found[0] = ChatFormatting.DARK_PURPLE;
-				}
-			}
-			return java.util.Optional.empty();
-		}, Style.EMPTY);
-		return found[0];
+		recordCountInternal(dropped, canonical, 1, Rarity.argb(canonical, 1f));
 	}
 
 	/** Maps a raw item name (chat or inventory) to its canonical dragon drop name, or null. */
@@ -302,22 +198,38 @@ public final class DragonProfitTracker {
 		}
 		String key = normalize(canonical);
 		if (key.isEmpty()) return;
-		Entry old = ENTRIES.get(key);
+		int qty = Math.max(1, amount);
+		putEntry(SESSION, key, canonical, dropped, qty, rgb);
+		putEntry(TOTAL, key, canonical, dropped, qty, rgb);
+		sessionCache = null;
+		totalCache = null;
+		save();
+	}
+
+	private static void putEntry(Map<String, Entry> map, String key, String canonical,
+			boolean dropped, int amount, int rgb) {
+		Entry old = map.get(key);
 		if (old == null) {
-			ENTRIES.put(key, new Entry(canonical, dropped ? amount : 0, dropped ? 0 : amount, rgb));
+			map.put(key, new Entry(canonical, dropped ? amount : 0, dropped ? 0 : amount, rgb));
 		} else {
-			ENTRIES.put(key, new Entry(old.name(),
+			map.put(key, new Entry(old.name(),
 					old.dropped() + (dropped ? amount : 0),
 					old.deleted() + (dropped ? 0 : amount),
 					rgb));
 		}
-		cache = null;
-		save();
 	}
 
 	public static synchronized List<Entry> list() {
-		if (cache == null) cache = sorted(ENTRIES);
-		return cache;
+		return list(activeScope());
+	}
+
+	public static synchronized List<Entry> list(Scope scope) {
+		if (scope == Scope.SESSION) {
+			if (sessionCache == null) sessionCache = sorted(SESSION);
+			return sessionCache;
+		}
+		if (totalCache == null) totalCache = sorted(TOTAL);
+		return totalCache;
 	}
 
 	private static List<Entry> sorted(Map<String, Entry> src) {
@@ -329,26 +241,50 @@ public final class DragonProfitTracker {
 	}
 
 	public static synchronized int totalDropped() {
+		return totalDropped(activeScope());
+	}
+
+	public static synchronized int totalDropped(Scope scope) {
 		int total = 0;
-		for (Entry e : ENTRIES.values()) total += e.dropped();
+		for (Entry e : mapFor(scope).values()) total += e.dropped();
 		return total;
 	}
 
 	public static synchronized int totalDeleted() {
+		return totalDeleted(activeScope());
+	}
+
+	public static synchronized int totalDeleted(Scope scope) {
 		int total = 0;
-		for (Entry e : ENTRIES.values()) total += e.deleted();
+		for (Entry e : mapFor(scope).values()) total += e.deleted();
 		return total;
 	}
 
+	private static Map<String, Entry> mapFor(Scope scope) {
+		return scope == Scope.SESSION ? SESSION : TOTAL;
+	}
+
 	public static synchronized void clear() {
-		ENTRIES.clear();
-		cache = null;
+		clear(activeScope());
+	}
+
+	/** Clears the selected scope (SESSION only clears memory; TOTAL also clears the file). */
+	public static synchronized void clear(Scope scope) {
+		if (scope == Scope.SESSION) {
+			SESSION.clear();
+			sessionCache = null;
+			return;
+		}
+		TOTAL.clear();
+		totalCache = null;
 		save();
 	}
 
 	static void clearForTests() {
-		ENTRIES.clear();
-		cache = null;
+		SESSION.clear();
+		TOTAL.clear();
+		sessionCache = null;
+		totalCache = null;
 	}
 
 	private static boolean matchesMarker(String plain, String marker) {
@@ -377,8 +313,8 @@ public final class DragonProfitTracker {
 
 	private static void load() {
 		try {
-			ENTRIES.clear();
-			cache = null;
+			TOTAL.clear();
+			totalCache = null;
 			for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
 				String t = line.trim();
 				if (t.isEmpty() || t.startsWith("#")) continue;
@@ -392,12 +328,12 @@ public final class DragonProfitTracker {
 				int deleted = parseInt(parts[2]);
 				int color = parts.length >= 4 ? parseColor(parts[3]) : Rarity.argb(canonical, 1f);
 				String key = normalize(canonical);
-				Entry old = ENTRIES.get(key);
+				Entry old = TOTAL.get(key);
 				if (old != null) {
 					dropped += old.dropped();
 					deleted += old.deleted();
 				}
-				ENTRIES.put(key, new Entry(canonical, dropped, deleted, color));
+				TOTAL.put(key, new Entry(canonical, dropped, deleted, color));
 			}
 		} catch (Exception exception) {
 			LOGGER.warn("Could not load the dragon profit history", exception);
@@ -409,7 +345,7 @@ public final class DragonProfitTracker {
 		Path tmp = null;
 		try {
 			StringBuilder out = new StringBuilder("# Manaos Addons / Dragon Profit Tracker (local)\n");
-			for (Entry e : ENTRIES.values()) {
+			for (Entry e : TOTAL.values()) {
 				out.append(e.name()).append('\t').append(e.dropped()).append('\t')
 						.append(e.deleted()).append('\t')
 						.append(String.format(Locale.ROOT, "%08X", e.color())).append('\n');

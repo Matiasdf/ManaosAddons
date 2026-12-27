@@ -25,7 +25,6 @@ public final class CoinTossClient implements ClientModInitializer {
 		VanguardParty.register();
 		RagnarockHud.register();
 		BoopNotifier.register();
-		DragonProfitTracker.register();
 		DragonProfitHud.register();
 
 		HudElementRegistry.attachElementAfter(

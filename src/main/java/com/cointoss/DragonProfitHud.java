@@ -12,9 +12,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 
 /**
- * Movable and resizable HUD card for the Dragon Profit Tracker. Shows the total
- * dragon drops plus one row per dragon item with its dropped (duplicated) and
- * deleted counts.
+ * Movable and resizable HUD card for the Dragon Profit Tracker. Shows one row
+ * per dragon item as {@code x{total} {item}} with its duplicated (green) and
+ * deleted (red) counts.
  */
 public final class DragonProfitHud implements HudElement {
 	public static final DragonProfitHud INSTANCE = new DragonProfitHud();
@@ -47,24 +47,26 @@ public final class DragonProfitHud implements HudElement {
 	}
 
 	private record Layout(int width, int height, List<DragonProfitTracker.Entry> rows, int hidden,
-			int totalDropped, int totalDeleted, int lineStep) {}
+			int lineStep) {}
+
+	private static String rowLabel(DragonProfitTracker.Entry e) {
+		return "x" + e.total() + " " + e.name();
+	}
 
 	private static Layout layout(Font font) {
-		List<DragonProfitTracker.Entry> all = DragonProfitTracker.list();
+		DragonProfitTracker.Scope scope = DragonProfitTracker.activeScope();
+		List<DragonProfitTracker.Entry> all = DragonProfitTracker.list(scope);
 		int rowCount = Math.min(MAX_ROWS, all.size());
 		List<DragonProfitTracker.Entry> rows = rowCount > 0 ? all.subList(0, rowCount) : List.of();
 		int hidden = Math.max(0, all.size() - rowCount);
-		int totalDropped = DragonProfitTracker.totalDropped();
-		int totalDeleted = DragonProfitTracker.totalDeleted();
 
 		String title = I18n.titleDragonProfit();
-		String summary = I18n.dragonSummary(totalDropped, totalDeleted);
-		int innerW = Math.max(font.width(title), font.width(summary));
+		int innerW = font.width(title);
 		if (rows.isEmpty()) {
 			innerW = Math.max(innerW, font.width(I18n.dragonNoEntries()));
 		}
 		for (DragonProfitTracker.Entry e : rows) {
-			int nameW = Math.min(NAME_MAX, font.width(e.name()));
+			int nameW = Math.min(NAME_MAX, font.width(rowLabel(e)));
 			int dropW = font.width("+" + e.dropped());
 			int delW = font.width("-" + e.deleted());
 			innerW = Math.max(innerW, nameW + 12 + dropW + 8 + delW);
@@ -74,9 +76,9 @@ public final class DragonProfitHud implements HudElement {
 		}
 		int width = Math.max(160, innerW + PAD * 2);
 		int lineStep = font.lineHeight + 2;
-		int lines = 2 + Math.max(1, rows.size()) + (hidden > 0 ? 1 : 0);
+		int lines = 1 + Math.max(1, rows.size()) + (hidden > 0 ? 1 : 0);
 		int height = PAD * 2 + lines * lineStep;
-		return new Layout(width, height, rows, hidden, totalDropped, totalDeleted, lineStep);
+		return new Layout(width, height, rows, hidden, lineStep);
 	}
 
 	@Override
@@ -119,16 +121,13 @@ public final class DragonProfitHud implements HudElement {
 		Paint.fittedText(graphics, font, I18n.titleDragonProfit(), PAD, y, l.width() - PAD * 2,
 				TITLE_COLOR, true, 0xAA000000);
 		y += l.lineStep();
-		Paint.fittedText(graphics, font, I18n.dragonSummary(l.totalDropped(), l.totalDeleted()),
-				PAD, y, l.width() - PAD * 2, 0xFFD8C8FF, false, 0);
-		y += l.lineStep();
 
 		if (l.rows().isEmpty()) {
 			Paint.fittedText(graphics, font, I18n.dragonNoEntries(), PAD, y, l.width() - PAD * 2,
 					DIM_COLOR, false, 0);
 		} else {
 			for (DragonProfitTracker.Entry e : l.rows()) {
-				Paint.fittedText(graphics, font, e.name(), PAD, y, NAME_MAX, e.color(), false, 0);
+				Paint.fittedText(graphics, font, rowLabel(e), PAD, y, NAME_MAX, e.color(), false, 0);
 				String dropText = "+" + e.dropped();
 				String delText = "-" + e.deleted();
 				int delW = font.width(delText);

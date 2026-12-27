@@ -4,7 +4,12 @@
 	"package": "com.cointoss.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"ClientTextTooltipAccessor",
 		"GameRendererMixin",
+		"GuiGraphicsExtractorMixin",
+		"KeyboardHandlerMixin",
+		"MouseHandlerMixin",
+		"ScreenMixin",
 		"SoundManagerMixin"
 	],
 	"injectors": {

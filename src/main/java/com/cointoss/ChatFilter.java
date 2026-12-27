@@ -146,10 +146,9 @@ public final class ChatFilter {
 				return true;
 			}
 
-			// Dragon Profit Tracker reads WOMP WOMP!/JACKPOT! dragon drops (when enabled).
-			DragonProfitTracker.onChatCoinMessage(plain, message);
-
 			if (!Config.enabled) {
+				// No coinflip animation: record dragon drops straight from chat.
+				DragonProfitTracker.onChatCoinMessage(plain, message);
 				return true;
 			}
 
@@ -160,8 +159,11 @@ public final class ChatFilter {
 
 			if (matches(plain, LOSS_MARKER)) {
 				String item = extractItemName(plain, LOSS_MARKER, message);
-				if (!isKnownItem(item)) return true;
-				if (!Config.isItemEnabled(configKey(item))) return true; // user disabled this drop
+				if (!isKnownItem(item) || !Config.isItemEnabled(configKey(item))) {
+					// Not animated: record dragon drops straight from chat.
+					DragonProfitTracker.onChatCoinMessage(plain, message);
+					return true;
+				}
 				CoinFlipOverlay.INSTANCE.markCoinDetected();
 				queue(false, plain, LOSS_MARKER, message, item);
 				return false;
@@ -169,12 +171,18 @@ public final class ChatFilter {
 
 			if (matches(plain, WIN_MARKER)) {
 				String item = extractItemName(plain, WIN_MARKER, message);
-				if (!isKnownItem(item)) return true;
-				if (!Config.isItemEnabled(configKey(item))) return true; // user disabled this drop
+				if (!isKnownItem(item) || !Config.isItemEnabled(configKey(item))) {
+					// Not animated: record dragon drops straight from chat.
+					DragonProfitTracker.onChatCoinMessage(plain, message);
+					return true;
+				}
 				CoinFlipOverlay.INSTANCE.markCoinDetected();
 				queue(true, plain, WIN_MARKER, message, item);
 				return false;
 			}
+
+			// Non-coin messages: still offer them to the dragon tracker.
+			DragonProfitTracker.onChatCoinMessage(plain, message);
 
 			return true;
 		});
@@ -195,6 +203,7 @@ public final class ChatFilter {
 		List<Component> toReplay = new ArrayList<>();
 		synchronized (PENDING) {
 			for (Result r : PENDING) {
+				recordResult(r);
 				if (r.originalMessage() != null) toReplay.add(r.originalMessage());
 			}
 			PENDING.clear();
@@ -776,11 +785,25 @@ public final class ChatFilter {
 		// Remember this coinflip (type + timestamp) so its follow-up line is hidden.
 		markOwnCoin(win);
 
-		// Save it in the local history right away (same resolved colour).
-		CoinHistory.record(win, base, Rarity.argb(itemColor, 1f));
-
+		// History and Dragon Profit Tracker are recorded when the result lands
+		// (CoinFlipOverlay.postCurrentMessage) or when a stopped result is replayed.
 		LOGGER.info("50/50 detected: {} {}{}", win ? "DOUBLED" : "DELETED", base,
 				quantity > 1 ? " x" + quantity : "");
+	}
+
+	/**
+	 * Records a landed (or force-replayed) result in the local history and the
+	 * Dragon Profit Tracker. Called once per result.
+	 */
+	static void recordResult(Result r) {
+		if (r == null) return;
+		if (r.item() != null && !r.item().isEmpty()) {
+			String base = baseName(r.item());
+			if (base == null || base.isEmpty()) base = r.item();
+			ChatFormatting color = r.color() != null ? r.color() : Rarity.color(base);
+			CoinHistory.record(r.win(), base, Rarity.argb(color, 1f));
+		}
+		DragonProfitTracker.recordResult(r);
 	}
 
 	private static void flushIfReady() {

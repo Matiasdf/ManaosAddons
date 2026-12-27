@@ -831,37 +831,66 @@ public final class CatalogPersistenceTest {
 	}
 
 	private static void testDragonProfitTracker() {
-		boolean oldHelmet = Config.dragonProfitArchfiendHelmet;
+		String oldScope = Config.lastDragonProfitScope;
 		try {
-			Config.dragonProfitArchfiendHelmet = true;
+			Config.lastDragonProfitScope = "TOTAL";
 			DragonProfitTracker.clearForTests();
 
 			String jackpot = "JACKPOT! You just DOUBLED a Aspect of the Dragons!";
 			DragonProfitTracker.onChatCoinMessage(jackpot, Component.literal(jackpot));
-			List<DragonProfitTracker.Entry> entries = DragonProfitTracker.list();
+			List<DragonProfitTracker.Entry> entries = DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL);
 			assertEq("dragon jackpot adds one entry", 1, entries.size());
 			assertEq("dragon jackpot counts dropped", 1, entries.get(0).dropped());
 			assertEq("dragon jackpot has no deleted", 0, entries.get(0).deleted());
+			assertEq("dragon session mirrors total", 1,
+					DragonProfitTracker.list(DragonProfitTracker.Scope.SESSION).size());
 
 			String womp = "WOMP WOMP! You just DELETED a Aspect of the Dragons!";
 			DragonProfitTracker.onChatCoinMessage(womp, Component.literal(womp));
-			entries = DragonProfitTracker.list();
+			entries = DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL);
 			assertEq("dragon womp keeps one entry", 1, entries.size());
 			assertEq("dragon womp counts deleted", 1, entries.get(0).deleted());
-			assertEq("dragon total dropped", 1, DragonProfitTracker.totalDropped());
-			assertEq("dragon total deleted", 1, DragonProfitTracker.totalDeleted());
+			assertEq("dragon total dropped", 1, DragonProfitTracker.totalDropped(DragonProfitTracker.Scope.TOTAL));
+			assertEq("dragon total deleted", 1, DragonProfitTracker.totalDeleted(DragonProfitTracker.Scope.TOTAL));
 
 			String horn = "JACKPOT! You just DOUBLED a Dragon Horn!";
 			DragonProfitTracker.onChatCoinMessage(horn, Component.literal(horn));
-			assertEq("dragon horn tracked separately", 2, DragonProfitTracker.list().size());
+			assertEq("dragon horn tracked separately", 2,
+					DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).size());
 
 			String other = "WOMP WOMP! You just DELETED a Hyperion!";
 			DragonProfitTracker.onChatCoinMessage(other, Component.literal(other));
-			assertEq("non-dragon womp ignored", 2, DragonProfitTracker.list().size());
+			assertEq("non-dragon womp ignored", 2,
+					DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).size());
 
-			Config.dragonProfitArchfiendHelmet = false;
-			DragonProfitTracker.onChatCoinMessage(jackpot, Component.literal(jackpot));
-			assertEq("helmet off ignores chat", 2, DragonProfitTracker.totalDropped());
+			// Animated result path records with the resolved color when the coin lands.
+			DragonProfitTracker.recordResult(new ChatFilter.Result(true, "Ender Dragon",
+					Component.literal("JACKPOT!"), ChatFormatting.GOLD));
+			entries = DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL);
+			boolean foundLegendary = false;
+			for (DragonProfitTracker.Entry e : entries) {
+				if ("Legendary Ender Dragon".equals(e.name())) {
+					foundLegendary = true;
+					assertEq("legendary pet result dropped", 1, e.dropped());
+				}
+			}
+			assertEq("legendary pet result recorded", true, foundLegendary);
+
+			// Scope selector switches HUD/menu data source.
+			Config.lastDragonProfitScope = "SESSION";
+			assertEq("active scope session", DragonProfitTracker.Scope.SESSION,
+					DragonProfitTracker.activeScope());
+			DragonProfitTracker.clear(DragonProfitTracker.Scope.SESSION);
+			assertEq("session clear empties session", 0,
+					DragonProfitTracker.list(DragonProfitTracker.Scope.SESSION).size());
+			assertEq("session clear keeps total", 3,
+					DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).size());
+			Config.lastDragonProfitScope = "TOTAL";
+			assertEq("active scope total", DragonProfitTracker.Scope.TOTAL,
+					DragonProfitTracker.activeScope());
+			DragonProfitTracker.clear(DragonProfitTracker.Scope.TOTAL);
+			assertEq("total clear empties total", 0,
+					DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).size());
 
 			assertEq("pet color legendary", "Legendary Ender Dragon",
 					DragonProfitTracker.canonicalDragonName("[Lvl 100] Ender Dragon", ChatFormatting.GOLD));
@@ -869,7 +898,7 @@ public final class CatalogPersistenceTest {
 					DragonProfitTracker.canonicalDragonName("[Lvl 100] Ender Dragon", ChatFormatting.DARK_PURPLE));
 			assertEq("dragon item unknown", null, DragonProfitTracker.canonicalDragonName("Hyperion", null));
 		} finally {
-			Config.dragonProfitArchfiendHelmet = oldHelmet;
+			Config.lastDragonProfitScope = oldScope;
 			DragonProfitTracker.clearForTests();
 		}
 	}
@@ -900,7 +929,8 @@ public final class CatalogPersistenceTest {
 		boolean oldMineshaftHud = Config.mineshaftHudEnabled;
 		double oldMineshaftScale = Config.mineshaftHudScale;
 		int oldMineshaftX = Config.mineshaftHudX, oldMineshaftY = Config.mineshaftHudY;
-		boolean oldDragonHelmet = Config.dragonProfitArchfiendHelmet, oldDragonHud = Config.dragonProfitHudEnabled;
+		boolean oldScrollTooltip = Config.scrollTooltipEnabled, oldDragonHud = Config.dragonProfitHudEnabled;
+		String oldDragonScope = Config.lastDragonProfitScope;
 		double oldDragonScale = Config.dragonProfitHudScale;
 		int oldDragonX = Config.dragonProfitHudX, oldDragonY = Config.dragonProfitHudY;
 		String oldBridgeBot = Config.bridgeBotName;
@@ -951,7 +981,8 @@ public final class CatalogPersistenceTest {
 			Config.mineshaftHudScale = 2.25;
 			Config.mineshaftHudX = 77;
 			Config.mineshaftHudY = 88;
-			Config.dragonProfitArchfiendHelmet = false;
+			Config.scrollTooltipEnabled = false;
+			Config.lastDragonProfitScope = "SESSION";
 			Config.dragonProfitHudEnabled = false;
 			Config.dragonProfitHudScale = 1.5;
 			Config.dragonProfitHudX = 111;
@@ -989,8 +1020,9 @@ public final class CatalogPersistenceTest {
 					saved.contains("mineshaftHudEnabled=false") && saved.contains("mineshaftHudScale=2.25")
 							&& saved.contains("mineshaftHudX=77") && saved.contains("mineshaftHudY=88"));
 			assertEq("saved has bridge bot", true, saved.contains("bridgeBotName=GuildBridge"));
+			assertEq("saved has scroll tooltip option", true, saved.contains("scrollTooltipEnabled=false"));
 			assertEq("saved has dragon profit settings", true,
-					saved.contains("dragonProfitArchfiendHelmet=false")
+					saved.contains("lastDragonProfitScope=SESSION")
 							&& saved.contains("dragonProfitHudEnabled=false")
 							&& saved.contains("dragonProfitHudScale=1.5")
 							&& saved.contains("dragonProfitHudX=111")
@@ -1035,7 +1067,8 @@ public final class CatalogPersistenceTest {
 			Config.mineshaftHudScale = 1.0;
 			Config.mineshaftHudX = -1;
 			Config.mineshaftHudY = -1;
-			Config.dragonProfitArchfiendHelmet = true;
+			Config.scrollTooltipEnabled = true;
+			Config.lastDragonProfitScope = "TOTAL";
 			Config.dragonProfitHudEnabled = true;
 			Config.dragonProfitHudScale = 1.0;
 			Config.dragonProfitHudX = -1;
@@ -1087,7 +1120,8 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded mineshaft x", 77, Config.mineshaftHudX);
 			assertEq("loaded mineshaft y", 88, Config.mineshaftHudY);
 			assertEq("loaded bridge bot", "GuildBridge", Config.bridgeBotName);
-			assertEq("loaded dragon helmet", false, Config.dragonProfitArchfiendHelmet);
+			assertEq("loaded scroll tooltip option", false, Config.scrollTooltipEnabled);
+			assertEq("loaded dragon scope", "SESSION", Config.lastDragonProfitScope);
 			assertEq("loaded dragon hud", false, Config.dragonProfitHudEnabled);
 			assertEq("loaded dragon hud scale", 1.5, Config.dragonProfitHudScale);
 			assertEq("loaded dragon hud x", 111, Config.dragonProfitHudX);
@@ -1139,7 +1173,8 @@ public final class CatalogPersistenceTest {
 			Config.mineshaftHudScale = oldMineshaftScale;
 			Config.mineshaftHudX = oldMineshaftX;
 			Config.mineshaftHudY = oldMineshaftY;
-			Config.dragonProfitArchfiendHelmet = oldDragonHelmet;
+			Config.scrollTooltipEnabled = oldScrollTooltip;
+			Config.lastDragonProfitScope = oldDragonScope;
 			Config.dragonProfitHudEnabled = oldDragonHud;
 			Config.dragonProfitHudScale = oldDragonScale;
 			Config.dragonProfitHudX = oldDragonX;
