@@ -68,6 +68,9 @@ public final class RagnarockHud implements HudElement {
 	private static volatile long lastAnchorAtMs = 0L;
 	/** Number of the last accepted casting signal. */
 	private static volatile int lastSignalNumber = 0;
+	/** Static 3s/2s label shown in the 1s mode before CASTING IN 1s starts the countdown. */
+	private static volatile int staticCastingNumber = 0;
+	private static volatile long staticCastingUntilMs = 0L;
 	/** Last CASTING IN (action bar/chat) or accepted fallback lever click; keeps the cast context alive. */
 	private static volatile long lastCastingSignalMs = 0L;
 	/** Last lever-click (Ragnarock use sound) timestamp. */
@@ -156,10 +159,21 @@ public final class RagnarockHud implements HudElement {
 					anchorCasting(now, 3000L, number, now);
 				}
 				case ONE_SECOND -> {
+					if (number > 1) {
+						// 3s and 2s are static labels (they do not tick down); only 1s starts the countdown.
+						staticCastingNumber = number;
+						staticCastingUntilMs = now + CASTING_TRIGGER_WINDOW_MS;
+						lastCastingMs = 0L;
+						castingDurationMs = 0L;
+						castingNumber = 0;
+						break;
+					}
 					if (number != 1) break;
 					// The server repeats "CASTING IN 1s" while the countdown runs; ignore duplicates.
 					if (castingDurationMs > 0L && lastCastingMs > 0L
 							&& lastSignalNumber == number && now - lastCastingMs < 1000L) break;
+					staticCastingNumber = 0;
+					staticCastingUntilMs = 0L;
 					anchorCasting(now, 1000L, number, now);
 				}
 				case EACH_SECOND -> {
@@ -199,6 +213,8 @@ public final class RagnarockHud implements HudElement {
 		lastAnchorAtMs = 0L;
 		lastSignalNumber = 0;
 		lastCastingSignalMs = 0L;
+		staticCastingNumber = 0;
+		staticCastingUntilMs = 0L;
 	}
 
 	/**
@@ -216,17 +232,30 @@ public final class RagnarockHud implements HudElement {
 	}
 
 	/**
-	 * Casting line shown in the HUD. The first-3s mode shows whole seconds 3
-	 * and 2 before switching to tenths (1, 0.9, 0.8, ...). Each-second mode
-	 * keeps the server number (3 at CASTING IN 3s, 2 at CASTING IN 2s, ...)
-	 * and ticks it down with tenths every second.
+	 * Casting line shown in the HUD.
+	 * <ul>
+	 *   <li>{@code FIRST_3S}: one 3s countdown anchored only on CASTING IN 3s,
+	 *       shown with tenths for every value (3.0, 2.9, ..., 0.9, ...).</li>
+	 *   <li>{@code ONE_SECOND}: CASTING IN 3s/2s are static labels (3s, 2s) and
+	 *       only CASTING IN 1s starts the tenths countdown (1s, 0.9s, 0.8s, ...).</li>
+	 *   <li>{@code EACH_SECOND}: keeps the server number and ticks it down with
+	 *       tenths, reset on every CASTING IN second.</li>
+	 * </ul>
 	 */
 	static String castingLineAt(long now) {
-		double remaining = castingRemainingAt(now);
-		if (remaining <= 0.0) return null;
 		RagnarockCountdownMode mode = RagnarockCountdownMode.parse(Config.ragnarockCountdownMode);
+		double remaining = castingRemainingAt(now);
+		if (mode == RagnarockCountdownMode.ONE_SECOND) {
+			if (remaining > 0.0) return I18n.ragCastingWholeThenTenths(remaining);
+			int number = staticCastingNumber;
+			if (number > 1 && now <= staticCastingUntilMs) {
+				return I18n.ragCastingWholeThenTenths(number);
+			}
+			return null;
+		}
+		if (remaining <= 0.0) return null;
 		if (mode == RagnarockCountdownMode.FIRST_3S) {
-			return I18n.ragCastingWholeThenTenths(remaining);
+			return I18n.ragCasting(remaining);
 		}
 		if (mode == RagnarockCountdownMode.EACH_SECOND) {
 			int number = castingNumber;
