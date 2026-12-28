@@ -338,6 +338,12 @@ public final class CatalogPersistenceTest {
 		assertEq("Announcement cooldown ends after 15s", false, VanguardParty.isAnnouncementCooldown(16_000L, 1_000L));
 		assertEq("Announcement cooldown inactive with no previous announce", false,
 				VanguardParty.isAnnouncementCooldown(1_000L, 0L));
+		assertEq("Vanguard invite cooldown active after 1s", true,
+				VanguardParty.isInviteCooldownActive(10_000L, 9_000L));
+		assertEq("Vanguard invite cooldown ends after 2s", false,
+				VanguardParty.isInviteCooldownActive(11_000L, 9_000L));
+		assertEq("Vanguard invite cooldown inactive with no previous invite", false,
+				VanguardParty.isInviteCooldownActive(1_000L, 0L));
 
 		for (String word : new String[]{"!inv", "!INV", "  !Inv  "}) {
 			assertEq("Vanguard request: [" + word + "]", true, VanguardParty.isInviteRequest(word));
@@ -1027,6 +1033,35 @@ public final class CatalogPersistenceTest {
 			assertEq("pet color epic", "Epic Ender Dragon",
 					DragonProfitTracker.canonicalDragonName("[Lvl 100] Ender Dragon", ChatFormatting.DARK_PURPLE));
 			assertEq("dragon item unknown", null, DragonProfitTracker.canonicalDragonName("Hyperion", null));
+
+			// DRAGON DOWN chat lines add +1 to the HUD dragon counter without creating drop rows.
+			DragonProfitTracker.clearForTests();
+			assertEq("dragon down young detected", true,
+					DragonProfitTracker.isDragonDownMessage("YOUNG DRAGON DOWN!"));
+			assertEq("dragon down colored detected", true,
+					DragonProfitTracker.isDragonDownMessage("§e§lYOUNG DRAGON DOWN!"));
+			assertEq("dragon down ignores other lines", false,
+					DragonProfitTracker.isDragonDownMessage("Guild > Steve: YOUNG DRAGON DOWN!"));
+			DragonProfitTracker.onChatCoinMessage("YOUNG DRAGON DOWN!", Component.literal("YOUNG DRAGON DOWN!"));
+			assertEq("dragon down total counter", 1,
+					DragonProfitTracker.dragonsDown(DragonProfitTracker.Scope.TOTAL));
+			assertEq("dragon down session counter", 1,
+					DragonProfitTracker.dragonsDown(DragonProfitTracker.Scope.SESSION));
+			assertEq("dragon down creates no drop row", 0,
+					DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).size());
+
+			// Unanimated WOMP WOMP/JACKPOT results still update the 50/50 history.
+			CoinHistory.clear(CoinHistory.Scope.TOTAL);
+			ChatFilter.recordUnanimatedMessage(
+					"JACKPOT! You just DOUBLED a Hyperion!", Component.literal("JACKPOT! You just DOUBLED a Hyperion"), null);
+			ChatFilter.recordUnanimatedMessage(
+					"WOMP WOMP! You just DELETED a Hyperion!", Component.literal("WOMP WOMP! You just DELETED a Hyperion"), null);
+			List<CoinHistory.Entry> history = CoinHistory.list(CoinHistory.Scope.TOTAL);
+			assertEq("unanimated history has item", 1, history.size());
+			assertEq("unanimated history item name", "Hyperion", history.get(0).name());
+			assertEq("unanimated history duplicated count", 1, history.get(0).duplicated());
+			assertEq("unanimated history deleted count", 1, history.get(0).deleted());
+			CoinHistory.clear(CoinHistory.Scope.TOTAL);
 		} finally {
 			Config.lastDragonProfitScope = oldScope;
 			DragonProfitTracker.clearForTests();

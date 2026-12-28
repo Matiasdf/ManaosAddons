@@ -26,6 +26,7 @@ public final class DragonProfitHud implements HudElement {
 	private static final int BG = 0xD0101014;
 	private static final int BORDER = 0xFFB06CFF;
 	private static final int TITLE_COLOR = 0xFFF0E4FF;
+	private static final int DRAGON_COUNT_COLOR = 0xFFD9B3FF;
 	private static final int DROPPED_COLOR = 0xFF66DD77;
 	private static final int DELETED_COLOR = 0xFFDD6666;
 	private static final int DIM_COLOR = 0xFF9A9A9A;
@@ -47,7 +48,7 @@ public final class DragonProfitHud implements HudElement {
 	}
 
 	private record Layout(int width, int height, List<DragonProfitTracker.Entry> rows, int hidden,
-			int lineStep) {}
+			int dragonsDown, int lineStep) {}
 
 	private static String rowLabel(DragonProfitTracker.Entry e) {
 		return "x" + e.total() + " " + e.name();
@@ -56,12 +57,14 @@ public final class DragonProfitHud implements HudElement {
 	private static Layout layout(Font font) {
 		DragonProfitTracker.Scope scope = DragonProfitTracker.activeScope();
 		List<DragonProfitTracker.Entry> all = DragonProfitTracker.list(scope);
+		int dragonsDown = DragonProfitTracker.dragonsDown(scope);
 		int rowCount = Math.min(MAX_ROWS, all.size());
 		List<DragonProfitTracker.Entry> rows = rowCount > 0 ? all.subList(0, rowCount) : List.of();
 		int hidden = Math.max(0, all.size() - rowCount);
 
 		String title = I18n.titleDragonProfit();
-		int innerW = font.width(title);
+		String dragonsLabel = I18n.dragonDowns(dragonsDown);
+		int innerW = Math.max(font.width(title), font.width(dragonsLabel));
 		if (rows.isEmpty()) {
 			innerW = Math.max(innerW, font.width(I18n.dragonNoEntries()));
 		}
@@ -76,9 +79,9 @@ public final class DragonProfitHud implements HudElement {
 		}
 		int width = Math.max(160, innerW + PAD * 2);
 		int lineStep = font.lineHeight + 2;
-		int lines = 1 + Math.max(1, rows.size()) + (hidden > 0 ? 1 : 0);
+		int lines = 2 + Math.max(1, rows.size()) + (hidden > 0 ? 1 : 0);
 		int height = PAD * 2 + lines * lineStep;
-		return new Layout(width, height, rows, hidden, lineStep);
+		return new Layout(width, height, rows, hidden, dragonsDown, lineStep);
 	}
 
 	@Override
@@ -120,6 +123,9 @@ public final class DragonProfitHud implements HudElement {
 		int y = PAD;
 		Paint.fittedText(graphics, font, I18n.titleDragonProfit(), PAD, y, l.width() - PAD * 2,
 				TITLE_COLOR, true, 0xAA000000);
+		y += l.lineStep();
+		Paint.fittedText(graphics, font, I18n.dragonDowns(l.dragonsDown()), PAD, y, l.width() - PAD * 2,
+				DRAGON_COUNT_COLOR, false, 0);
 		y += l.lineStep();
 
 		if (l.rows().isEmpty()) {

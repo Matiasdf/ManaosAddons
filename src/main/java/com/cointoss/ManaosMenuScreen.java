@@ -1040,6 +1040,9 @@ public final class ManaosMenuScreen extends Screen {
 		Paint.fittedText(g, this.font, scopeHint, hintX, rowY + 4, Math.max(10, x + w - hintX),
 				MUTED, false, 0);
 		rowY += 22;
+		Paint.fittedText(g, this.font, I18n.dragonDowns(DragonProfitTracker.dragonsDown(scope)), x, rowY,
+				Math.max(10, w), 0xFFD9B3FF, false, 0);
+		rowY += 14;
 
 		List<DragonProfitTracker.Entry> entries = DragonProfitTracker.list(scope);
 		if (entries.isEmpty()) {

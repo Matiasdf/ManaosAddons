@@ -147,8 +147,8 @@ public final class ChatFilter {
 			}
 
 			if (!Config.enabled) {
-				// No coinflip animation: record dragon drops straight from chat.
-				DragonProfitTracker.onChatCoinMessage(plain, message);
+				// No coinflip animation: record dragon drops and history straight from chat.
+				recordUnanimatedMessage(plain, message, null);
 				return true;
 			}
 
@@ -160,8 +160,8 @@ public final class ChatFilter {
 			if (matches(plain, LOSS_MARKER)) {
 				String item = extractItemName(plain, LOSS_MARKER, message);
 				if (!isKnownItem(item) || !Config.isItemEnabled(configKey(item))) {
-					// Not animated: record dragon drops straight from chat.
-					DragonProfitTracker.onChatCoinMessage(plain, message);
+					// Not animated: record dragon drops and history straight from chat.
+					recordUnanimatedMessage(plain, message, item);
 					return true;
 				}
 				CoinFlipOverlay.INSTANCE.markCoinDetected();
@@ -172,8 +172,8 @@ public final class ChatFilter {
 			if (matches(plain, WIN_MARKER)) {
 				String item = extractItemName(plain, WIN_MARKER, message);
 				if (!isKnownItem(item) || !Config.isItemEnabled(configKey(item))) {
-					// Not animated: record dragon drops straight from chat.
-					DragonProfitTracker.onChatCoinMessage(plain, message);
+					// Not animated: record dragon drops and history straight from chat.
+					recordUnanimatedMessage(plain, message, item);
 					return true;
 				}
 				CoinFlipOverlay.INSTANCE.markCoinDetected();
@@ -789,6 +789,37 @@ public final class ChatFilter {
 		// (CoinFlipOverlay.postCurrentMessage) or when a stopped result is replayed.
 		LOGGER.info("50/50 detected: {} {}{}", win ? "DOUBLED" : "DELETED", base,
 				quantity > 1 ? " x" + quantity : "");
+	}
+
+	/**
+	 * Handles a WOMP WOMP!/JACKPOT! line that is not animated (item disabled,
+	 * unknown to the catalog, or coinflip effects turned off): it still updates
+	 * the local history and the Dragon Profit Tracker. Non-coin lines are only
+	 * forwarded to the dragon tracker (e.g. {@code YOUNG DRAGON DOWN!}).
+	 */
+	static void recordUnanimatedMessage(String plain, Component original, String resolvedItem) {
+		DragonProfitTracker.onChatCoinMessage(plain, original);
+		boolean win;
+		String marker;
+		if (matches(plain, WIN_MARKER)) {
+			win = true;
+			marker = WIN_MARKER;
+		} else if (matches(plain, LOSS_MARKER)) {
+			win = false;
+			marker = LOSS_MARKER;
+		} else {
+			return;
+		}
+		String item = resolvedItem != null ? resolvedItem : extractItemName(plain, marker, original);
+		recordHistoryOnly(win, item, original);
+	}
+
+	private static void recordHistoryOnly(boolean win, String item, Component original) {
+		if (item == null || item.isEmpty()) return;
+		String base = baseName(item);
+		if (base == null || base.isEmpty()) base = item;
+		ChatFormatting color = rarityColor(item, original);
+		CoinHistory.record(win, base, Rarity.argb(color, 1f));
 	}
 
 	/**

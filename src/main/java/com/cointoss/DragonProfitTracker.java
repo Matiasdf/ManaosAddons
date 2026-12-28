@@ -41,11 +41,15 @@ public final class DragonProfitTracker {
 	private static final Pattern LEVEL_PREFIX = Pattern.compile("(?i)^\\[\\s*lvl\\s*\\d+\\s*\\]\\s*");
 	private static final Pattern QUANTITY_SUFFIX = Pattern.compile("(?i)\\s*x\\d{1,4}\\s*[.!]*$");
 	private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+	private static final Pattern DRAGON_DOWN = Pattern.compile(
+			"^(?:[A-Za-z]+\\s+)+DRAGON\\s+DOWN!?$", Pattern.CASE_INSENSITIVE);
 
 	public enum Scope { SESSION, TOTAL }
 
 	private static final Map<String, Entry> TOTAL = new LinkedHashMap<>();
 	private static final Map<String, Entry> SESSION = new LinkedHashMap<>();
+	private static int totalDragonsDown;
+	private static int sessionDragonsDown;
 	private static List<Entry> totalCache;
 	private static List<Entry> sessionCache;
 	private static Path file;
@@ -118,6 +122,10 @@ public final class DragonProfitTracker {
 	public static void onChatCoinMessage(String plain, Component original) {
 		try {
 			if (plain == null || plain.isEmpty()) return;
+			if (isDragonDownMessage(plain)) {
+				recordDragonDown();
+				return;
+			}
 			boolean dropped;
 			String marker;
 			if (matchesMarker(plain, "JACKPOT!")) {
@@ -153,6 +161,34 @@ public final class DragonProfitTracker {
 			recordCountInternal(result.win(), canonical, 1, argb);
 		} catch (Throwable ignored) {
 		}
+	}
+
+	/** True for chat lines such as {@code YOUNG DRAGON DOWN!}. */
+	public static boolean isDragonDownMessage(String plain) {
+		if (plain == null) return false;
+		String s = FORMATTING_CODE.matcher(plain).replaceAll("")
+				.replace('\u00A0', ' ')
+				.replaceAll("[\\p{Cntrl}&&[^\\r\\n\\t]]", "")
+				.trim();
+		if (s.isEmpty()) return false;
+		return DRAGON_DOWN.matcher(s).matches();
+	}
+
+	/** Adds +1 to the dragon-down counter in session and total history. */
+	public static synchronized void recordDragonDown() {
+		sessionDragonsDown++;
+		totalDragonsDown++;
+		save();
+	}
+
+	/** Dragon-down count for the active scope. */
+	public static synchronized int dragonsDown() {
+		return dragonsDown(activeScope());
+	}
+
+	/** Dragon-down count for the requested scope. */
+	public static synchronized int dragonsDown(Scope scope) {
+		return scope == Scope.SESSION ? sessionDragonsDown : totalDragonsDown;
 	}
 
 	/** Adds one chat event directly (also useful for tests). */
@@ -289,10 +325,12 @@ public final class DragonProfitTracker {
 	public static synchronized void clear(Scope scope) {
 		if (scope == Scope.SESSION) {
 			SESSION.clear();
+			sessionDragonsDown = 0;
 			sessionCache = null;
 			return;
 		}
 		TOTAL.clear();
+		totalDragonsDown = 0;
 		totalCache = null;
 		save();
 	}
@@ -300,6 +338,8 @@ public final class DragonProfitTracker {
 	static void clearForTests() {
 		SESSION.clear();
 		TOTAL.clear();
+		sessionDragonsDown = 0;
+		totalDragonsDown = 0;
 		sessionCache = null;
 		totalCache = null;
 	}
@@ -331,10 +371,17 @@ public final class DragonProfitTracker {
 	private static void load() {
 		try {
 			TOTAL.clear();
+			totalDragonsDown = 0;
 			totalCache = null;
 			for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
 				String t = line.trim();
-				if (t.isEmpty() || t.startsWith("#")) continue;
+				if (t.isEmpty()) continue;
+				if (t.startsWith("#dragons")) {
+					String[] meta = t.split("\\t", -1);
+					if (meta.length >= 2) totalDragonsDown = parseInt(meta[1]);
+					continue;
+				}
+				if (t.startsWith("#")) continue;
 				String[] parts = t.split("\\t", -1);
 				if (parts.length < 3) continue;
 				String name = cleanDisplayName(parts[0]);
@@ -362,6 +409,7 @@ public final class DragonProfitTracker {
 		Path tmp = null;
 		try {
 			StringBuilder out = new StringBuilder("# Manaos Addons / Dragon Profit Tracker (local)\n");
+			out.append("#dragons\t").append(totalDragonsDown).append('\n');
 			for (Entry e : TOTAL.values()) {
 				out.append(e.name()).append('\t').append(e.dropped()).append('\t')
 						.append(e.deleted()).append('\t')

@@ -184,6 +184,9 @@ public final class I18n {
 				: tr("Se borrará el historial total de drops de dragón.", "The total dragon drop history will be deleted.");
 	}
 	public static String dragonNoEntries() { return tr("Sin drops de dragón todavía", "No dragon drops yet"); }
+	public static String dragonDowns(int count) {
+		return tr("Dragones: " + count, "Dragons: " + count);
+	}
 	public static String dragonMore(int count) {
 		return tr("+" + count + " más...", "+" + count + " more...");
 	}

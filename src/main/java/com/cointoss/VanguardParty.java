@@ -45,6 +45,7 @@ import net.minecraft.world.scores.Scoreboard;
 public final class VanguardParty {
 	private static final long WINDOW_MS = 50_000L;
 	private static final long INVITE_DELAY_MS = 1000L;
+	private static final long INVITE_COOLDOWN_MS = 2000L;
 	private static final long DETECT_DEBOUNCE_MS = 1000L;
 	private static final long SUMMON_SUPPRESS_MS = 60_000L;
 	private static final long SCOREBOARD_CHECK_MS = 1500L;
@@ -95,6 +96,7 @@ public final class VanguardParty {
 	private static volatile long lastAnnounceMs = 0L;
 	private static volatile long pendingMineshaftUntilMs = 0L;
 	private static volatile long summonSuppressUntilMs = 0L;
+	private static volatile long lastInviteSentMs = 0L;
 	private static int invitesSent = 0;
 
 	private VanguardParty() {}
@@ -192,6 +194,7 @@ public final class VanguardParty {
 			PENDING.clear();
 			INVITED.clear();
 			invitesSent = 0;
+			lastInviteSentMs = 0L;
 		}
 	}
 
@@ -313,6 +316,7 @@ public final class VanguardParty {
 		synchronized (VanguardParty.class) {
 			windowEndMs = now + WINDOW_MS;
 			invitesSent = 0;
+			lastInviteSentMs = 0L;
 			PENDING.clear();
 			INVITED.clear();
 		}
@@ -414,31 +418,36 @@ public final class VanguardParty {
 		return s.startsWith("guild >") || s.startsWith("guild>");
 	}
 
+	/** True while the 2-second cooldown after sending an invite is still active. */
+	static boolean isInviteCooldownActive(long now, long lastInviteAt) {
+		return lastInviteAt > 0L && now - lastInviteAt < INVITE_COOLDOWN_MS;
+	}
+
 	private static void tick(Minecraft client) {
 		long now = System.currentTimeMillis();
 		processPendingMineshaft(client, now);
 
-		List<String> ready = null;
+		String ready = null;
 		int limit = maxInvites();
 		synchronized (VanguardParty.class) {
 			if (PENDING.isEmpty()) return;
+			if (isInviteCooldownActive(now, lastInviteSentMs)) return;
 			Iterator<PendingInvite> it = PENDING.iterator();
 			while (it.hasNext()) {
 				PendingInvite invite = it.next();
 				if (now < invite.sendAt()) continue;
 				it.remove();
 				if (invitesSent >= limit) continue;
-				if (ready == null) ready = new ArrayList<>();
-				ready.add(invite.name());
+				ready = invite.name();
 				invitesSent++;
+				lastInviteSentMs = now;
+				break; // one invite per 2-second cooldown window
 			}
 		}
 		if (ready == null) return;
 		Minecraft mc = Minecraft.getInstance();
 		if (mc == null || mc.getConnection() == null) return;
-		for (String name : ready) {
-			mc.getConnection().sendCommand("p " + name);
-		}
+		mc.getConnection().sendCommand("p " + ready);
 	}
 
 	/**
