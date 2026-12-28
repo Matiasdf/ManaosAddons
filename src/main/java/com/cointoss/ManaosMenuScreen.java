@@ -74,7 +74,7 @@ public final class ManaosMenuScreen extends Screen {
 	/** Width used by settings rows: content minus the scrollbar lane. */
 	private static final int ROW_W = CONTENT_W - SCROLLBAR_W - SCROLLBAR_GAP; // 452
 	private static final int SIDEBAR_SLOT_H = 24;
-	private static final int SIDEBAR_SLOT_COUNT = 9; // 6 tabs + Dragon Profit Tracker (below HUD) + Info + Idioma
+	private static final int SIDEBAR_SLOT_COUNT = 14; // 6 tabs + Dragon Profit Tracker + 5 reserved slots + Info + Idioma
 	private static final int LINE_STEP = 11;
 	private static final int KIND_NONE = 0;
 	private static final int KIND_CONFIG = 1;
@@ -847,12 +847,13 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, tabBaseY + 4 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabRagnarock(), tab == 4, 118);
 		drawTab(graphics, x + 8, tabBaseY + 5 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabHud(), tab == 9, 119);
 		drawTab(graphics, x + 8, tabBaseY + 6 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabDragonProfit(), tab == 10, 101);
-		drawTab(graphics, x + 8, tabBaseY + 7 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
-		drawTab(graphics, x + 8, tabBaseY + 8 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
+		// Slots 7..11 are intentionally left empty: space reserved for ~5 future buttons.
+		drawTab(graphics, x + 8, tabBaseY + 12 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
+		drawTab(graphics, x + 8, tabBaseY + 13 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
 		graphics.disableScissor();
 		clipClicks(sideClickStart, x + 1, sidebarTop, x + SIDEBAR_W - 1, sidebarBottom);
 		drawScrollbar(graphics, sidebarBar);
-		Paint.text(graphics, this.font, "v1.1.8", x + 12, y + MENU_H - 12, MUTED, false, 0);
+		Paint.text(graphics, this.font, "v1.1.9", x + 12, y + MENU_H - 12, MUTED, false, 0);
 
 		// Header/content area
 		int cx = x + SIDEBAR_W + PAD;
@@ -883,7 +884,9 @@ public final class ManaosMenuScreen extends Screen {
 			};
 			graphics.disableScissor();
 			clipClicks(clickStart, cx - 2, rowY, cx + cw + 2, contentBottom);
-			int contentH = endY - rowY;
+			// endY includes the scroll offset (scrolledY), so subtract the scrolled start instead of
+			// the unscrolled rowY; otherwise maxScroll shrinks as you scroll down and bounces back.
+			int contentH = endY - scrolledY;
 			int viewportH = contentBottom - rowY;
 			int maxScroll = Math.max(0, contentH - viewportH);
 			lastConfigMaxScroll = maxScroll;

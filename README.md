@@ -18,7 +18,7 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 ## Installation
 
 1. Install Fabric for your Minecraft version (26.2 or 26.3) from the launcher.
-2. Copy `ManaosAddons-1.1.8.jar` and the matching Fabric API jar into `%APPDATA%\.minecraft\mods`.
+2. Copy `ManaosAddons-1.1.9.jar` and the matching Fabric API jar into `%APPDATA%\.minecraft\mods`.
 3. Launch the game with the Fabric 26.2 or 26.3 profile.
 
 ## Features
@@ -33,7 +33,7 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 - Selectable drops screen: choose which 50/50 items trigger the animation (saved across restarts), with a search box to find any drop and toggle it.
 - Optional party/guild announce (`/pc`, and `/gc` 1 second after `/pc` when both are enabled). Ender Dragon announcements and result messages keep their rarity (`EPIC` / `LEGENDARY`).
 - Mineshaft / Vanguard helper (Mineshaft tab): detects Vanguard mineshaft entry lines, checks the sidebar scoreboard for the Mineshaft lobby (optional confirmation, not required), sends the guild notice once with a 15-second duplicate cooldown, and during the next 50 seconds automatically party-invites players who write **exactly** `!inv` in Guild chat (1 second after the message), up to a configurable 1, 2 or 3 people. The bridge bot name is configurable (default `Kalihmortime`). If a party join, another miner's mineshaft entry in the last 30 chat lines/30 seconds (own name ignored), or a `Party Leader, [rank] user, summoned you to their server.` message in the previous minute was seen, the mechanic is skipped; queued invitations are cleared on disconnect. A movable/resizable 30-second cooldown HUD starts after the `[rank] (user) entered Glacite Mineshafts` chat line.
-- Ragnarock HUD: detects the action bar (and chat copies) `CASTING IN 3s/2s/1s` followed by the wolf howl sound, with three mutually exclusive casting countdown modes: start from `CASTING IN 3s` (single smooth 3s countdown), start from `CASTING IN 1s` (1s millisecond countdown), or reset a 1s countdown on every second (re-anchored by the lever-click sound, with lever-click fallback if the action bar is hidden). The movable damage/cooldown HUD shows the casting countdown, fixed 10s damage countdown and 20s cooldown countdown, and shows `CANCELLED` when the server reports `Ragnarock was cancelled due to taking damage!`. A separate big movable cast text has configurable text, duration (supports milliseconds) and size. Both can be dragged independently and resized with the mouse wheel or `+`/`-`. Includes a Ragnarock volume slider, a selector with Minecraft sounds (`block.amethyst.break1`, `sounds.note.bell`, `sounds.note.bit`, `sounds.note.harp`, `sounds.note.iron_xylophone`, `entity.wolf.hurt1`, `entity.cat.meow3`, `entity.cat.meow4`, `block.bell.bell_use01`), a Play button, and an option to mute the default wolf howl.
+- Ragnarock HUD: detects the action bar (and chat copies) `CASTING IN 3s/2s/1s` followed by the wolf howl sound, with three mutually exclusive casting countdown modes: start from `CASTING IN 3s` (shows whole seconds `3`, `2` and then tenths from `1`: `1`, `0.9`, `0.8`, ...), start from `CASTING IN 1s` (1s millisecond countdown), or reset a 1s countdown on every second while keeping the server number (`3`, `2`, `1`) ticking down with tenths (re-anchored by the lever-click sound, with lever-click fallback if the action bar is hidden). The movable damage/cooldown HUD shows the casting countdown, fixed 10s damage countdown and 20s cooldown countdown, and shows `CANCELLED` when the server reports `Ragnarock was cancelled due to taking damage!`. A separate big movable cast text has configurable text, duration (supports milliseconds) and size. Both can be dragged independently and resized with the mouse wheel or `+`/`-`. Includes a Ragnarock volume slider, a selector with Minecraft sounds (`block.amethyst.break1`, `sounds.note.bell`, `sounds.note.bit`, `sounds.note.harp`, `sounds.note.iron_xylophone`, `entity.wolf.hurt1`, `entity.cat.meow3`, `entity.cat.meow4`, `block.bell.bell_use01`, `sounds.random.successful_hit`, `entity.endermen.hit1`, `entity.enderdragon.hit1`, `item.trident.ground_impact1`, `item.trident.thunder1`, `item.trident.return1`, `block.end_portal.eyeplace1`, `land_death`), a Play button, and an option to mute the default wolf howl.
 - Curated drops catalog with Slayer fragments (`Revenant`, `Tarantula`, `Sven`, `Voidgloom`, `Inferno`), `Kuudra/Nether` drops and the End category, and no external price list.
 - Boop notifier: shows the `boop.png` image with a pink `Boop!` caption when someone boops you, and plays its own local boop sound.
 - Hud tab: optional held item in F5 (third person), drawn as in first person, using Minecraft's own first-person hand/item renderer.
@@ -129,7 +129,7 @@ You need **JDK 25 or higher** (the build targets Java 25).
 gradlew.bat build
 ```
 
-The jar is generated at `build/libs/ManaosAddons-1.1.8.jar`.
+The jar is generated at `build/libs/ManaosAddons-1.1.9.jar`.
 
 For an automatic preview (launches the client, enters a world, and simulates a
 3-result burst every 20 seconds, without sending anything to the server):

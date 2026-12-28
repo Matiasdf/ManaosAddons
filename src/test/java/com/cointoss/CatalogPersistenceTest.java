@@ -384,13 +384,18 @@ public final class CatalogPersistenceTest {
 		assertEq("Ragnarock custom wolf sound id", true, RagnarockHud.isWolfSoundId("hypixel:ragnarock_cast"));
 		assertEq("Ragnarock non-wolf sound id", false, RagnarockHud.isWolfSoundId("minecraft:entity.cow.ambient"));
 
-		assertEq("Ragnarock selectable sounds count", 9, RagnarockSound.values().length);
+		assertEq("Ragnarock selectable sounds count", 17, RagnarockSound.values().length);
 		assertEq("Ragnarock unknown sound falls back", "block.amethyst.break1",
 				RagnarockSound.byKey("not.a.sound").key());
 		assertEq("Ragnarock sound cycle next", "sounds.note.bell",
 				RagnarockSound.cycle("block.amethyst.break1", 1).key());
-		assertEq("Ragnarock sound cycle wraps", "block.bell.bell_use01",
+		assertEq("Ragnarock sound cycle wraps", "land_death",
 				RagnarockSound.cycle("block.amethyst.break1", -1).key());
+		for (String newKey : List.of("sounds.random.successful_hit", "entity.endermen.hit1",
+				"entity.enderdragon.hit1", "item.trident.ground_impact1", "item.trident.thunder1",
+				"item.trident.return1", "block.end_portal.eyeplace1", "land_death")) {
+			assertEq("Ragnarock new sound " + newKey, newKey, RagnarockSound.byKey(newKey).key());
+		}
 		for (RagnarockSound sound : RagnarockSound.values()) {
 			assertEq("Ragnarock sound resolves " + sound.key(), sound,
 					RagnarockSound.byKey(sound.key()));
@@ -478,13 +483,18 @@ public final class CatalogPersistenceTest {
 			assertEq("Ragnarock each cooldown starts on actionbar", 21_000L, RagnarockHud.cooldownEndMsForTests());
 			assertEq("Ragnarock each starts a 1s countdown", 1.0, round2(RagnarockHud.castingRemainingAt(1_000L)));
 			assertEq("Ragnarock each counts exact tenths", 0.5, round2(RagnarockHud.castingRemainingAt(1_500L)));
+			assertEq("Ragnarock each shows 3 at start", "Casting: 3.0s", RagnarockHud.castingLineAt(1_000L));
+			assertEq("Ragnarock each ticks down from 3", "Casting: 2.5s", RagnarockHud.castingLineAt(1_500L));
 			RagnarockHud.onActionbarAt("CASTING IN 2s", 2_000L);
 			assertEq("Ragnarock each resets 1s on 2s", 1.0, round2(RagnarockHud.castingRemainingAt(2_000L)));
+			assertEq("Ragnarock each shows 2 on CASTING IN 2s", "Casting: 2.0s", RagnarockHud.castingLineAt(2_000L));
+			assertEq("Ragnarock each ticks down from 2", "Casting: 1.5s", RagnarockHud.castingLineAt(2_500L));
 			RagnarockHud.onChatLineAt("CASTING IN 2s", 2_200L);
 			assertEq("Ragnarock each ignores duplicate chat line", 0.8, round2(RagnarockHud.castingRemainingAt(2_200L)));
 			assertEq("Ragnarock each cooldown not extended", 21_000L, RagnarockHud.cooldownEndMsForTests());
 			RagnarockHud.onChatLineAt("CASTING IN 1s", 3_000L);
 			assertEq("Ragnarock each accepts chat CASTING IN", 1.0, round2(RagnarockHud.castingRemainingAt(3_000L)));
+			assertEq("Ragnarock each shows 1 on CASTING IN 1s", "Casting: 1.0s", RagnarockHud.castingLineAt(3_000L));
 			RagnarockHud.onLeverClickAt(3_500L);
 			assertEq("Ragnarock lever click re-anchors 1s", 1.0, round2(RagnarockHud.castingRemainingAt(3_500L)));
 			assertEq("Ragnarock lever click counts exact tenths", 0.6, round2(RagnarockHud.castingRemainingAt(3_900L)));
@@ -514,7 +524,14 @@ public final class CatalogPersistenceTest {
 			assertEq("Ragnarock first3 no cooldown before 3s", 0L, RagnarockHud.cooldownEndMsForTests());
 			RagnarockHud.onActionbarAt("CASTING IN 3s", 1_000L);
 			assertEq("Ragnarock first3 starts at 3s", 3.0, round2(RagnarockHud.castingRemainingAt(1_000L)));
+			assertEq("Ragnarock first3 shows 3", "Casting: 3s", RagnarockHud.castingLineAt(1_000L));
+			assertEq("Ragnarock first3 keeps 3 for first second", "Casting: 3s", RagnarockHud.castingLineAt(1_500L));
+			assertEq("Ragnarock first3 shows 2", "Casting: 2s", RagnarockHud.castingLineAt(2_000L));
+			assertEq("Ragnarock first3 shows 2 mid-second", "Casting: 2s", RagnarockHud.castingLineAt(2_500L));
 			assertEq("Ragnarock first3 smooth tenths", 1.5, round2(RagnarockHud.castingRemainingAt(2_500L)));
+			assertEq("Ragnarock first3 shows 1 at one second", "Casting: 1s", RagnarockHud.castingLineAt(3_000L));
+			assertEq("Ragnarock first3 shows tenths after 1", "Casting: 0.9s", RagnarockHud.castingLineAt(3_100L));
+			assertEq("Ragnarock first3 shows 0.8", "Casting: 0.8s", RagnarockHud.castingLineAt(3_200L));
 			assertEq("Ragnarock first3 cooldown starts on 3s", 21_000L, RagnarockHud.cooldownEndMsForTests());
 			RagnarockHud.onActionbarAt("CASTING IN 3s", 1_200L);
 			assertEq("Ragnarock first3 ignores duplicate 3s", 2.8, round2(RagnarockHud.castingRemainingAt(1_200L)));
@@ -565,6 +582,11 @@ public final class CatalogPersistenceTest {
 			assertEq("Ragnarock casting tenths", "Casting: 2.9s", I18n.ragCasting(2.9));
 			assertEq("Ragnarock casting rounds tenths", "Casting: 2.9s", I18n.ragCasting(2.89));
 			assertEq("Ragnarock casting zero", "Casting: 0.0s", I18n.ragCasting(0.0));
+			assertEq("Ragnarock first3 whole second", "Casting: 3s", I18n.ragCastingWholeThenTenths(3.0));
+			assertEq("Ragnarock first3 two seconds", "Casting: 2s", I18n.ragCastingWholeThenTenths(2.0));
+			assertEq("Ragnarock first3 one second", "Casting: 1s", I18n.ragCastingWholeThenTenths(1.0));
+			assertEq("Ragnarock first3 tenths", "Casting: 0.9s", I18n.ragCastingWholeThenTenths(0.9));
+			assertEq("Ragnarock first3 tenths 0.8", "Casting: 0.8s", I18n.ragCastingWholeThenTenths(0.8));
 		} finally {
 			Config.language = oldLang;
 		}

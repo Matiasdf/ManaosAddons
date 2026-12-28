@@ -215,6 +215,27 @@ public final class RagnarockHud implements HudElement {
 		return Math.max(0.0, remaining);
 	}
 
+	/**
+	 * Casting line shown in the HUD. The first-3s mode shows whole seconds 3
+	 * and 2 before switching to tenths (1, 0.9, 0.8, ...). Each-second mode
+	 * keeps the server number (3 at CASTING IN 3s, 2 at CASTING IN 2s, ...)
+	 * and ticks it down with tenths every second.
+	 */
+	static String castingLineAt(long now) {
+		double remaining = castingRemainingAt(now);
+		if (remaining <= 0.0) return null;
+		RagnarockCountdownMode mode = RagnarockCountdownMode.parse(Config.ragnarockCountdownMode);
+		if (mode == RagnarockCountdownMode.FIRST_3S) {
+			return I18n.ragCastingWholeThenTenths(remaining);
+		}
+		if (mode == RagnarockCountdownMode.EACH_SECOND) {
+			int number = castingNumber;
+			double shown = Math.max(0.0, (number - 1) + remaining);
+			return I18n.ragCasting(shown);
+		}
+		return I18n.ragCasting(remaining);
+	}
+
 	private static int parseCastingNumber(String plain) {
 		Matcher m = CASTING_NUMBER.matcher(plain == null ? "" : plain);
 		if (!m.find()) return 0;
@@ -527,8 +548,7 @@ public final class RagnarockHud implements HudElement {
 		}
 		String castingLine = null;
 		if (!preview) {
-			double remaining = castingRemainingAt(now);
-			if (remaining > 0.0) castingLine = I18n.ragCasting(remaining);
+			castingLine = castingLineAt(now);
 		}
 		String cancelledLine = null;
 		if (!preview && cancelledUntilMs > now) {
@@ -591,6 +611,8 @@ public final class RagnarockHud implements HudElement {
 		}
 		maxW = Math.max(maxW, font.width(I18n.ragCasting(3.9)));
 		maxW = Math.max(maxW, font.width(I18n.ragCasting(3.0)));
+		maxW = Math.max(maxW, font.width(I18n.ragCastingWholeThenTenths(3.0)));
+		maxW = Math.max(maxW, font.width(I18n.ragCastingWholeThenTenths(0.9)));
 		maxW = Math.max(maxW, font.width(I18n.ragCancelled()));
 		return Math.round(maxW * (float) hudScale() / 2f) + 8;
 	}

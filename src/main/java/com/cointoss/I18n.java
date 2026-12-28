@@ -148,6 +148,23 @@ public final class I18n {
 		return tr("Casting: ", "Casting: ")
 				+ String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0.0, seconds));
 	}
+	/**
+	 * First-3s casting countdown: whole seconds {@code 3}, {@code 2}, then
+	 * tenths from 1 ({@code 1}, {@code 0.9}, {@code 0.8}, ...).
+	 */
+	public static String ragCastingWholeThenTenths(double seconds) {
+		double rem = Math.max(0.0, seconds);
+		if (rem > 1.0) {
+			int whole = (int) Math.ceil(rem - 1e-6);
+			return tr("Casting: ", "Casting: ") + whole + "s";
+		}
+		int tenths = (int) Math.ceil(rem * 10.0 - 1e-6);
+		if (tenths < 0) tenths = 0;
+		String value = (tenths % 10 == 0)
+				? Integer.toString(tenths / 10)
+				: String.format(java.util.Locale.ROOT, "%d.%d", tenths / 10, tenths % 10);
+		return tr("Casting: ", "Casting: ") + value + "s";
+	}
 	public static String ragCancelled() { return "CANCELLED"; }
 
 	// Dragon Profit Tracker
