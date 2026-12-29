@@ -1113,7 +1113,7 @@ public final class CatalogPersistenceTest {
 			assertEq("chat history unaffected by inventory", 1, chatEntries.size());
 			assertEq("chat history keeps deleted count", 1, chatEntries.get(0).deleted());
 
-			// Inventory snapshot baseline ignores existing items, then records positive deltas.
+			// Inventory snapshot only records positive deltas during the short DRAGON DOWN loot window.
 			Config.archfiendHelmetEnabled = false;
 			DragonProfitTracker.clearForTests();
 			Map<String, Integer> colors = Map.of("Aspect of the Dragons", Rarity.argb(ChatFormatting.GOLD, 1f));
@@ -1121,8 +1121,24 @@ public final class CatalogPersistenceTest {
 			assertEq("inventory baseline ignored", 0,
 					DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).size());
 			DragonProfitTracker.processInventoryCounts(Map.of("Aspect of the Dragons", 3), colors);
+			assertEq("inventory gain outside dragon down ignored", 0,
+					DragonProfitTracker.totalDropped(DragonProfitTracker.Scope.TOTAL));
+			assertEq("inventory loot window inactive before dragon down", false,
+					DragonProfitTracker.isDragonLootWindowActiveForTests());
+			DragonProfitTracker.onChatCoinMessage("YOUNG DRAGON DOWN!", Component.literal("YOUNG DRAGON DOWN!"));
+			assertEq("dragon down opens inventory loot window", true,
+					DragonProfitTracker.isDragonLootWindowActiveForTests());
+			DragonProfitTracker.processInventoryCounts(Map.of("Aspect of the Dragons", 5), colors,
+					System.currentTimeMillis(), false);
+			assertEq("inventory gain with container screen open ignored", 0,
+					DragonProfitTracker.totalDropped(DragonProfitTracker.Scope.TOTAL));
+			DragonProfitTracker.processInventoryCounts(Map.of("Aspect of the Dragons", 7), colors);
 			List<DragonProfitTracker.Entry> scanned = DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL);
-			assertEq("inventory scan adds positive delta", 2, scanned.get(0).dropped());
+			assertEq("inventory scan records dragon loot after dragon down", 2, scanned.get(0).dropped());
+			DragonProfitTracker.processInventoryCounts(Map.of("Aspect of the Dragons", 9), colors,
+					System.currentTimeMillis() + 20_000L, true);
+			assertEq("inventory gain after loot window expired ignored", 2,
+					DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).get(0).dropped());
 
 			// Ender Dragon rarity colour resolves Epic/Legendary inventory names.
 			DragonProfitTracker.clearForTests();

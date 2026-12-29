@@ -109,8 +109,13 @@ public final class DragonProfitTracker {
 	private static volatile boolean sleepingEyesArmed;
 
 	// Inventory snapshot tracking (Archfiend Helmet OFF).
+	// Loot is only accepted during a short window right after a DRAGON DOWN
+	// message, so items moved in from the auction, backpacks or ender chest are
+	// never mistaken for dragon drops.
+	private static final long DRAGON_LOOT_WINDOW_MS = 10_000L;
 	private static final Map<String, Integer> INVENTORY_SNAPSHOT = new HashMap<>();
 	private static boolean inventoryBaselineReady;
+	private static long dragonLootWindowUntilMs;
 	private static Object lastInventoryPlayer;
 	private static Object lastInventoryLevel;
 
@@ -270,6 +275,10 @@ public final class DragonProfitTracker {
 		TrackerData data = activeData();
 		data.sessionDragonsDown++;
 		data.totalDragonsDown++;
+		if (!Config.archfiendHelmetEnabled) {
+			dragonLootWindowUntilMs = Math.max(dragonLootWindowUntilMs,
+					System.currentTimeMillis() + DRAGON_LOOT_WINDOW_MS);
+		}
 		boolean typeRecorded = false;
 		if (sleepingEyesArmed) {
 			// A dragon-down line consumes the armed state even if no type can be parsed,
@@ -437,7 +446,8 @@ public final class DragonProfitTracker {
 			Map<String, Integer> counts = new HashMap<>();
 			Map<String, Integer> colors = new HashMap<>();
 			scanInventory(player, counts, colors);
-			processInventoryCounts(counts, colors);
+			boolean noContainerScreen = client.gui == null || client.gui.screen() == null;
+			processInventoryCounts(counts, colors, System.currentTimeMillis(), noContainerScreen);
 		} catch (Throwable ignored) {
 		}
 	}
@@ -466,9 +476,15 @@ public final class DragonProfitTracker {
 	/**
 	 * Compares a new snapshot with the previous one. The first snapshot is
 	 * ignored (initial inventory), and positive deltas are only recorded while
-	 * Archfiend Helmet is OFF.
+	 * Archfiend Helmet is OFF and a recent {@code DRAGON DOWN!} opened the loot
+	 * window.
 	 */
 	static synchronized void processInventoryCounts(Map<String, Integer> counts, Map<String, Integer> colors) {
+		processInventoryCounts(counts, colors, System.currentTimeMillis(), true);
+	}
+
+	static synchronized void processInventoryCounts(Map<String, Integer> counts, Map<String, Integer> colors,
+			long nowMs, boolean screenAllowsPickup) {
 		if (counts == null) counts = Collections.emptyMap();
 		if (colors == null) colors = Collections.emptyMap();
 		if (!inventoryBaselineReady) {
@@ -486,11 +502,16 @@ public final class DragonProfitTracker {
 			int before = INVENTORY_SNAPSHOT.getOrDefault(canonical, 0);
 			if (now > before) gains.put(canonical, now - before);
 		}
+		// Always refresh the snapshot so gains outside the dragon loot window are
+		// discarded instead of being recorded later.
 		INVENTORY_SNAPSHOT.clear();
 		for (Map.Entry<String, Integer> e : counts.entrySet()) {
 			if (e.getValue() != null && e.getValue() > 0) INVENTORY_SNAPSHOT.put(e.getKey(), e.getValue());
 		}
-		if (Config.archfiendHelmetEnabled || gains.isEmpty()) return;
+		if (Config.archfiendHelmetEnabled || gains.isEmpty() || !screenAllowsPickup
+				|| !isDragonLootWindowActive(nowMs)) {
+			return;
+		}
 		for (Map.Entry<String, Integer> gain : gains.entrySet()) {
 			String canonical = gain.getKey();
 			int color = colors.getOrDefault(canonical, Rarity.argb(canonical, 1f));
@@ -498,10 +519,19 @@ public final class DragonProfitTracker {
 		}
 	}
 
+	private static boolean isDragonLootWindowActive(long nowMs) {
+		return dragonLootWindowUntilMs > 0L && nowMs <= dragonLootWindowUntilMs;
+	}
+
+	static synchronized boolean isDragonLootWindowActiveForTests() {
+		return isDragonLootWindowActive(System.currentTimeMillis());
+	}
+
 	/** Resets the inventory baseline (next snapshot is treated as initial inventory). */
 	public static synchronized void resetInventoryBaseline() {
 		INVENTORY_SNAPSHOT.clear();
 		inventoryBaselineReady = false;
+		dragonLootWindowUntilMs = 0L;
 	}
 
 	private static ChatFormatting rarityColorOf(Component component) {

@@ -12,7 +12,7 @@ import javax.imageio.ImageReader;
 import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.stream.ImageInputStream;
 
-import org.joml.Quaternionf;
+import org.joml.Matrix4f;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 
@@ -49,7 +49,7 @@ public final class GummyPolarBear {
 	private static final String DISPLAY_NAME = "Re-heated Gummy Polar Bear";
 	private static final String SKULL_ID = "skyblock_REHEATED_GUMMY_POLAR_BEAR";
 	private static final String MATCH_ID = "REHEATED_GUMMY_POLAR_BEAR";
-	private static final float DISPLAY_HEIGHT = 1.5f;
+	private static final float DISPLAY_HEIGHT = 2.0f;
 	private static final float FORWARD_DISTANCE = 1.5f;
 	private static final int FULL_BRIGHT = 0x00F000F0;
 
@@ -120,7 +120,9 @@ public final class GummyPolarBear {
 			poseStack.pushPose();
 			try {
 				poseStack.translate(center.x - camera.pos.x, center.y - camera.pos.y, center.z - camera.pos.z);
-				poseStack.mulPose(new Quaternionf().rotationY(theta));
+				// Matrix overload exists in both Minecraft 26.2 and 26.3
+				// (26.3 removed the Quaternionf overload of mulPose).
+				poseStack.mulPose(new Matrix4f().rotationY(theta));
 				collector.submitCustomGeometry(poseStack, renderType, (pose, consumer) -> {
 					float hw = width * 0.5f;
 					// Front face (normal +Z), texture upright (v=0 at the top).
