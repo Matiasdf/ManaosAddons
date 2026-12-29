@@ -48,7 +48,7 @@ public final class DragonProfitHud implements HudElement {
 	}
 
 	private record Layout(int width, int height, List<DragonProfitTracker.Entry> rows, int hidden,
-			int dragonsDown, int lineStep) {}
+			int dragonsDown, int lineStep, boolean inventoryMode) {}
 
 	private static String rowLabel(DragonProfitTracker.Entry e) {
 		return "x" + e.total() + " " + e.name();
@@ -61,6 +61,7 @@ public final class DragonProfitHud implements HudElement {
 		int rowCount = Math.min(MAX_ROWS, all.size());
 		List<DragonProfitTracker.Entry> rows = rowCount > 0 ? all.subList(0, rowCount) : List.of();
 		int hidden = Math.max(0, all.size() - rowCount);
+		boolean inventoryMode = DragonProfitTracker.isInventoryMode();
 
 		String title = I18n.titleDragonProfit();
 		String dragonsLabel = I18n.dragonDowns(dragonsDown);
@@ -70,9 +71,13 @@ public final class DragonProfitHud implements HudElement {
 		}
 		for (DragonProfitTracker.Entry e : rows) {
 			int nameW = Math.min(NAME_MAX, font.width(rowLabel(e)));
-			int dropW = font.width("+" + e.dropped());
-			int delW = font.width("-" + e.deleted());
-			innerW = Math.max(innerW, nameW + 12 + dropW + 8 + delW);
+			if (inventoryMode) {
+				innerW = Math.max(innerW, nameW);
+			} else {
+				int dropW = font.width("+" + e.dropped());
+				int delW = font.width("-" + e.deleted());
+				innerW = Math.max(innerW, nameW + 12 + dropW + 8 + delW);
+			}
 		}
 		if (hidden > 0) {
 			innerW = Math.max(innerW, font.width(I18n.dragonMore(hidden)));
@@ -81,7 +86,7 @@ public final class DragonProfitHud implements HudElement {
 		int lineStep = font.lineHeight + 2;
 		int lines = 2 + Math.max(1, rows.size()) + (hidden > 0 ? 1 : 0);
 		int height = PAD * 2 + lines * lineStep;
-		return new Layout(width, height, rows, hidden, dragonsDown, lineStep);
+		return new Layout(width, height, rows, hidden, dragonsDown, lineStep, inventoryMode);
 	}
 
 	@Override
@@ -133,15 +138,18 @@ public final class DragonProfitHud implements HudElement {
 					DIM_COLOR, false, 0);
 		} else {
 			for (DragonProfitTracker.Entry e : l.rows()) {
-				Paint.fittedText(graphics, font, rowLabel(e), PAD, y, NAME_MAX, e.color(), false, 0);
-				String dropText = "+" + e.dropped();
-				String delText = "-" + e.deleted();
-				int delW = font.width(delText);
-				int dropW = font.width(dropText);
-				int dropX = l.width() - PAD - delW - 8 - dropW;
-				int delX = l.width() - PAD - delW;
-				Paint.text(graphics, font, dropText, dropX, y, DROPPED_COLOR, false, 0);
-				Paint.text(graphics, font, delText, delX, y, DELETED_COLOR, false, 0);
+				int labelMax = l.inventoryMode() ? l.width() - PAD * 2 : NAME_MAX;
+				Paint.fittedText(graphics, font, rowLabel(e), PAD, y, labelMax, e.color(), false, 0);
+				if (!l.inventoryMode()) {
+					String dropText = "+" + e.dropped();
+					String delText = "-" + e.deleted();
+					int delW = font.width(delText);
+					int dropW = font.width(dropText);
+					int dropX = l.width() - PAD - delW - 8 - dropW;
+					int delX = l.width() - PAD - delW;
+					Paint.text(graphics, font, dropText, dropX, y, DROPPED_COLOR, false, 0);
+					Paint.text(graphics, font, delText, delX, y, DELETED_COLOR, false, 0);
+				}
 				y += l.lineStep();
 			}
 			if (l.hidden() > 0) {

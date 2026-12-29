@@ -72,6 +72,7 @@ public final class Config {
 
 	// Dragon Profit Tracker tab
 	public static String lastDragonProfitScope = "TOTAL"; // SESSION | TOTAL (menu selector + HUD)
+	public static boolean archfiendHelmetEnabled = true; // ON: chat duplicate/delete tracker; OFF: inventory obtained tracker
 	public static boolean dragonProfitHudEnabled = true;
 	public static double dragonProfitHudScale = 1.0;
 	public static int dragonProfitHudX = -1; // -1 => default centered position
@@ -167,6 +168,7 @@ public final class Config {
 
 			String dragonScope = getString(map, "lastDragonProfitScope", lastDragonProfitScope);
 			lastDragonProfitScope = "SESSION".equalsIgnoreCase(dragonScope) ? "SESSION" : "TOTAL";
+			archfiendHelmetEnabled = getBool(map, "archfiendHelmetEnabled", archfiendHelmetEnabled);
 			dragonProfitHudEnabled = getBool(map, "dragonProfitHudEnabled", dragonProfitHudEnabled);
 			dragonProfitHudScale = clampDouble(getDouble(map, "dragonProfitHudScale", dragonProfitHudScale), 0.4, 4.0);
 			int dx = getInt(map, "dragonProfitHudX", dragonProfitHudX);
@@ -227,6 +229,7 @@ public final class Config {
 					+ "ragnarockMuteDefaultHowl=" + ragnarockMuteDefaultHowl + "\n"
 					+ "ragnarockCountdownMode=" + RagnarockCountdownMode.parse(ragnarockCountdownMode).key() + "\n"
 					+ "lastDragonProfitScope=" + lastDragonProfitScope + "\n"
+					+ "archfiendHelmetEnabled=" + archfiendHelmetEnabled + "\n"
 					+ "dragonProfitHudEnabled=" + dragonProfitHudEnabled + "\n"
 					+ "dragonProfitHudScale=" + dragonProfitHudScale + "\n"
 					+ "dragonProfitHudX=" + dragonProfitHudX + "\n"

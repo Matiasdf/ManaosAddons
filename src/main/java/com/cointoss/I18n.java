@@ -168,6 +168,13 @@ public final class I18n {
 	public static String ragCancelled() { return "CANCELLED"; }
 
 	// Dragon Profit Tracker
+	public static String dragonArchfiendHelmet() { return "Archfiend Helmet"; }
+	public static String dragonArchfiendHelmetDesc() {
+		return tr("ON: duplicados/borrados por chat. OFF: objetos obtenidos en el inventario.",
+				"ON: chat duplicated/deleted drops. OFF: items obtained in inventory.");
+	}
+	public static String dragonTypesNone() { return tr("Sin dragones invocados todavía", "No summoned dragons yet"); }
+	public static String dragonTypesLabel() { return tr("Dragones invocados: ", "Dragons summoned: "); }
 	public static String dragonHudEnabled() { return tr("HUD en pantalla", "On-screen HUD"); }
 	public static String dragonHudEnabledDesc() {
 		return tr("Muestra el Dragon Profit Tracker como HUD movible y redimensionable",

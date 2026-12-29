@@ -689,6 +689,11 @@ public final class ManaosMenuScreen extends Screen {
 			case 7 -> { draggingBoopVolume = true; setBoopVolumeFromMouse(mouseX); }
 			case 6 -> { Config.boopEnabled = !Config.boopEnabled; Config.save(); }
 			case 350 -> { Config.hudShowHeldItemThirdPerson = !Config.hudShowHeldItemThirdPerson; Config.save(); }
+			case 368 -> {
+				Config.archfiendHelmetEnabled = !Config.archfiendHelmetEnabled;
+				DragonProfitTracker.resetInventoryBaseline();
+				Config.save();
+			}
 			case 361 -> { Config.dragonProfitHudEnabled = !Config.dragonProfitHudEnabled; Config.save(); }
 			case 362 -> {
 				saveMenuState();
@@ -1023,6 +1028,8 @@ public final class ManaosMenuScreen extends Screen {
 	/** Dragon Profit Tracker tab: HUD controls, scope selector and dragon drop history. */
 	private int drawDragonProfitTab(GuiGraphicsExtractor g, int x, int y, int w) {
 		int rowY = y;
+		rowY = drawToggleRow(g, x, rowY, w, I18n.dragonArchfiendHelmet(), I18n.dragonArchfiendHelmetDesc(),
+				Config.archfiendHelmetEnabled, 368);
 		rowY = drawToggleRow(g, x, rowY, w, I18n.dragonHudEnabled(), I18n.dragonHudEnabledDesc(),
 				Config.dragonProfitHudEnabled, 361);
 		int hudBtnW = Math.max(120, Math.min(w - 4, this.font.width(I18n.dragonDragHud()) + 24));
@@ -1043,7 +1050,14 @@ public final class ManaosMenuScreen extends Screen {
 		Paint.fittedText(g, this.font, I18n.dragonDowns(DragonProfitTracker.dragonsDown(scope)), x, rowY,
 				Math.max(10, w), 0xFFD9B3FF, false, 0);
 		rowY += 14;
+		String types = DragonProfitTracker.formatDragonTypes(scope);
+		String typesLine = types.isEmpty() ? I18n.dragonTypesNone() : I18n.dragonTypesLabel() + types;
+		List<String> typeLines = wrapText(this.font, typesLine, Math.max(20, w));
+		int typesColor = types.isEmpty() ? MUTED : 0xFFD9B3FF;
+		rowY = drawWrappedLines(g, this.font, typeLines, x, rowY, typesColor);
+		rowY += 4;
 
+		boolean inventoryMode = DragonProfitTracker.isInventoryMode();
 		List<DragonProfitTracker.Entry> entries = DragonProfitTracker.list(scope);
 		if (entries.isEmpty()) {
 			drawRound(g, x, rowY, w, 28, PANEL_SOFT);
@@ -1053,6 +1067,15 @@ public final class ManaosMenuScreen extends Screen {
 			rowY += 32;
 		} else {
 			for (DragonProfitTracker.Entry e : entries) {
+				if (inventoryMode) {
+					int rowH = 22;
+					drawRound(g, x, rowY, w, rowH, PANEL);
+					drawOutline(g, x, rowY, w, rowH, 0xFF2A2D31);
+					Paint.fittedText(g, this.font, "x" + e.total() + " " + e.name(), x + 8, rowY + 7,
+							Math.max(40, w - 16), e.color(), false, 0);
+					rowY += rowH + 4;
+					continue;
+				}
 				int rowH = 30;
 				drawRound(g, x, rowY, w, rowH, PANEL);
 				drawOutline(g, x, rowY, w, rowH, 0xFF2A2D31);

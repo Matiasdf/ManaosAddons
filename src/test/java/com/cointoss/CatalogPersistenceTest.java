@@ -39,6 +39,7 @@ public final class CatalogPersistenceTest {
 		testNewFeatureRules();
 		testHistoryFavoritesAtomicAndCorruption();
 		testDragonProfitTracker();
+		testDragonInventoryModeAndGummyBear();
 		testCrossVersionRenderCompat();
 		testConfigRoundTrip();
 
@@ -1069,6 +1070,150 @@ public final class CatalogPersistenceTest {
 	}
 
 	@SuppressWarnings("unchecked")
+	private static void testDragonInventoryModeAndGummyBear() throws Exception {
+		boolean oldHelmet = Config.archfiendHelmetEnabled;
+		String oldScope = Config.lastDragonProfitScope;
+		try {
+			Config.lastDragonProfitScope = "TOTAL";
+			Config.archfiendHelmetEnabled = true;
+			DragonProfitTracker.clearForTests();
+
+			// Chat mode (Archfiend ON) records duplicated/deleted independently.
+			String jackpot = "JACKPOT! You just DOUBLED a Aspect of the Dragons!";
+			DragonProfitTracker.onChatCoinMessage(jackpot, Component.literal(jackpot));
+			assertEq("archfiend ON chat drop", 1, DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).size());
+
+			Config.archfiendHelmetEnabled = false;
+			DragonProfitTracker.clearForTests();
+			DragonProfitTracker.recordInventoryItem("Aspect of the Dragons", 2, ChatFormatting.GOLD);
+			List<DragonProfitTracker.Entry> inv = DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL);
+			assertEq("inventory mode entry added", 1, inv.size());
+			assertEq("inventory mode obtained count", 2, inv.get(0).dropped());
+			assertEq("inventory mode no deleted count", 0, inv.get(0).deleted());
+			assertEq("inventory mode total obtained", 2, DragonProfitTracker.totalDropped(DragonProfitTracker.Scope.TOTAL));
+
+			// Inventory mode ignores JACKPOT/WOMP chat lines.
+			DragonProfitTracker.onChatCoinMessage(jackpot, Component.literal(jackpot));
+			assertEq("inventory mode ignores chat jackpot", 2,
+					DragonProfitTracker.totalDropped(DragonProfitTracker.Scope.TOTAL));
+
+			// Saving and reloading keeps chat and inventory histories separate.
+			Config.archfiendHelmetEnabled = true;
+			DragonProfitTracker.clearForTests();
+			DragonProfitTracker.recordChat(false, "Dragon Horn");
+			assertEq("chat history count", 1, DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).size());
+			Config.archfiendHelmetEnabled = false;
+			assertEq("inventory history independent from chat", 0,
+					DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).size());
+			DragonProfitTracker.recordInventoryItem("Dragon Claw", 1, ChatFormatting.BLUE);
+			assertEq("inventory history added after toggle", 1,
+					DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).size());
+			Config.archfiendHelmetEnabled = true;
+			List<DragonProfitTracker.Entry> chatEntries = DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL);
+			assertEq("chat history unaffected by inventory", 1, chatEntries.size());
+			assertEq("chat history keeps deleted count", 1, chatEntries.get(0).deleted());
+
+			// Inventory snapshot baseline ignores existing items, then records positive deltas.
+			Config.archfiendHelmetEnabled = false;
+			DragonProfitTracker.clearForTests();
+			Map<String, Integer> colors = Map.of("Aspect of the Dragons", Rarity.argb(ChatFormatting.GOLD, 1f));
+			DragonProfitTracker.processInventoryCounts(Map.of("Aspect of the Dragons", 1), colors);
+			assertEq("inventory baseline ignored", 0,
+					DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL).size());
+			DragonProfitTracker.processInventoryCounts(Map.of("Aspect of the Dragons", 3), colors);
+			List<DragonProfitTracker.Entry> scanned = DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL);
+			assertEq("inventory scan adds positive delta", 2, scanned.get(0).dropped());
+
+			// Ender Dragon rarity colour resolves Epic/Legendary inventory names.
+			DragonProfitTracker.clearForTests();
+			DragonProfitTracker.recordInventoryItem("Ender Dragon", 1, Rarity.argb(ChatFormatting.GOLD, 1f));
+			DragonProfitTracker.recordInventoryItem("Ender Dragon", 1, Rarity.argb(ChatFormatting.DARK_PURPLE, 1f));
+			List<DragonProfitTracker.Entry> pets = DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL);
+			boolean hasLegendary = false;
+			boolean hasEpic = false;
+			for (DragonProfitTracker.Entry e : pets) {
+				if ("Legendary Ender Dragon".equals(e.name())) hasLegendary = e.color() == Rarity.argb(ChatFormatting.GOLD, 1f);
+				if ("Epic Ender Dragon".equals(e.name())) hasEpic = e.color() == Rarity.argb(ChatFormatting.DARK_PURPLE, 1f);
+			}
+			assertEq("inventory legendary ender dragon colour", true, hasLegendary);
+			assertEq("inventory epic ender dragon colour", true, hasEpic);
+
+			// Unwrapped enchanted books count as dragon drops in inventory too.
+			DragonProfitTracker.recordInventoryItem("Enchanted Book (Power VII)", 1, ChatFormatting.DARK_PURPLE);
+			boolean hasPower = false;
+			for (DragonProfitTracker.Entry e : DragonProfitTracker.list(DragonProfitTracker.Scope.TOTAL)) {
+				if ("Power VII".equals(e.name())) hasPower = true;
+			}
+			assertEq("inventory enchanted book unwrapped", true, hasPower);
+
+			// Sleeping Eyes exact message arms the next dragon-down type counter.
+			Config.archfiendHelmetEnabled = true;
+			DragonProfitTracker.clearForTests();
+			DragonProfitTracker.onChatCoinMessage("YOUNG DRAGON DOWN!", Component.literal("YOUNG DRAGON DOWN!"));
+			assertEq("dragon down without sleeping eyes counts generic", 1,
+					DragonProfitTracker.dragonsDown(DragonProfitTracker.Scope.TOTAL));
+			assertEq("dragon down without sleeping eyes has no type", "",
+					DragonProfitTracker.formatDragonTypes(DragonProfitTracker.Scope.TOTAL));
+
+			DragonProfitTracker.onChatCoinMessage(
+					DragonProfitTracker.SLEEPING_EYES_MESSAGE,
+					Component.literal(DragonProfitTracker.SLEEPING_EYES_MESSAGE));
+			assertEq("sleeping eyes arms counter", true, DragonProfitTracker.isSleepingEyesArmedForTests());
+			DragonProfitTracker.onChatCoinMessage("§e§lSUPERIOR DRAGON DOWN!", Component.literal("SUPERIOR DRAGON DOWN!"));
+			assertEq("sleeping eyes type counted", "Superior: 1",
+					DragonProfitTracker.formatDragonTypes(DragonProfitTracker.Scope.TOTAL));
+			assertEq("sleeping eyes disarmed after use", false, DragonProfitTracker.isSleepingEyesArmedForTests());
+			DragonProfitTracker.onChatCoinMessage("STRONG DRAGON DOWN!", Component.literal("STRONG DRAGON DOWN!"));
+			assertEq("second dragon down without eyes not typed", "Superior: 1",
+					DragonProfitTracker.formatDragonTypes(DragonProfitTracker.Scope.TOTAL));
+
+			// Exact requirement: only the exact sentence arms it.
+			DragonProfitTracker.onChatCoinMessage(
+					"Your Sleeping Eyes have been awoken by the magic of the Dragon.",
+					Component.literal("Your Sleeping Eyes have been awoken by the magic of the Dragon."));
+			assertEq("partial sleeping eyes message not armed", false,
+					DragonProfitTracker.isSleepingEyesArmedForTests());
+
+			// Type counters are persisted in the tracker file.
+			Field chatField = DragonProfitTracker.class.getDeclaredField("CHAT");
+			chatField.setAccessible(true);
+			Object chatData = chatField.get(null);
+			Field fileField = chatData.getClass().getDeclaredField("file");
+			fileField.setAccessible(true);
+			Path oldFile = (Path) fileField.get(chatData);
+			Path tmp = Files.createTempFile("manaos-dragon-types", ".txt");
+			try {
+				fileField.set(chatData, tmp);
+				DragonProfitTracker.clearForTests();
+				DragonProfitTracker.onChatCoinMessage(
+						DragonProfitTracker.SLEEPING_EYES_MESSAGE,
+						Component.literal(DragonProfitTracker.SLEEPING_EYES_MESSAGE));
+				DragonProfitTracker.onChatCoinMessage("SUPERIOR DRAGON DOWN!", Component.literal("SUPERIOR DRAGON DOWN!"));
+				String saved = Files.readString(tmp, StandardCharsets.UTF_8);
+				assertEq("dragon type persisted", true, saved.contains("#type\tSuperior\t1"));
+			} finally {
+				fileField.set(chatData, oldFile);
+				try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
+			}
+
+			// Gummy Polar Bear GIF and item matching.
+			assertEq("gummy gif width", 240, GummyPolarBear.decodedWidthForTests());
+			assertEq("gummy gif height", 426, GummyPolarBear.decodedHeightForTests());
+			assertEq("gummy gif frames", 69, GummyPolarBear.decodedFrameCountForTests());
+			assertEq("gummy item name matches", true, GummyPolarBear.isGummyPolarBearName("Re-heated Gummy Polar Bear"));
+			assertEq("gummy item colored name matches", true,
+					GummyPolarBear.isGummyPolarBearName("§dRe-heated Gummy Polar Bear"));
+			assertEq("gummy skull id matches", true,
+					GummyPolarBear.isGummyPolarBearName("skyblock_REHEATED_GUMMY_POLAR_BEAR"));
+			assertEq("non-gummy item does not match", false,
+					GummyPolarBear.isGummyPolarBearName("Gummy Bear"));
+		} finally {
+			Config.archfiendHelmetEnabled = oldHelmet;
+			Config.lastDragonProfitScope = oldScope;
+			DragonProfitTracker.clearForTests();
+		}
+	}
+
 	private static void testConfigRoundTrip() throws Exception {
 		Field fileField = Config.class.getDeclaredField("file");
 		fileField.setAccessible(true);
@@ -1096,6 +1241,7 @@ public final class CatalogPersistenceTest {
 		double oldMineshaftScale = Config.mineshaftHudScale;
 		int oldMineshaftX = Config.mineshaftHudX, oldMineshaftY = Config.mineshaftHudY;
 		boolean oldDragonHud = Config.dragonProfitHudEnabled;
+		boolean oldArchfiendHelmet = Config.archfiendHelmetEnabled;
 		String oldDragonScope = Config.lastDragonProfitScope;
 		double oldDragonScale = Config.dragonProfitHudScale;
 		int oldDragonX = Config.dragonProfitHudX, oldDragonY = Config.dragonProfitHudY;
@@ -1149,6 +1295,7 @@ public final class CatalogPersistenceTest {
 			Config.mineshaftHudY = 88;
 			Config.ragnarockCountdownMode = RagnarockCountdownMode.ONE_SECOND.key();
 			Config.lastDragonProfitScope = "SESSION";
+			Config.archfiendHelmetEnabled = false;
 			Config.dragonProfitHudEnabled = false;
 			Config.dragonProfitHudScale = 1.5;
 			Config.dragonProfitHudX = 111;
@@ -1189,6 +1336,7 @@ public final class CatalogPersistenceTest {
 			assertEq("saved has ragnarock countdown mode", true, saved.contains("ragnarockCountdownMode=one"));
 			assertEq("saved has dragon profit settings", true,
 					saved.contains("lastDragonProfitScope=SESSION")
+							&& saved.contains("archfiendHelmetEnabled=false")
 							&& saved.contains("dragonProfitHudEnabled=false")
 							&& saved.contains("dragonProfitHudScale=1.5")
 							&& saved.contains("dragonProfitHudX=111")
@@ -1235,6 +1383,7 @@ public final class CatalogPersistenceTest {
 			Config.mineshaftHudY = -1;
 			Config.ragnarockCountdownMode = RagnarockCountdownMode.DEFAULT_KEY;
 			Config.lastDragonProfitScope = "TOTAL";
+			Config.archfiendHelmetEnabled = true;
 			Config.dragonProfitHudEnabled = true;
 			Config.dragonProfitHudScale = 1.0;
 			Config.dragonProfitHudX = -1;
@@ -1288,6 +1437,7 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded bridge bot", "GuildBridge", Config.bridgeBotName);
 			assertEq("loaded ragnarock countdown mode", "one", Config.ragnarockCountdownMode);
 			assertEq("loaded dragon scope", "SESSION", Config.lastDragonProfitScope);
+			assertEq("loaded archfiend helmet mode", false, Config.archfiendHelmetEnabled);
 			assertEq("loaded dragon hud", false, Config.dragonProfitHudEnabled);
 			assertEq("loaded dragon hud scale", 1.5, Config.dragonProfitHudScale);
 			assertEq("loaded dragon hud x", 111, Config.dragonProfitHudX);
@@ -1341,6 +1491,7 @@ public final class CatalogPersistenceTest {
 			Config.mineshaftHudY = oldMineshaftY;
 			Config.ragnarockCountdownMode = oldRagMode;
 			Config.lastDragonProfitScope = oldDragonScope;
+			Config.archfiendHelmetEnabled = oldArchfiendHelmet;
 			Config.dragonProfitHudEnabled = oldDragonHud;
 			Config.dragonProfitHudScale = oldDragonScale;
 			Config.dragonProfitHudX = oldDragonX;
