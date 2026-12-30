@@ -3,9 +3,12 @@ package com.cointoss;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -19,6 +22,7 @@ import org.w3c.dom.Node;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
@@ -34,6 +38,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
@@ -49,29 +54,89 @@ public final class GummyPolarBear {
 	private static final String DISPLAY_NAME = "Re-heated Gummy Polar Bear";
 	private static final String SKULL_ID = "skyblock_REHEATED_GUMMY_POLAR_BEAR";
 	private static final String MATCH_ID = "REHEATED_GUMMY_POLAR_BEAR";
+	private static final String DISPLAY_NAME_LOWER = DISPLAY_NAME.toLowerCase(Locale.ROOT);
+	private static final String SKULL_ID_LOWER = SKULL_ID.toLowerCase(Locale.ROOT);
+	private static final String MATCH_ID_LOWER = MATCH_ID.toLowerCase(Locale.ROOT);
+	private static final Pattern COLOR_CODE = Pattern.compile("(?i)(?:\\u00A7|&)[0-9a-fk-orx]");
 	private static final float DISPLAY_HEIGHT = 2.4f;
 	private static final float FORWARD_DISTANCE = 1.0f;
 	private static final int FULL_BRIGHT = 0x00F000F0;
+	// Upload a couple of frame textures per client tick so the first appearance
+	// never stalls a frame with all 69 texture uploads at once.
+	private static final int FRAMES_PER_TICK = 2;
 
 	private static final class GifData {
-		int width;
-		int height;
-		int[][] framePixels;
-		int[] frameDelaysMs;
-		int totalAnimMs = 1;
+		volatile int width;
+		volatile int height;
+		volatile int[][] framePixels;
+		volatile int[] frameDelaysMs;
+		volatile int totalAnimMs = 1;
+		volatile int frameCount;
 		List<Identifier> frameTextures;
 		List<RenderType> frameRenderTypes;
-		boolean textureAttempted;
+		int uploadNext;
+		boolean uploadComplete;
 	}
 
 	private static final GifData GIF = new GifData();
 	private static boolean decodeAttempted;
+	private static volatile boolean decodeFinished;
+	private static boolean preloadStarted;
+	private static ItemStack cachedMainStack;
+	private static Item cachedMainItem;
+	private static boolean cachedMainMatch;
+	private static ItemStack cachedOffStack;
+	private static Item cachedOffItem;
+	private static boolean cachedOffMatch;
 	private static long animStartMs = -1L;
 
 	private GummyPolarBear() {}
 
 	public static void register() {
+		startPreload();
+		ClientTickEvents.END_CLIENT_TICK.register(GummyPolarBear::tickPreload);
 		LevelRenderEvents.COLLECT_SUBMITS.register(GummyPolarBear::collectSubmits);
+	}
+
+	private static synchronized void startPreload() {
+		if (preloadStarted) return;
+		preloadStarted = true;
+		Thread thread = new Thread(() -> {
+			try {
+				ensureGif();
+			} catch (Throwable ignored) {
+				decodeFinished = true;
+			}
+		}, "ManaosAddons-GummyPreload");
+		thread.setDaemon(true);
+		thread.setPriority(Thread.MIN_PRIORITY);
+		thread.start();
+	}
+
+	private static void tickPreload(Minecraft client) {
+		try {
+			if (client == null || !decodeFinished) return;
+			GifData gif = GIF;
+			int[][] pixels = gif.framePixels;
+			if (pixels == null || pixels.length == 0 || gif.uploadComplete) return;
+			if (gif.frameTextures == null) {
+				gif.frameTextures = new ArrayList<>(pixels.length);
+				gif.frameRenderTypes = new ArrayList<>(pixels.length);
+				for (int k = 0; k < pixels.length; k++) {
+					gif.frameTextures.add(null);
+					gif.frameRenderTypes.add(null);
+				}
+			}
+			TextureManager tm = client.getTextureManager();
+			if (tm == null) return;
+			for (int n = 0; n < FRAMES_PER_TICK && gif.uploadNext < pixels.length; n++) {
+				uploadFrame(tm, gif, gif.uploadNext++);
+			}
+			if (gif.uploadNext >= pixels.length) {
+				gif.uploadComplete = true;
+			}
+		} catch (Throwable ignored) {
+		}
 	}
 
 	private static void collectSubmits(LevelRenderContext context) {
@@ -163,8 +228,23 @@ public final class GummyPolarBear {
 
 	private static boolean isHoldingGummyPolarBear(LocalPlayer player) {
 		if (player == null) return false;
-		if (isGummyPolarBear(player.getMainHandItem())) return true;
-		return isGummyPolarBear(player.getOffhandItem());
+		ItemStack main = player.getMainHandItem();
+		if (main == cachedMainStack && main.getItem() == cachedMainItem) {
+			if (!main.isEmpty() && cachedMainMatch) return true;
+		} else {
+			cachedMainStack = main;
+			cachedMainItem = main.getItem();
+			cachedMainMatch = isGummyPolarBear(main);
+			if (cachedMainMatch) return true;
+		}
+		ItemStack off = player.getOffhandItem();
+		if (off == cachedOffStack && off.getItem() == cachedOffItem) {
+			return !off.isEmpty() && cachedOffMatch;
+		}
+		cachedOffStack = off;
+		cachedOffItem = off.getItem();
+		cachedOffMatch = isGummyPolarBear(off);
+		return cachedOffMatch;
 	}
 
 	/** True when {@code stack} is the Re-heated Gummy Polar Bear skull. */
@@ -192,7 +272,7 @@ public final class GummyPolarBear {
 
 	static boolean isGummyPolarBearName(String rawName) {
 		if (rawName == null) return false;
-		String plain = rawName.replaceAll("(?i)(?:\\u00A7|&)[0-9a-fk-orx]", "").trim();
+		String plain = COLOR_CODE.matcher(rawName).replaceAll("").trim();
 		if (plain.equalsIgnoreCase(DISPLAY_NAME)) return true;
 		return containsGummyId(plain);
 	}
@@ -200,66 +280,64 @@ public final class GummyPolarBear {
 	private static boolean containsGummyId(String text) {
 		if (text == null || text.isEmpty()) return false;
 		String lower = text.toLowerCase(Locale.ROOT);
-		return lower.contains(SKULL_ID.toLowerCase(Locale.ROOT))
-				|| lower.contains(MATCH_ID.toLowerCase(Locale.ROOT))
-				|| lower.contains(DISPLAY_NAME.toLowerCase(Locale.ROOT));
+		return lower.contains(SKULL_ID_LOWER)
+				|| lower.contains(MATCH_ID_LOWER)
+				|| lower.contains(DISPLAY_NAME_LOWER);
 	}
 
 	// ---------- GIF decoding / textures ----------
 
 	private static boolean ensureTextures() {
-		if (!ensureGif()) return false;
-		if (GIF.textureAttempted) {
-			return GIF.frameTextures != null && !GIF.frameTextures.isEmpty();
-		}
-		uploadTextures();
-		return GIF.frameTextures != null && !GIF.frameTextures.isEmpty();
+		GifData gif = GIF;
+		return decodeFinished && gif.uploadComplete
+				&& gif.frameTextures != null && !gif.frameTextures.isEmpty();
 	}
 
 	private static synchronized boolean ensureGif() {
 		if (decodeAttempted) return GIF.framePixels != null && GIF.framePixels.length > 0;
 		decodeAttempted = true;
-		try (InputStream in = GummyPolarBear.class.getResourceAsStream(GIF_RESOURCE)) {
-			if (in == null) return false;
-			decodeGif(in.readAllBytes(), GIF);
+		try {
+			try (InputStream in = GummyPolarBear.class.getResourceAsStream(GIF_RESOURCE)) {
+				if (in == null) return false;
+				decodeGif(in.readAllBytes(), GIF);
+			}
+			return GIF.framePixels != null && GIF.framePixels.length > 0;
 		} catch (Throwable ignored) {
 			GIF.framePixels = null;
 			return false;
+		} finally {
+			decodeFinished = true;
 		}
-		return GIF.framePixels != null && GIF.framePixels.length > 0;
 	}
 
-	private static synchronized void uploadTextures() {
-		if (GIF.textureAttempted) return;
-		GIF.textureAttempted = true;
-		if (GIF.framePixels == null || GIF.width <= 0 || GIF.height <= 0) return;
-		Minecraft mc = Minecraft.getInstance();
-		if (mc == null) return;
-		TextureManager tm = mc.getTextureManager();
-		if (tm == null) return;
-		List<Identifier> ids = new ArrayList<>(GIF.framePixels.length);
-		List<RenderType> renderTypes = new ArrayList<>(GIF.framePixels.length);
-		for (int i = 0; i < GIF.framePixels.length; i++) {
-			try {
-				NativeImage image = new NativeImage(NativeImage.Format.RGBA, GIF.width, GIF.height, false);
-				int[] px = GIF.framePixels[i];
-				for (int y = 0; y < GIF.height; y++) {
-					int row = y * GIF.width;
-					for (int x = 0; x < GIF.width; x++) {
-						image.setPixel(x, y, px[row + x]);
-					}
-				}
-				Identifier id = Identifier.fromNamespaceAndPath(CoinTossClient.MOD_ID, "gummy/gatopapa_" + i);
-				String frameName = "cointoss_gatopapa_" + i;
-				tm.register(id, new DynamicTexture(() -> frameName, image));
-				ids.add(id);
-				renderTypes.add(RenderTypes.entityTranslucent(id));
-			} catch (Throwable ignored) {
+	private static void uploadFrame(TextureManager tm, GifData gif, int i) {
+		NativeImage image = null;
+		try {
+			int[] px = gif.framePixels[i];
+			if (px == null) return;
+			image = new NativeImage(NativeImage.Format.RGBA, gif.width, gif.height, false);
+			ByteBuffer buf = image.getPixelBytes();
+			buf.order(ByteOrder.LITTLE_ENDIAN);
+			int count = Math.min(px.length, gif.width * gif.height);
+			for (int k = 0; k < count; k++) {
+				int p = px[k];
+				int abgr = (p & 0xFF000000) | ((p & 0xFF) << 16) | (p & 0xFF00) | ((p >>> 16) & 0xFF);
+				buf.putInt(k * 4, abgr);
 			}
-		}
-		if (!ids.isEmpty()) {
-			GIF.frameTextures = ids;
-			GIF.frameRenderTypes = renderTypes;
+			Identifier id = Identifier.fromNamespaceAndPath(CoinTossClient.MOD_ID, "gummy/gatopapa_" + i);
+			String frameName = "cointoss_gatopapa_" + i;
+			tm.register(id, new DynamicTexture(() -> frameName, image));
+			image = null;
+			gif.frameTextures.set(i, id);
+			gif.frameRenderTypes.set(i, RenderTypes.entityTranslucent(id));
+			gif.framePixels[i] = null;
+		} catch (Throwable ignored) {
+			if (image != null) {
+				try {
+					image.close();
+				} catch (Throwable ignored2) {
+				}
+			}
 		}
 	}
 
@@ -350,9 +428,11 @@ public final class GummyPolarBear {
 			for (int d : delays) total += d;
 			data.width = canvasW;
 			data.height = canvasH;
-			data.framePixels = frames;
 			data.frameDelaysMs = delays;
 			data.totalAnimMs = Math.max(1, total);
+			data.frameCount = count;
+			// Volatile write last: publishes the decoded frame data to the client thread.
+			data.framePixels = frames;
 		} finally {
 			reader.dispose();
 		}
@@ -405,6 +485,6 @@ public final class GummyPolarBear {
 
 	static int decodedFrameCountForTests() {
 		ensureGif();
-		return GIF.framePixels == null ? 0 : GIF.framePixels.length;
+		return GIF.framePixels == null ? 0 : GIF.frameCount;
 	}
 }
