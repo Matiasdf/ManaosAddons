@@ -12,7 +12,6 @@ import java.util.Locale;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
@@ -400,14 +399,25 @@ public final class Waypoints {
 		}
 	}
 
-	/** Horizontal circle of radius {@code size} and a small vertical tolerance. */
+	/**
+	 * Horizontal circle of radius {@code size}; vertical activation extends
+	 * from the waypoint base up to the configured pillar height (so raising the
+	 * pillar also raises the height at which the note/party message triggers).
+	 */
 	static boolean isInside(Waypoint w, double px, double py, double pz) {
 		if (w == null) return false;
 		double dx = px - w.x;
 		double dz = pz - w.z;
 		double radius = Math.max(0.0, w.size);
 		if (dx * dx + dz * dz > radius * radius) return false;
-		return Math.abs(py - w.y) <= VERTICAL_TOLERANCE;
+		double height = effectivePillarHeight(w);
+		return py >= w.y - VERTICAL_TOLERANCE && py <= w.y + height;
+	}
+
+	static double effectivePillarHeight(Waypoint w) {
+		double h = w == null ? MIN_PILLAR_HEIGHT : w.pillarHeight;
+		if (!Double.isFinite(h)) return MIN_PILLAR_HEIGHT;
+		return Math.max(MIN_PILLAR_HEIGHT, Math.min(MAX_PILLAR_HEIGHT, h));
 	}
 
 	static int effectiveCooldownSeconds(Waypoint w) {
@@ -508,17 +518,20 @@ public final class Waypoints {
 				int rgb = w.rgb();
 				int stroke = colorArgb(rgb, Math.max(0.15f, opacity));
 				int fill = colorArgb(rgb, opacity * 0.30f);
+				int pillarFill = colorArgb(rgb, Math.max(0.15f, opacity * 0.42f));
 				double radius = Math.max(MIN_SIZE, Math.min(MAX_SIZE, w.size));
-				double height = Math.max(MIN_PILLAR_HEIGHT, Math.min(MAX_PILLAR_HEIGHT, w.pillarHeight));
+				double height = effectivePillarHeight(w);
+				int segments = circleSegments(radius);
 				if (w.showCircle) {
-					Gizmos.circle(new Vec3(w.x, w.y + 0.05, w.z), (float) radius,
-							GizmoStyle.fill(fill)).setAlwaysOnTop();
+					// Draw the fill with the exact same perimeter as the border ring so it
+					// reaches the edge (vanilla Gizmos.circle is only a 20-sided polygon).
+					drawFilledCircle(w.x, w.y + 0.05, w.z, radius, fill, segments);
 				}
 				if (w.showBorders) {
-					drawCircleRing(w.x, w.y + 0.07, w.z, radius, stroke, 2.5f, circleSegments(radius));
+					drawCircleRing(w.x, w.y + 0.07, w.z, radius, stroke, 2.5f, segments);
 				}
 				if (w.showPillar) {
-					drawPerimeterPillars(w.x, w.y + 0.02, w.z, radius, height, stroke, 3.0f);
+					drawSolidPillar(w.x, w.y + 0.02, w.z, radius, height, pillarFill, segments);
 				}
 				if (w.showName) {
 					try {
@@ -535,11 +548,27 @@ public final class Waypoints {
 	}
 
 	private static int circleSegments(double radius) {
-		return Math.max(32, Math.min(256, (int) Math.ceil(radius * 0.6)));
+		return Math.max(64, Math.min(384, (int) Math.ceil(radius * 1.5)));
 	}
 
-	private static int pillarCount(double radius) {
-		return Math.max(12, Math.min(128, (int) Math.ceil(radius * 0.5)));
+	private static int multiplyAlpha(int color, float alpha) {
+		float a = Math.max(0f, Math.min(1f, alpha));
+		int ca = Math.round(((color >>> 24) & 0xFF) * a);
+		return (ca << 24) | (color & 0xFFFFFF);
+	}
+
+	/** Filled circle using the same perimeter as the border ring (reaches the edge). */
+	private static void drawFilledCircle(double x, double y, double z, double radius, int color, int segments) {
+		Vec3[] points = new Vec3[segments + 2];
+		points[0] = new Vec3(x, y, z);
+		double step = Math.PI * 2.0 / segments;
+		for (int i = 0; i < segments; i++) {
+			double angle = i * step;
+			points[i + 1] = new Vec3(x + Math.cos(angle) * radius, y, z + Math.sin(angle) * radius);
+		}
+		points[segments + 1] = points[1];
+		Gizmos.addGizmo((primitives, alpha) -> primitives.addTriangleFan(points, multiplyAlpha(color, alpha)))
+				.setAlwaysOnTop();
 	}
 
 	private static void drawCircleRing(double x, double y, double z, double radius, int color,
@@ -556,20 +585,29 @@ public final class Waypoints {
 	}
 
 	/**
-	 * Vertical pillars placed around the whole perimeter of the circle, joined by
-	 * a top ring so the shape surrounds the entire area and goes upward.
+	 * Solid vertical wall around the whole perimeter of the circle (filled quads,
+	 * not wireframe lines) using the waypoint color and the configured height.
 	 */
-	private static void drawPerimeterPillars(double x, double y, double z, double radius,
-			double height, int color, float width) {
-		int count = pillarCount(radius);
+	private static void drawSolidPillar(double x, double y, double z, double radius,
+			double height, int color, int segments) {
+		Vec3[] bottom = new Vec3[segments];
+		Vec3[] top = new Vec3[segments];
+		double step = Math.PI * 2.0 / segments;
 		double topY = y + height;
-		for (int i = 0; i < count; i++) {
-			double angle = Math.PI * 2.0 * i / count;
+		for (int i = 0; i < segments; i++) {
+			double angle = i * step;
 			double px = x + Math.cos(angle) * radius;
 			double pz = z + Math.sin(angle) * radius;
-			Gizmos.line(new Vec3(px, y, pz), new Vec3(px, topY, pz), color, width).setAlwaysOnTop();
+			bottom[i] = new Vec3(px, y, pz);
+			top[i] = new Vec3(px, topY, pz);
 		}
-		drawCircleRing(x, topY, z, radius, color, width * 0.8f, circleSegments(radius));
+		Gizmos.addGizmo((primitives, alpha) -> {
+			int c = multiplyAlpha(color, alpha);
+			for (int i = 0; i < segments; i++) {
+				int j = (i + 1) % segments;
+				primitives.addQuad(bottom[i], bottom[j], top[j], top[i], c);
+			}
+		}).setAlwaysOnTop();
 	}
 
 	// ---------- Color helpers ----------

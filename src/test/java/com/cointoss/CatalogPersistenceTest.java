@@ -1527,16 +1527,25 @@ public final class CatalogPersistenceTest {
 	}
 
 	private static void testWaypoints() throws Exception {
-		// Entry area geometry: horizontal radius + vertical tolerance.
+		// Entry area geometry: horizontal radius + vertical extent defined by the pillar height.
 		Waypoints.Waypoint probe = new Waypoints.Waypoint();
 		probe.x = 10;
 		probe.y = 64;
 		probe.z = 10;
 		probe.size = 2.5;
+		probe.pillarHeight = 6.0;
 		assertEq("wp inside radius", true, Waypoints.isInside(probe, 12.0, 64.0, 10.0));
 		assertEq("wp outside radius", false, Waypoints.isInside(probe, 13.0, 64.0, 10.0));
 		assertEq("wp inside vertical tolerance", true, Waypoints.isInside(probe, 10.0, 66.5, 10.0));
-		assertEq("wp outside vertical tolerance", false, Waypoints.isInside(probe, 10.0, 68.0, 10.0));
+		assertEq("wp inside up to pillar top", true, Waypoints.isInside(probe, 10.0, 70.0, 10.0));
+		assertEq("wp outside above pillar top", false, Waypoints.isInside(probe, 10.0, 70.5, 10.0));
+		probe.pillarHeight = 1.0;
+		assertEq("wp short pillar activates near ground", true, Waypoints.isInside(probe, 10.0, 65.0, 10.0));
+		assertEq("wp short pillar stops above top", false, Waypoints.isInside(probe, 10.0, 66.0, 10.0));
+		probe.pillarHeight = 250.0;
+		assertEq("wp pillar height clamps high", 100.0, Waypoints.effectivePillarHeight(probe));
+		probe.pillarHeight = 0.0;
+		assertEq("wp pillar height clamps low", 1.0, Waypoints.effectivePillarHeight(probe));
 
 		// Limits required by the UI: radius up to 500, pillar up to 100, safe cooldown.
 		assertEq("wp size max 500", 500.0, Waypoints.MAX_SIZE);

@@ -108,9 +108,7 @@ public final class ManaosMenuScreen extends Screen {
 	private static final int WP_PARTY = 19;
 	private static final int WP_NOTE = 20;
 	private static final int WP_COOLDOWN = 21;
-	private static final int WP_HUD_X = 22;
-	private static final int WP_HUD_Y = 23;
-	private static final int WP_HUD_SCALE = 24;
+	private static final int WP_DRAG_HUD = 22;
 
 	private static final int MENU_W = 580;
 	private static final int MENU_H = 308;
@@ -186,6 +184,9 @@ public final class ManaosMenuScreen extends Screen {
 		}
 		this.historyScope = "SESSION".equalsIgnoreCase(Config.lastHistoryScope) ? CoinHistory.Scope.SESSION : CoinHistory.Scope.TOTAL;
 		this.historyPage = Math.max(0, Config.lastHistoryPage);
+		this.expandedCategoryId = Config.lastWpExpandedCategory;
+		this.editingWaypointId = Config.lastWpEditingWaypoint;
+		if (this.tab == 11) this.configScroll = Math.max(0, Config.lastWpScroll);
 	}
 
 	private void saveMenuState() {
@@ -195,6 +196,9 @@ public final class ManaosMenuScreen extends Screen {
 		Config.lastDropsScroll = dropsScroll;
 		Config.lastHistoryScope = (historyScope == CoinHistory.Scope.SESSION) ? "SESSION" : "TOTAL";
 		Config.lastHistoryPage = historyPage;
+		Config.lastWpExpandedCategory = expandedCategoryId;
+		Config.lastWpEditingWaypoint = editingWaypointId;
+		if (tab == 11) Config.lastWpScroll = configScroll;
 		Config.save();
 	}
 
@@ -390,6 +394,10 @@ public final class ManaosMenuScreen extends Screen {
 		});
 		wpHexBox.setVisible(false);
 		addRenderableWidget(wpHexBox);
+		// Re-bind the waypoint/category edit boxes to the current editor state after re-init.
+		wpBinding = false;
+		wpCategoryBoundId = Integer.MIN_VALUE;
+		wpBoundId = Integer.MIN_VALUE;
 	}
 
 	/** Sets a waypoint EditBox value without triggering its responder. */
@@ -660,7 +668,8 @@ public final class ManaosMenuScreen extends Screen {
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
 		if (draggingBar != 0) {
-			if (draggingBar == 1 && (contentBar.kind == KIND_DROPS || contentBar.kind == KIND_HISTORY)) saveMenuState();
+			if (draggingBar == 1 && (contentBar.kind == KIND_DROPS || contentBar.kind == KIND_HISTORY
+					|| (contentBar.kind == KIND_CONFIG && tab == 11))) saveMenuState();
 			draggingBar = 0;
 		}
 		boolean sliderChanged = draggingCoinVolume || draggingFemmeVolume || draggingBoopVolume || draggingRagnarockVolume
@@ -988,8 +997,9 @@ public final class ManaosMenuScreen extends Screen {
 	}
 
 	private void switchTab(int newTab) {
+		if (tab == 11) Config.lastWpScroll = configScroll;
 		tab = newTab;
-		configScroll = 0;
+		configScroll = newTab == 11 ? Math.max(0, Config.lastWpScroll) : 0;
 		wpError = "";
 		wpErrorCategoryId = -1;
 		wpDragging = null;
@@ -2376,13 +2386,25 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				Waypoints.Waypoint wp = Waypoints.byId(a.targetId());
 				if (wp != null && editingWaypointId == wp.id) applyWpHexFromBox(true);
 			}
-			case WP_SIZE, WP_HEIGHT, WP_OPACITY, WP_COOLDOWN, WP_HUD_X, WP_HUD_Y, WP_HUD_SCALE,
-					WP_SV, WP_HUE -> {
+			case WP_DRAG_HUD -> {
+				Waypoints.Waypoint wp = Waypoints.byId(a.targetId());
+				if (wp != null) {
+					Waypoints.Waypoint edit = Waypoints.byId(editingWaypointId);
+					if (edit != null && wpHexBox != null && wpHexBox.isFocused()) applyWpHexFromBox(true);
+					saveMenuState();
+					Waypoints.save();
+					if (this.minecraft != null) {
+						this.minecraft.setScreenAndShow(new WaypointHudPositionScreen(this, wp.id));
+					}
+				}
+			}
+			case WP_SIZE, WP_HEIGHT, WP_OPACITY, WP_COOLDOWN, WP_SV, WP_HUE -> {
 				wpDragging = a;
 				updateWpSliderFromMouse(a, mouseX, mouseY);
 			}
 			default -> { }
 		}
+		saveMenuState();
 	}
 
 	private void createCategoryAndExpand() {
@@ -2473,13 +2495,6 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				wp.cooldownSeconds = Math.max(Waypoints.MIN_COOLDOWN_SECONDS,
 						Math.min(Waypoints.MAX_COOLDOWN_SECONDS, v));
 			}
-			case WP_HUD_X -> wp.hudX = Math.round(t * 100f) / 100f;
-			case WP_HUD_Y -> wp.hudY = Math.round(t * 100f) / 100f;
-			case WP_HUD_SCALE -> {
-				float raw = Waypoints.MIN_HUD_SCALE + t * (Waypoints.MAX_HUD_SCALE - Waypoints.MIN_HUD_SCALE);
-				wp.hudScale = Math.max(Waypoints.MIN_HUD_SCALE,
-						Math.min(Waypoints.MAX_HUD_SCALE, Math.round(raw * 20f) / 20f));
-			}
 			default -> { }
 		}
 	}
@@ -2523,7 +2538,11 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		if (edit == null) {
 			editingWaypointId = -1;
 			wpBoundId = Integer.MIN_VALUE;
-		} else if (wpBoundId != edit.id) {
+		} else if (edit.categoryId != expandedCategoryId) {
+			expandedCategoryId = edit.categoryId;
+			wpCategoryBoundId = Integer.MIN_VALUE;
+		}
+		if (edit != null && wpBoundId != edit.id) {
 			wpBoundId = edit.id;
 			setWpBox(wpNameBox, edit.name == null ? "" : edit.name);
 			setWpBox(wpXBox, formatWaypointCoord(edit.x));
@@ -2730,21 +2749,28 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				wpAction(WP_NOTE, wp.id));
 		rowY = drawWpMessageEditor(g, x, rowY, w, wpHudBox, I18n.wpHudMessage(),
 				I18n.wpHudMessageDesc(), clipTop, clipBottom);
-
-		rowY = wpSliderRow(g, x, rowY, w, I18n.wpHudPosX(), I18n.wpHudPosXDesc(), wp.hudX,
-				Math.round(wp.hudX * 100f) + "%", WP_HUD_X, wp.id, false);
-		rowY = wpSliderRow(g, x, rowY, w, I18n.wpHudPosY(), I18n.wpHudPosYDesc(), wp.hudY,
-				Math.round(wp.hudY * 100f) + "%", WP_HUD_Y, wp.id, false);
-		float hudScalePct = (wp.hudScale - Waypoints.MIN_HUD_SCALE)
-				/ (Waypoints.MAX_HUD_SCALE - Waypoints.MIN_HUD_SCALE);
-		rowY = wpSliderRow(g, x, rowY, w, I18n.wpHudScale(), I18n.wpHudScaleDesc(), hudScalePct,
-				formatWaypointCoord(wp.hudScale) + "x", WP_HUD_SCALE, wp.id, false);
+		rowY = drawWpDragHudRow(g, x, rowY, w, wp);
 
 		float cooldownSpan = Waypoints.MAX_COOLDOWN_SECONDS - Waypoints.MIN_COOLDOWN_SECONDS;
 		float cooldownPct = (wp.cooldownSeconds - Waypoints.MIN_COOLDOWN_SECONDS) / cooldownSpan;
 		rowY = wpSliderRow(g, x, rowY, w, I18n.wpCooldown(), I18n.wpCooldownDesc(), cooldownPct,
 				wp.cooldownSeconds + " s", WP_COOLDOWN, wp.id, false);
 		return rowY;
+	}
+
+	private int drawWpDragHudRow(GuiGraphicsExtractor g, int x, int y, int w, Waypoints.Waypoint wp) {
+		int rowH = 42;
+		drawRound(g, x, y, w, rowH, PANEL);
+		drawOutline(g, x, y, w, rowH, 0xFF2A2D31);
+		String label = I18n.wpHudPosition();
+		String desc = I18n.wpHudPositionDesc();
+		String btn = I18n.wpDragHud();
+		int btnW = Math.max(110, this.font.width(btn) + 20);
+		int textW = Math.max(40, w - 16 - btnW - 8);
+		Paint.fittedText(g, this.font, label, x + 8, y + 6, textW, TEXT, false, 0);
+		Paint.fittedText(g, this.font, desc, x + 8, y + 19, textW, MUTED, false, 0);
+		drawButton(g, x + w - 8 - btnW, y + 12, btnW, 18, btn, true, wpAction(WP_DRAG_HUD, wp.id));
+		return y + rowH + 4;
 	}
 
 	private int drawWpMessageEditor(GuiGraphicsExtractor g, int x, int y, int w, EditBox box,

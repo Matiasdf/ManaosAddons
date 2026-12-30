@@ -40,6 +40,10 @@ public final class Config {
 	public static int lastDropsScroll = 0;
 	public static String lastHistoryScope = "TOTAL"; // SESSION | TOTAL
 	public static int lastHistoryPage = 0;
+	// Waypoints menu memory (expanded category/waypoint and scroll).
+	public static int lastWpExpandedCategory = -1;
+	public static int lastWpEditingWaypoint = -1;
+	public static int lastWpScroll = 0;
 
 	// Mineshaft / Vanguard party mechanic
 	public static boolean mineshaftHudEnabled = true;
@@ -131,6 +135,9 @@ public final class Config {
 			String hs = getString(map, "lastHistoryScope", lastHistoryScope);
 			lastHistoryScope = "SESSION".equalsIgnoreCase(hs) ? "SESSION" : "TOTAL";
 			lastHistoryPage = Math.max(0, getInt(map, "lastHistoryPage", lastHistoryPage));
+			lastWpExpandedCategory = Math.max(-1, getInt(map, "lastWpExpandedCategory", lastWpExpandedCategory));
+			lastWpEditingWaypoint = Math.max(-1, getInt(map, "lastWpEditingWaypoint", lastWpEditingWaypoint));
+			lastWpScroll = Math.max(0, getInt(map, "lastWpScroll", lastWpScroll));
 
 			mineshaftHudEnabled = getBool(map, "mineshaftHudEnabled", mineshaftHudEnabled);
 			mineshaftHudScale = clampDouble(getDouble(map, "mineshaftHudScale", mineshaftHudScale), 0.4, 4.0);
@@ -204,6 +211,9 @@ public final class Config {
 					+ "lastDropsScroll=" + lastDropsScroll + "\n"
 					+ "lastHistoryScope=" + lastHistoryScope + "\n"
 					+ "lastHistoryPage=" + lastHistoryPage + "\n"
+					+ "lastWpExpandedCategory=" + lastWpExpandedCategory + "\n"
+					+ "lastWpEditingWaypoint=" + lastWpEditingWaypoint + "\n"
+					+ "lastWpScroll=" + lastWpScroll + "\n"
 					+ "mineshaftHudEnabled=" + mineshaftHudEnabled + "\n"
 					+ "mineshaftHudScale=" + mineshaftHudScale + "\n"
 					+ "mineshaftHudX=" + mineshaftHudX + "\n"
