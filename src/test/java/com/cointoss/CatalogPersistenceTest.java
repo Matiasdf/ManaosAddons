@@ -1527,32 +1527,6 @@ public final class CatalogPersistenceTest {
 	}
 
 	private static void testWaypoints() throws Exception {
-		// Island detection and Nether sub-zone grouping.
-		assertEq("wp stronghold grouped into Crimson Isle", IslandDetector.CRIMSON_ISLE,
-				IslandDetector.baseIslandFrom("Stronghold", "the_nether", "crimson_forest"));
-		assertEq("wp nether subzone grouped by biome", IslandDetector.CRIMSON_ISLE,
-				IslandDetector.baseIslandFrom("Forgotten Skull", "", "nether_wastes"));
-		assertEq("wp wasteland grouped", IslandDetector.CRIMSON_ISLE,
-				IslandDetector.baseIslandFrom("The Wasteland", "", ""));
-		assertEq("wp crimson location", IslandDetector.CRIMSON_ISLE,
-				IslandDetector.baseIslandFrom("Crimson Isle", "", ""));
-		assertEq("wp overworld island preserved", "Hub",
-				IslandDetector.baseIslandFrom("Hub", "overworld", "plains"));
-		assertEq("wp biome fallback", "Deep Dark",
-				IslandDetector.baseIslandFrom(null, "overworld", "deep_dark"));
-		assertEq("wp unknown island", IslandDetector.UNKNOWN_ISLAND,
-				IslandDetector.baseIslandFrom(null, "", ""));
-
-		// Sidebar Location parsing.
-		assertEq("wp parse location", "Crimson Isle",
-				IslandDetector.extractLocationFromText("\u00a77Location: \u00a7b\u23e3 Crimson Isle"));
-		assertEq("wp parse wasteland location", "The Wasteland",
-				IslandDetector.extractLocationFromText("Location: The Wasteland"));
-		assertEq("wp parse no location", null,
-				IslandDetector.extractLocationFromText("Purse: 123"));
-		assertEq("wp parse empty location", null,
-				IslandDetector.extractLocationFromText("Location: "));
-
 		// Entry area geometry: horizontal radius + vertical tolerance.
 		Waypoints.Waypoint probe = new Waypoints.Waypoint();
 		probe.x = 10;
@@ -1563,76 +1537,163 @@ public final class CatalogPersistenceTest {
 		assertEq("wp outside radius", false, Waypoints.isInside(probe, 13.0, 64.0, 10.0));
 		assertEq("wp inside vertical tolerance", true, Waypoints.isInside(probe, 10.0, 66.5, 10.0));
 		assertEq("wp outside vertical tolerance", false, Waypoints.isInside(probe, 10.0, 68.0, 10.0));
-		assertEq("wp island match case-insensitive", true, Waypoints.sameIsland("Crimson Isle", "crimson isle"));
-		assertEq("wp island mismatch", false, Waypoints.sameIsland("Hub", "Crimson Isle"));
+
+		// Limits required by the UI: radius up to 500, pillar up to 100, safe cooldown.
+		assertEq("wp size max 500", 500.0, Waypoints.MAX_SIZE);
+		assertEq("wp size step 0.5", 0.5, Waypoints.SIZE_STEP);
+		assertEq("wp pillar max 100", 100.0, Waypoints.MAX_PILLAR_HEIGHT);
+		assertEq("wp cooldown min 5", 5, Waypoints.MIN_COOLDOWN_SECONDS);
+		assertEq("wp global party interval 3s", 3000L, Waypoints.MIN_PARTY_SEND_INTERVAL_MS);
+
+		// Color helpers: HSV <-> RGB, hex parsing/formatting.
+		assertEq("wp hex parse with #", Integer.valueOf(0xFF8000), Waypoints.parseHexColor("#FF8000"));
+		assertEq("wp hex parse no #", Integer.valueOf(0x00FFAA), Waypoints.parseHexColor("00ffaa"));
+		assertEq("wp hex parse invalid length", null, Waypoints.parseHexColor("#12345"));
+		assertEq("wp hex parse invalid char", null, Waypoints.parseHexColor("#GGGGGG"));
+		assertEq("wp format hex", "#FF8000", Waypoints.formatHex(0xFF8000));
+		assertEq("wp hsv pure blue", 0x0000FF, Waypoints.hsvToRgb(240f, 1f, 1f));
+		float[] hsv = Waypoints.rgbToHsv(0x0000FF);
+		assertEq("wp rgb to hsv hue", 240.0, Math.round(hsv[0] * 10.0) / 10.0);
+		Waypoints.Waypoint colorWp = new Waypoints.Waypoint();
+		colorWp.setFromHex("#FF8000");
+		assertEq("wp setFromHex roundtrip", 0xFF8000, colorWp.rgb());
+
+		// Cooldown clamping and party message sanitizing.
+		Waypoints.Waypoint lowCd = new Waypoints.Waypoint();
+		lowCd.cooldownSeconds = 1;
+		assertEq("wp cooldown clamps low", 5, Waypoints.effectiveCooldownSeconds(lowCd));
+		lowCd.cooldownSeconds = 9999;
+		assertEq("wp cooldown clamps high", 300, Waypoints.effectiveCooldownSeconds(lowCd));
+		assertEq("wp sanitize strips newlines", "hola mundo",
+				Waypoints.sanitizePartyMessage("  hola \n mundo  "));
+		StringBuilder longMsg = new StringBuilder();
+		for (int i = 0; i < 300; i++) longMsg.append('a');
+		assertEq("wp sanitize caps length", 180, Waypoints.sanitizePartyMessage(longMsg.toString()).length());
 
 		// Encoding round-trip with escaping, clamping and 0.5 radius rounding.
 		Waypoints.Waypoint w = new Waypoints.Waypoint();
 		w.id = 7;
+		w.categoryId = 3;
 		w.name = "A|B\\C";
-		w.island = "Crimson Isle";
 		w.x = 1.5;
 		w.y = 64.0;
 		w.z = -2.25;
 		w.enabled = false;
 		w.size = 2.3;
+		w.showName = false;
 		w.showCircle = false;
+		w.showBorders = true;
 		w.showPillar = true;
 		w.pillarHeight = 9.0;
 		w.hue = 120f;
+		w.saturation = 0.75f;
+		w.brightness = 0.8f;
 		w.opacity = 0.4f;
 		w.sendParty = true;
 		w.noteEnabled = false;
 		w.cooldownSeconds = 30;
-		w.message = "Hola | mundo\nlinea";
-		Waypoints.Waypoint back = Waypoints.decode(Waypoints.encode(w));
+		w.partyMessage = "Party | msg\nlinea";
+		w.hudMessage = "HUD \\ msg";
+		w.hudX = 0.25f;
+		w.hudY = 0.75f;
+		w.hudScale = 1.5f;
+		Waypoints.Waypoint back = Waypoints.decodeWaypoint(
+				Waypoints.splitEscaped(Waypoints.encodeWaypoint(w)));
 		assertEq("wp decode ok", true, back != null);
 		if (back != null) {
 			assertEq("wp roundtrip id", 7, back.id);
+			assertEq("wp roundtrip category", 3, back.categoryId);
 			assertEq("wp roundtrip name", w.name, back.name);
-			assertEq("wp roundtrip island", w.island, back.island);
 			assertEq("wp roundtrip coords", true,
 					back.x == 1.5 && back.y == 64.0 && back.z == -2.25);
 			assertEq("wp roundtrip enabled", false, back.enabled);
 			assertEq("wp roundtrip size rounded", 2.5, back.size);
 			assertEq("wp roundtrip flags", true,
-					!back.showCircle && back.showPillar && back.sendParty && !back.noteEnabled);
+					!back.showName && !back.showCircle && back.showBorders && back.showPillar
+							&& back.sendParty && !back.noteEnabled);
 			assertEq("wp roundtrip hue", 120.0, (double) back.hue);
+			assertEq("wp roundtrip saturation", true, Math.abs(back.saturation - 0.75f) < 0.001f);
+			assertEq("wp roundtrip brightness", true, Math.abs(back.brightness - 0.8f) < 0.001f);
 			assertEq("wp roundtrip opacity", true, Math.abs(back.opacity - 0.4f) < 0.001f);
 			assertEq("wp roundtrip cooldown", 30, back.cooldownSeconds);
-			assertEq("wp roundtrip message", w.message, back.message);
+			assertEq("wp roundtrip party message", w.partyMessage, back.partyMessage);
+			assertEq("wp roundtrip hud message", w.hudMessage, back.hudMessage);
+			assertEq("wp roundtrip hud x", true, Math.abs(back.hudX - 0.25f) < 0.001f);
+			assertEq("wp roundtrip hud y", true, Math.abs(back.hudY - 0.75f) < 0.001f);
+			assertEq("wp roundtrip hud scale", true, Math.abs(back.hudScale - 1.5f) < 0.001f);
 		}
-		assertEq("wp malformed decode", null, Waypoints.decode("garbage"));
 
-		// Persistence and grouping on disk.
+		// Decode clamps out-of-range persisted values.
+		Waypoints.Waypoint wild = new Waypoints.Waypoint();
+		wild.id = 8;
+		wild.categoryId = 3;
+		wild.name = "Wild";
+		wild.size = 9999;
+		wild.pillarHeight = 500;
+		wild.cooldownSeconds = 1;
+		wild.hudScale = 99f;
+		Waypoints.Waypoint wildBack = Waypoints.decodeWaypoint(
+				Waypoints.splitEscaped(Waypoints.encodeWaypoint(wild)));
+		assertEq("wp decode clamped", true, wildBack != null
+				&& wildBack.size == 500.0 && wildBack.pillarHeight == 100.0
+				&& wildBack.cooldownSeconds == 5 && wildBack.hudScale == 4.0f);
+		assertEq("wp malformed decode", null,
+				Waypoints.decodeWaypoint(Waypoints.splitEscaped("garbage")));
+
+		// Persistence and categories on disk.
 		Path oldFile = Waypoints.fileForTests();
 		Path tmp = Files.createTempFile("manaos-waypoints-test", ".txt");
 		try {
 			Waypoints.setFileForTests(tmp);
 			Waypoints.load();
-			Waypoints.Waypoint a = Waypoints.create("Zeta", "Hub", 1, 64, 2);
-			Waypoints.Waypoint b = Waypoints.create("Alpha", "Crimson Isle", 3, 70, 4);
-			Waypoints.Waypoint c = Waypoints.create("Beta", "Hub", 5, 64, 6);
-			assertEq("wp create increments ids", a.id + 1, b.id);
+			assertEq("wp starts empty", 0, Waypoints.categories().size());
+			Waypoints.Category c1 = Waypoints.createCategory("Minas");
+			Waypoints.Category c2 = Waypoints.createCategory("Dragon");
+			assertEq("wp category ids increment", c1.id + 1, c2.id);
+			c1.name = "Minas de oro";
+			Waypoints.setCategoryEnabled(c2, false);
+			Waypoints.Waypoint a = Waypoints.createWaypoint(c1.id, "Zeta", 1, 64, 2);
+			Waypoints.Waypoint b = Waypoints.createWaypoint(c2.id, "Alpha", 3, 70, 4);
+			Waypoints.Waypoint c = Waypoints.createWaypoint(c1.id, "Beta", 5, 64, 6);
+			assertEq("wp default separate messages", true,
+					a.partyMessage != null && a.hudMessage != null);
+			assertEq("wp default cooldown safe", Waypoints.MIN_COOLDOWN_SECONDS, a.cooldownSeconds);
 			assertEq("wp save writes file", true, Files.size(tmp) > 0);
 			Waypoints.load();
+			assertEq("wp reload categories", 2, Waypoints.categories().size());
+			assertEq("wp reload category renamed", "Minas de oro", Waypoints.categoryById(c1.id).name);
+			assertEq("wp reload category disabled", false, Waypoints.isCategoryEnabled(c2.id));
 			assertEq("wp reload count", 3, Waypoints.all().size());
-			Map<String, List<Waypoints.Waypoint>> grouped = Waypoints.grouped();
-			assertEq("wp groups sorted by island", List.of("Crimson Isle", "Hub"),
-					new ArrayList<>(grouped.keySet()));
-			assertEq("wp hub group count", 2, grouped.get("Hub").size());
-			assertEq("wp hub names sorted", "Beta", grouped.get("Hub").get(0).name);
+			assertEq("wp category one count", 2, Waypoints.waypointsIn(c1.id).size());
+			assertEq("wp waypoints sorted by name", "Beta", Waypoints.waypointsIn(c1.id).get(0).name);
 			Waypoints.Waypoint loaded = Waypoints.byId(b.id);
-			assertEq("wp reload fields", true,
-					loaded != null && "Alpha".equals(loaded.name)
-							&& "Crimson Isle".equals(loaded.island) && loaded.id == b.id);
-			Waypoints.remove(b.id);
-			assertEq("wp remove", null, Waypoints.byId(b.id));
-			assertEq("wp remove saves", 2, Waypoints.all().size());
-			Files.writeString(tmp, "waypoint=corrupt\n", StandardCharsets.UTF_8,
+			assertEq("wp reload fields", true, loaded != null
+					&& "Alpha".equals(loaded.name) && loaded.categoryId == c2.id);
+
+			// Legacy v1 line migrates into a default category (island field ignored).
+			Files.writeString(tmp,
+					"waypoint=9|Old|Crimson Isle|1.000000|64.000000|2.000000|1|4.000000|1|1|8.000000|180.000000|0.500000|1|1|10|old msg\n",
+					StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.APPEND);
+			Files.writeString(tmp, "category=corrupt\nwaypoint=corrupt\n", StandardCharsets.UTF_8,
 					java.nio.file.StandardOpenOption.APPEND);
 			Waypoints.load();
-			assertEq("wp corrupt line ignored", 2, Waypoints.all().size());
+			assertEq("wp corrupt lines ignored, legacy migrated", 4, Waypoints.all().size());
+			Waypoints.Waypoint legacy = Waypoints.byId(9);
+			assertEq("wp legacy message copied to both", true,
+					legacy != null && "old msg".equals(legacy.partyMessage)
+							&& "old msg".equals(legacy.hudMessage));
+			Waypoints.Category fallback = legacy == null ? null : Waypoints.categoryById(legacy.categoryId);
+			assertEq("wp legacy fallback category exists", true, fallback != null);
+			assertEq("wp legacy not grouped by island", false,
+					fallback != null && "Crimson Isle".equals(fallback.name));
+
+			Waypoints.removeWaypoint(b.id);
+			assertEq("wp remove waypoint", null, Waypoints.byId(b.id));
+			Waypoints.removeCategory(c1.id);
+			assertEq("wp remove category removes its waypoints", true,
+					Waypoints.categoryById(c1.id) == null && Waypoints.byId(a.id) == null
+							&& Waypoints.byId(c.id) == null);
+			assertEq("wp remove category keeps other waypoints", true, Waypoints.byId(9) != null);
 		} finally {
 			Waypoints.setFileForTests(oldFile);
 			Waypoints.load();

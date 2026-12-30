@@ -280,72 +280,109 @@ public final class I18n {
 	public static String tabWaypoints() { return "Waypoints"; }
 	public static String titleWaypoints() { return "Waypoints"; }
 	public static String subWaypoints() {
-		return tr("Waypoints por isla con círculo, pilar y acciones al entrar",
-				"Per-island waypoints with circle, pillar and entry actions");
+		return tr("Waypoints por categorías con círculo, bordes, pilar y acciones al entrar",
+				"Category waypoints with circle, borders, pillar and entry actions");
 	}
 	public static String infoWaypoints() { return "Waypoints"; }
 	public static String infoWaypointsFile() { return tr("Archivo de waypoints", "Waypoints file"); }
-	public static String wpCurrentIsland(String island) {
-		return tr("Isla actual: ", "Current island: ") + (island == null || island.isBlank() ? wpUnknownIsland() : island);
+	public static String wpNewCategoryTitle() { return tr("Crear categoría", "Create category"); }
+	public static String wpNewCategoryDesc() {
+		return tr("Crea una categoría para organizar tus waypoints",
+				"Create a category to organize your waypoints");
 	}
-	public static String wpUnknownIsland() { return tr("Desconocida", "Unknown"); }
-	public static String wpNewTitle() { return tr("Crear waypoint", "Create waypoint"); }
-	public static String wpNewDesc() {
-		return tr("Crea uno en tu posición actual o escribe coordenadas manuales",
-				"Create one at your current position or type manual coordinates");
-	}
-	public static String wpCreateHere() { return tr("Nuevo waypoint", "New waypoint"); }
+	public static String wpCreateCategory() { return tr("Crear categoría", "Create category"); }
 	public static String wpCreate() { return tr("Crear", "Create"); }
-	public static String wpInvalidCoords() { return tr("Coordenadas inválidas", "Invalid coordinates"); }
+	public static String wpDelete() { return tr("Borrar", "Delete"); }
+	public static String wpCategoryName() { return tr("Nombre", "Name"); }
+	public static String wpCategoryEmptyHint() {
+		return tr("Pulsa Crear para añadir un waypoint en tu posición",
+				"Press Create to add a waypoint at your position");
+	}
+	public static String wpEmpty() { return tr("Aún no hay categorías", "No categories yet"); }
+	public static String wpEmptyHint() {
+		return tr("Crea una categoría arriba para empezar", "Create a category above to get started");
+	}
 	public static String wpNoPlayer() { return tr("No se pudo leer tu posición", "Could not read your position"); }
-	public static String wpEmpty() { return tr("Aún no hay waypoints", "No waypoints yet"); }
-	public static String wpEmptyHint() { return tr("Crea uno arriba para empezar", "Create one above to get started"); }
 	public static String wpName() { return tr("Nombre", "Name"); }
+	public static String wpCoords() { return tr("Coordenadas", "Coordinates"); }
+	public static String wpShowName() { return tr("Mostrar nombre del waypoint", "Show waypoint name"); }
+	public static String wpShowNameDesc() {
+		return tr("Muestra el nombre arriba del waypoint", "Shows the name above the waypoint");
+	}
 	public static String wpShowCircle() { return tr("Círculo", "Circle"); }
 	public static String wpShowCircleDesc() {
-		return tr("Muestra el círculo del área en el suelo", "Show the area circle on the ground");
+		return tr("Muestra el círculo del área en el suelo (el waypoint sigue funcionando)",
+				"Shows the area circle on the ground (the waypoint still works)");
+	}
+	public static String wpShowBorders() { return tr("Bordes", "Borders"); }
+	public static String wpShowBordersDesc() {
+		return tr("Muestra el borde del círculo (el waypoint sigue funcionando)",
+				"Shows the circle border (the waypoint still works)");
 	}
 	public static String wpShowPillar() { return tr("Pilar", "Pillar"); }
 	public static String wpShowPillarDesc() {
-		return tr("Muestra un pilar vertical del color elegido", "Show a vertical pillar in the chosen color");
+		return tr("Muestra un pilar vertical del color elegido en el contorno del círculo (el waypoint sigue funcionando)",
+				"Shows a vertical pillar in the chosen color around the circle's edge (the waypoint still works)");
 	}
-	public static String wpSize() { return tr("Tamaño (radio)", "Size (radius)"); }
+	public static String wpSize() { return tr("Radio del área", "Area radius"); }
 	public static String wpSizeDesc() {
-		return tr("1 = 1 bloque de radio. Pasos de 0.5", "1 = 1 block radius. 0.5 steps");
+		return tr("1 = 1 bloque de radio, hasta 500. Pasos de 0.5",
+				"1 = 1 block radius, up to 500. 0.5 steps");
 	}
 	public static String wpPillarHeight() { return tr("Altura del pilar", "Pillar height"); }
 	public static String wpPillarHeightDesc() {
-		return tr("Altura en bloques del pilar del waypoint", "Waypoint pillar height in blocks");
+		return tr("Altura en bloques del pilar, hasta 100", "Pillar height in blocks, up to 100");
 	}
-	public static String wpHue() { return tr("Color (tono)", "Color (hue)"); }
-	public static String wpHueDesc() {
-		return tr("Desliza sobre el arcoíris para elegir el color", "Slide over the rainbow to choose the color");
+	public static String wpColor() { return tr("Color", "Color"); }
+	public static String wpColorDesc() {
+		return tr("Elige el color en el selector o escribe un código hex",
+				"Pick the color in the picker or type a hex code");
 	}
+	public static String wpHex() { return tr("Hex", "Hex"); }
+	public static String wpApply() { return tr("Aplicar", "Apply"); }
 	public static String wpOpacity() { return tr("Opacidad", "Opacity"); }
 	public static String wpOpacityDesc() {
-		return tr("Opacidad del círculo y del pilar", "Opacity of the circle and pillar");
+		return tr("Opacidad del círculo, bordes y pilar", "Opacity of the circle, borders and pillar");
 	}
 	public static String wpCooldown() { return tr("Cooldown (s)", "Cooldown (s)"); }
 	public static String wpCooldownDesc() {
-		return tr("Segundos mínimos entre activaciones al entrar", "Minimum seconds between entry triggers");
+		return tr("Segundos mínimos entre activaciones (mínimo 5)",
+				"Minimum seconds between entry triggers (minimum 5)");
 	}
 	public static String wpSendParty() { return tr("Enviar /pc al entrar", "Send /pc on entry"); }
 	public static String wpSendPartyDesc() {
-		return tr("Envía el mensaje a la party al entrar al área", "Sends the message to party chat when entering the area");
+		return tr("Envía el mensaje de party al entrar al área (con cooldown seguro)",
+				"Sends the party message when entering the area (with safe cooldown)");
+	}
+	public static String wpPartyMessage() { return tr("Mensaje de party (/pc)", "Party message (/pc)"); }
+	public static String wpPartyMessageDesc() {
+		return tr("Texto que se envía a la party al entrar", "Text sent to party chat on entry");
 	}
 	public static String wpShowNote() { return tr("Nota en pantalla", "On-screen note"); }
 	public static String wpShowNoteDesc() {
-		return tr("Muestra el mensaje fijo en el HUD mientras estás dentro",
-				"Shows the fixed message on the HUD while you are inside");
+		return tr("Muestra el mensaje fijo en pantalla mientras estás dentro",
+				"Shows the fixed message on screen while you are inside");
 	}
-	public static String wpMessage() { return tr("Mensaje", "Message"); }
-	public static String wpMessageDesc() {
-		return tr("Texto para /pc y para la nota en pantalla", "Text for /pc and the on-screen note");
+	public static String wpHudMessage() { return tr("Mensaje en pantalla", "On-screen message"); }
+	public static String wpHudMessageDesc() {
+		return tr("Texto que se muestra en la pantalla (sin fondo ni borde)",
+				"Text shown on screen (no background or border)");
 	}
-	public static String wpDefaultMessage() {
-		return tr("¡Llegué al waypoint!", "Reached the waypoint!");
+	public static String wpHudPosX() { return tr("Posición X de la nota", "Note X position"); }
+	public static String wpHudPosXDesc() {
+		return tr("0% = izquierda, 100% = derecha", "0% = left, 100% = right");
 	}
-	public static String wpDelete() { return tr("Borrar", "Delete"); }
+	public static String wpHudPosY() { return tr("Posición Y de la nota", "Note Y position"); }
+	public static String wpHudPosYDesc() {
+		return tr("0% = arriba, 100% = abajo", "0% = top, 100% = bottom");
+	}
+	public static String wpHudScale() { return tr("Tamaño de la nota", "Note size"); }
+	public static String wpHudScaleDesc() {
+		return tr("Escala del texto en pantalla", "Text scale on screen");
+	}
+	public static String wpDefaultCategoryName() { return tr("Categoría", "Category"); }
+	public static String wpDefaultPartyMessage() { return tr("¡Llegué al waypoint!", "Reached the waypoint!"); }
+	public static String wpDefaultHudMessage() { return tr("¡Llegué al waypoint!", "Reached the waypoint!"); }
 
 	// Command feedback
 	public static String stopped() {

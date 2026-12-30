@@ -12,15 +12,12 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 
 /**
- * Fixed on-screen note shown while the player is inside an enabled waypoint
- * area whose "note" option is on.
+ * On-screen note shown while the player is inside an enabled waypoint area
+ * whose note option is on. Each note has its own position and scale and is
+ * drawn as plain text: no background and no border.
  */
 public final class WaypointHud implements HudElement {
 	public static final WaypointHud INSTANCE = new WaypointHud();
-	private static final int PAD_X = 7;
-	private static final int PAD_Y = 4;
-	private static final int BG = 0x99000000;
-	private static final int BORDER = 0x66FFFFFF;
 
 	private WaypointHud() {}
 
@@ -41,32 +38,27 @@ public final class WaypointHud implements HudElement {
 		Font font = client.font;
 		int width = graphics.guiWidth();
 		int height = graphics.guiHeight();
-		int maxTextW = Math.max(20, width - 24);
-		int widest = 0;
 		for (Waypoints.Note note : notes) {
-			if (note == null || note.message() == null) continue;
-			widest = Math.max(widest, font.width(note.message()));
-		}
-		int boxW = Math.min(maxTextW, widest) + PAD_X * 2;
-		int lineH = font.lineHeight + 2;
-		int boxH = notes.size() * lineH + PAD_Y * 2 - 2;
-		int bx = (width - boxW) / 2;
-		int by = Math.round(height * 0.18f);
-		by = Math.max(4, Math.min(height - boxH - 4, by));
+			if (note == null || note.message() == null || note.message().isBlank()) continue;
+			String message = note.message();
+			float scale = Math.max(Waypoints.MIN_HUD_SCALE, Math.min(Waypoints.MAX_HUD_SCALE, note.scale()));
+			int textW = font.width(message);
+			float scaledW = textW * scale;
+			float scaledH = font.lineHeight * scale;
+			float cx = note.x() * width;
+			float top = note.y() * height;
+			if (scaledW <= width) {
+				cx = Math.max(scaledW / 2f, Math.min(width - scaledW / 2f, cx));
+			} else {
+				cx = width / 2f;
+			}
+			top = Math.max(0f, Math.min(Math.max(0f, height - scaledH), top));
 
-		graphics.fill(bx, by, bx + boxW, by + boxH, BG);
-		graphics.fill(bx, by, bx + boxW, by + 1, BORDER);
-		graphics.fill(bx, by + boxH - 1, bx + boxW, by + boxH, BORDER);
-		graphics.fill(bx, by, bx + 1, by + boxH, BORDER);
-		graphics.fill(bx + boxW - 1, by, bx + boxW, by + boxH, BORDER);
-
-		int ty = by + PAD_Y;
-		int centerX = width / 2;
-		for (Waypoints.Note note : notes) {
-			if (note == null || note.message() == null || note.message().isEmpty()) continue;
-			Paint.centeredFittedText(graphics, font, note.message(), centerX, ty,
-					maxTextW, note.color(), true, 0xAA000000);
-			ty += lineH;
+			graphics.pose().pushMatrix();
+			graphics.pose().translate(cx, top);
+			graphics.pose().scale(scale, scale);
+			Paint.centeredText(graphics, font, message, 0, 0, note.color(), true, 0x99000000);
+			graphics.pose().popMatrix();
 		}
 	}
 }
