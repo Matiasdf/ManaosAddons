@@ -276,6 +276,77 @@ public final class I18n {
 	public static String on() { return "ON"; }
 	public static String off() { return "OFF"; }
 
+	// Waypoints
+	public static String tabWaypoints() { return "Waypoints"; }
+	public static String titleWaypoints() { return "Waypoints"; }
+	public static String subWaypoints() {
+		return tr("Waypoints por isla con círculo, pilar y acciones al entrar",
+				"Per-island waypoints with circle, pillar and entry actions");
+	}
+	public static String infoWaypoints() { return "Waypoints"; }
+	public static String infoWaypointsFile() { return tr("Archivo de waypoints", "Waypoints file"); }
+	public static String wpCurrentIsland(String island) {
+		return tr("Isla actual: ", "Current island: ") + (island == null || island.isBlank() ? wpUnknownIsland() : island);
+	}
+	public static String wpUnknownIsland() { return tr("Desconocida", "Unknown"); }
+	public static String wpNewTitle() { return tr("Crear waypoint", "Create waypoint"); }
+	public static String wpNewDesc() {
+		return tr("Crea uno en tu posición actual o escribe coordenadas manuales",
+				"Create one at your current position or type manual coordinates");
+	}
+	public static String wpCreateHere() { return tr("Nuevo waypoint", "New waypoint"); }
+	public static String wpCreate() { return tr("Crear", "Create"); }
+	public static String wpInvalidCoords() { return tr("Coordenadas inválidas", "Invalid coordinates"); }
+	public static String wpNoPlayer() { return tr("No se pudo leer tu posición", "Could not read your position"); }
+	public static String wpEmpty() { return tr("Aún no hay waypoints", "No waypoints yet"); }
+	public static String wpEmptyHint() { return tr("Crea uno arriba para empezar", "Create one above to get started"); }
+	public static String wpName() { return tr("Nombre", "Name"); }
+	public static String wpShowCircle() { return tr("Círculo", "Circle"); }
+	public static String wpShowCircleDesc() {
+		return tr("Muestra el círculo del área en el suelo", "Show the area circle on the ground");
+	}
+	public static String wpShowPillar() { return tr("Pilar", "Pillar"); }
+	public static String wpShowPillarDesc() {
+		return tr("Muestra un pilar vertical del color elegido", "Show a vertical pillar in the chosen color");
+	}
+	public static String wpSize() { return tr("Tamaño (radio)", "Size (radius)"); }
+	public static String wpSizeDesc() {
+		return tr("1 = 1 bloque de radio. Pasos de 0.5", "1 = 1 block radius. 0.5 steps");
+	}
+	public static String wpPillarHeight() { return tr("Altura del pilar", "Pillar height"); }
+	public static String wpPillarHeightDesc() {
+		return tr("Altura en bloques del pilar del waypoint", "Waypoint pillar height in blocks");
+	}
+	public static String wpHue() { return tr("Color (tono)", "Color (hue)"); }
+	public static String wpHueDesc() {
+		return tr("Desliza sobre el arcoíris para elegir el color", "Slide over the rainbow to choose the color");
+	}
+	public static String wpOpacity() { return tr("Opacidad", "Opacity"); }
+	public static String wpOpacityDesc() {
+		return tr("Opacidad del círculo y del pilar", "Opacity of the circle and pillar");
+	}
+	public static String wpCooldown() { return tr("Cooldown (s)", "Cooldown (s)"); }
+	public static String wpCooldownDesc() {
+		return tr("Segundos mínimos entre activaciones al entrar", "Minimum seconds between entry triggers");
+	}
+	public static String wpSendParty() { return tr("Enviar /pc al entrar", "Send /pc on entry"); }
+	public static String wpSendPartyDesc() {
+		return tr("Envía el mensaje a la party al entrar al área", "Sends the message to party chat when entering the area");
+	}
+	public static String wpShowNote() { return tr("Nota en pantalla", "On-screen note"); }
+	public static String wpShowNoteDesc() {
+		return tr("Muestra el mensaje fijo en el HUD mientras estás dentro",
+				"Shows the fixed message on the HUD while you are inside");
+	}
+	public static String wpMessage() { return tr("Mensaje", "Message"); }
+	public static String wpMessageDesc() {
+		return tr("Texto para /pc y para la nota en pantalla", "Text for /pc and the on-screen note");
+	}
+	public static String wpDefaultMessage() {
+		return tr("¡Llegué al waypoint!", "Reached the waypoint!");
+	}
+	public static String wpDelete() { return tr("Borrar", "Delete"); }
+
 	// Command feedback
 	public static String stopped() {
 		return tr("ManaosAddons: efectos detenidos (el mod sigue activo).",

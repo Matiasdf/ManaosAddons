@@ -123,7 +123,7 @@ public final class Config {
 			if (!"en".equalsIgnoreCase(language)) language = "es";
 			loadDisabledItems(map.get("disableditems"));
 			// Tab 5 (Slayer) and tab 6 (Boop) were removed; never land on them.
-			int savedTab = clampInt(getInt(map, "lastMenuTab", lastMenuTab), 0, 10);
+			int savedTab = clampInt(getInt(map, "lastMenuTab", lastMenuTab), 0, 11);
 			lastMenuTab = savedTab == 5 ? 0 : (savedTab == 6 ? 9 : savedTab);
 			lastDropsCat = Math.max(0, getInt(map, "lastDropsCat", lastDropsCat));
 			lastDropsGroup = Math.max(0, getInt(map, "lastDropsGroup", lastDropsGroup));

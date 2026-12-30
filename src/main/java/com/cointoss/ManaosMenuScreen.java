@@ -1,7 +1,12 @@
 package com.cointoss;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
@@ -61,6 +66,37 @@ public final class ManaosMenuScreen extends Screen {
 	private EditBox ragTextBox;
 	private EditBox ragDurationBox;
 	private int ragScroll = 0;
+	// Waypoints tab
+	private EditBox wpXBox;
+	private EditBox wpYBox;
+	private EditBox wpZBox;
+	private EditBox wpNameBox;
+	private EditBox wpMessageBox;
+	private int editingWaypointId = -1;
+	private int wpBoundId = Integer.MIN_VALUE;
+	private final Set<String> collapsedIslands = new HashSet<>();
+	private final Map<Integer, WpAction> wpActions = new HashMap<>();
+	private int nextWpAction = 2000;
+	private WpAction wpDragging = null;
+	private String wpError = "";
+
+	private record WpAction(int kind, int wpId, String island) {}
+
+	private static final int WP_COLLAPSE = 1;
+	private static final int WP_CREATE_CURRENT = 2;
+	private static final int WP_CREATE_MANUAL = 3;
+	private static final int WP_ENABLED = 4;
+	private static final int WP_EXPAND = 5;
+	private static final int WP_DELETE = 6;
+	private static final int WP_CIRCLE = 7;
+	private static final int WP_PILLAR = 8;
+	private static final int WP_PARTY = 9;
+	private static final int WP_NOTE = 10;
+	private static final int WP_SIZE = 11;
+	private static final int WP_HEIGHT = 12;
+	private static final int WP_HUE = 13;
+	private static final int WP_OPACITY = 14;
+	private static final int WP_COOLDOWN = 15;
 
 	private static final int MENU_W = 580;
 	private static final int MENU_H = 308;
@@ -122,7 +158,7 @@ public final class ManaosMenuScreen extends Screen {
 	public ManaosMenuScreen(Screen parent, int initialTab) {
 		super(Component.literal("Manaos Addons"));
 		this.parent = parent;
-		int requestedTab = Math.max(0, Math.min(10, initialTab));
+		int requestedTab = Math.max(0, Math.min(11, initialTab));
 		// Tab 5 (Slayer) and tab 6 (Boop) were removed from the menu.
 		this.tab = requestedTab == 5 ? 0 : (requestedTab == 6 ? 9 : requestedTab);
 		this.dropsCat = Math.max(0, Config.lastDropsCat);
@@ -152,6 +188,7 @@ public final class ManaosMenuScreen extends Screen {
 	public void removed() {
 		// Save no matter how the screen is closed (ESC, button, disconnect...).
 		saveMenuState();
+		Waypoints.save();
 		super.removed();
 	}
 
@@ -216,6 +253,75 @@ public final class ManaosMenuScreen extends Screen {
 		});
 		bridgeBotBox.setVisible(false);
 		addRenderableWidget(bridgeBotBox);
+
+		String keepX = wpXBox != null ? wpXBox.getValue() : defaultWaypointCoord(0);
+		String keepY = wpYBox != null ? wpYBox.getValue() : defaultWaypointCoord(1);
+		String keepZ = wpZBox != null ? wpZBox.getValue() : defaultWaypointCoord(2);
+		wpXBox = new EditBox(this.font, 0, 0, 78, 16, Component.literal("X"));
+		wpXBox.setMaxLength(16);
+		wpXBox.setValue(keepX);
+		wpXBox.setVisible(false);
+		addRenderableWidget(wpXBox);
+		wpYBox = new EditBox(this.font, 0, 0, 78, 16, Component.literal("Y"));
+		wpYBox.setMaxLength(16);
+		wpYBox.setValue(keepY);
+		wpYBox.setVisible(false);
+		addRenderableWidget(wpYBox);
+		wpZBox = new EditBox(this.font, 0, 0, 78, 16, Component.literal("Z"));
+		wpZBox.setMaxLength(16);
+		wpZBox.setValue(keepZ);
+		wpZBox.setVisible(false);
+		addRenderableWidget(wpZBox);
+
+		wpNameBox = new EditBox(this.font, 0, 0, 200, 16, Component.literal(""));
+		wpNameBox.setMaxLength(48);
+		wpNameBox.setResponder(value -> {
+			Waypoints.Waypoint w = Waypoints.byId(editingWaypointId);
+			if (w != null) {
+				String v = value == null ? "" : value;
+				if (!v.equals(w.name)) {
+					w.name = v;
+					Waypoints.save();
+				}
+			}
+		});
+		wpNameBox.setVisible(false);
+		addRenderableWidget(wpNameBox);
+
+		wpMessageBox = new EditBox(this.font, 0, 0, 260, 16, Component.literal(""));
+		wpMessageBox.setMaxLength(200);
+		wpMessageBox.setResponder(value -> {
+			Waypoints.Waypoint w = Waypoints.byId(editingWaypointId);
+			if (w != null) {
+				String v = value == null ? "" : value;
+				if (!v.equals(w.message)) {
+					w.message = v;
+					Waypoints.save();
+				}
+			}
+		});
+		wpMessageBox.setVisible(false);
+		addRenderableWidget(wpMessageBox);
+	}
+
+	private static String defaultWaypointCoord(int axis) {
+		try {
+			net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+			if (mc == null || mc.player == null) return "";
+			double v = axis == 0 ? mc.player.getX() : (axis == 1 ? mc.player.getY() : mc.player.getZ());
+			return formatWaypointCoord(v);
+		} catch (Throwable ignored) {
+			return "";
+		}
+	}
+
+	private static String formatWaypointCoord(double value) {
+		String s = String.format(Locale.ROOT, "%.2f", value);
+		while (s.contains(".") && (s.endsWith("0") || s.endsWith("."))) {
+			if (s.endsWith(".")) { s = s.substring(0, s.length() - 1); break; }
+			s = s.substring(0, s.length() - 1);
+		}
+		return s;
 	}
 
 	private static String formatSeconds(double value) {
@@ -309,7 +415,47 @@ public final class ManaosMenuScreen extends Screen {
 				return true;
 			}
 		}
+		if (tab == 11) {
+			EditBox focused = focusedWpBox();
+			if (focused != null) {
+				if (event.isEscape()) {
+					this.setFocused(null);
+					return true;
+				}
+				if (focused.keyPressed(event)) return true;
+				return true;
+			}
+		}
 		return super.keyPressed(event);
+	}
+
+	private EditBox[] wpBoxes() {
+		return new EditBox[]{wpXBox, wpYBox, wpZBox, wpNameBox, wpMessageBox};
+	}
+
+	private EditBox focusedWpBox() {
+		if (tab != 11) return null;
+		for (EditBox box : wpBoxes()) {
+			if (box != null && box.isFocused()) return box;
+		}
+		return null;
+	}
+
+	private boolean clickWpBoxIfInside(MouseButtonEvent event, boolean doubled) {
+		if (tab != 11) return false;
+		int mx = (int) event.x();
+		int my = (int) event.y();
+		for (EditBox box : wpBoxes()) {
+			if (box == null || !box.isVisible()) continue;
+			int sx = box.getX();
+			int sy = box.getY();
+			if (mx >= sx && mx < sx + box.getWidth() && my >= sy && my < sy + box.getHeight()) {
+				this.setFocused(box);
+				box.mouseClicked(event, doubled);
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override
@@ -337,6 +483,9 @@ public final class ManaosMenuScreen extends Screen {
 		if (clickRagBoxIfInside(event, doubled)) {
 			return true;
 		}
+		if (clickWpBoxIfInside(event, doubled)) {
+			return true;
+		}
 		if (dropsSearchBox != null && dropsSearchBox.isFocused()) {
 			this.setFocused(null);
 		}
@@ -347,6 +496,9 @@ public final class ManaosMenuScreen extends Screen {
 			this.setFocused(null);
 		}
 		if (focusedRagBox() != null) {
+			this.setFocused(null);
+		}
+		if (focusedWpBox() != null) {
 			this.setFocused(null);
 		}
 		boolean modal = (pendingDeleteHistoryName != null) || pendingPlusDupName != null || pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null || confirmClearHistory || confirmDragonClear;
@@ -394,6 +546,7 @@ public final class ManaosMenuScreen extends Screen {
 		if (draggingRagnarockVolume) { setRagnarockVolumeFromMouse((int) event.x()); return true; }
 		if (draggingRagnarockMageLevel) { setRagnarockMageLevelFromMouse((int) event.x()); return true; }
 		if (draggingVanguardPlayers) { setVanguardPlayersFromMouse((int) event.x()); return true; }
+		if (wpDragging != null) { updateWpSliderFromMouse(wpDragging, (int) event.x()); return true; }
 		return super.mouseDragged(event, dx, dy);
 	}
 
@@ -412,6 +565,10 @@ public final class ManaosMenuScreen extends Screen {
 		draggingRagnarockMageLevel = false;
 		draggingVanguardPlayers = false;
 		if (sliderChanged) Config.save();
+		if (wpDragging != null) {
+			wpDragging = null;
+			Waypoints.save();
+		}
 		return super.mouseReleased(event);
 	}
 
@@ -454,7 +611,7 @@ public final class ManaosMenuScreen extends Screen {
 	}
 
 	private static boolean isScrollableConfigTab(int t) {
-		return t == 0 || t == 3 || t == 7 || t == 9 || t == 10;
+		return t == 0 || t == 3 || t == 7 || t == 9 || t == 10 || t == 11;
 	}
 
 	private static int ragViewportHeight() {
@@ -554,6 +711,10 @@ public final class ManaosMenuScreen extends Screen {
 	}
 
 	private void handleClick(int action, int mouseX) {
+		if (wpActions.containsKey(action)) {
+			handleWpAction(action, mouseX);
+			return;
+		}
 		switch (action) {
 			case 100 -> switchTab(0);
 			case 116 -> switchTab(1); // Drops
@@ -562,6 +723,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 118 -> switchTab(4); // Ragnarock
 			case 119 -> switchTab(9); // HUD
 			case 101 -> switchTab(10); // Dragon Profit Tracker
+			case 127 -> switchTab(11); // Waypoints
 			case 102 -> switchTab(7); // Info
 			case 115 -> switchTab(8); // Language
 			case 300 -> { Config.vanguardEnabled = !Config.vanguardEnabled; Config.save(); }
@@ -721,6 +883,8 @@ public final class ManaosMenuScreen extends Screen {
 	private void switchTab(int newTab) {
 		tab = newTab;
 		configScroll = 0;
+		wpError = "";
+		wpDragging = null;
 		confirmClearHistory = false;
 		confirmDragonClear = false;
 		pendingDeleteHistoryName = null;
@@ -799,6 +963,8 @@ public final class ManaosMenuScreen extends Screen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
 		clicks.clear();
+		wpActions.clear();
+		nextWpAction = 2000;
 		if (dropsSearchBox != null) {
 			dropsSearchBox.setVisible(tab == 1);
 			if (tab != 1 && dropsSearchBox.isFocused()) this.setFocused(null);
@@ -817,6 +983,13 @@ public final class ManaosMenuScreen extends Screen {
 		if (ragTextBox != null) ragTextBox.setVisible(ragTab);
 		if (ragDurationBox != null) ragDurationBox.setVisible(ragTab);
 		if (!ragTab && focusedRagBox() != null) this.setFocused(null);
+		if (tab != 11) {
+			for (EditBox box : wpBoxes()) {
+				if (box == null) continue;
+				box.setVisible(false);
+				if (box.isFocused()) this.setFocused(null);
+			}
+		}
 		int x = mx();
 		int y = my();
 
@@ -852,7 +1025,8 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, tabBaseY + 4 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabRagnarock(), tab == 4, 118);
 		drawTab(graphics, x + 8, tabBaseY + 5 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabHud(), tab == 9, 119);
 		drawTab(graphics, x + 8, tabBaseY + 6 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabDragonProfit(), tab == 10, 101);
-		// Slots 7..11 are intentionally left empty: space reserved for ~5 future buttons.
+		drawTab(graphics, x + 8, tabBaseY + 7 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabWaypoints(), tab == 11, 127);
+		// Slots 8..11 are intentionally left empty: space reserved for future buttons.
 		drawTab(graphics, x + 8, tabBaseY + 12 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
 		drawTab(graphics, x + 8, tabBaseY + 13 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
 		graphics.disableScissor();
@@ -885,6 +1059,7 @@ public final class ManaosMenuScreen extends Screen {
 				case 7 -> drawInfoTab(graphics, cx, scrolledY, ROW_W);
 				case 9 -> drawHudTab(graphics, cx, scrolledY, ROW_W);
 				case 10 -> drawDragonProfitTab(graphics, cx, scrolledY, ROW_W);
+				case 11 -> drawWaypointsTab(graphics, cx, scrolledY, ROW_W, rowY, contentBottom);
 				default -> scrolledY;
 			};
 			graphics.disableScissor();
@@ -984,6 +1159,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 4 -> I18n.titleRagnarock();
 			case 9 -> I18n.titleHud();
 			case 10 -> I18n.titleDragonProfit();
+			case 11 -> I18n.titleWaypoints();
 			case 7 -> I18n.titleInfo();
 			case 8 -> I18n.titleLanguage();
 			default -> I18n.titleCoin();
@@ -998,6 +1174,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 4 -> I18n.subRagnarock();
 			case 9 -> I18n.subHud();
 			case 10 -> I18n.subDragonProfit();
+			case 11 -> I18n.subWaypoints();
 			case 7 -> I18n.subInfo();
 			case 8 -> I18n.subLanguage();
 			default -> I18n.subCoin();
@@ -1104,6 +1281,8 @@ public final class ManaosMenuScreen extends Screen {
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoMenu(), "/ma o /manaosaddons");
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoStop(), "/coinstop");
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoHistory(), "/coinhistorial");
+		rowY = drawInfoRow(g, x, rowY, w, I18n.infoWaypoints(), "/mawp");
+		rowY = drawInfoRow(g, x, rowY, w, I18n.infoWaypointsFile(), "config/cointoss/waypoints.txt");
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoConfig(), "config/cointoss/config.txt");
 		return rowY;
 	}
@@ -1970,6 +2149,391 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		int tw = this.font.width(label);
 		Paint.text(g, this.font, label, x + (w - tw) / 2, y + 9, selected ? TEXT : 0xFFCFCFCF, false, 0);
 		clicks.add(new Rect(x, y, w, h, action));
+	}
+
+	// ---------- Waypoints tab ----------
+
+	private int wpAction(int kind, int wpId, String island) {
+		int action = nextWpAction++;
+		wpActions.put(action, new WpAction(kind, wpId, island));
+		return action;
+	}
+
+	private void wpRegisterRect(int x, int y, int w, int h, int kind, int wpId, String island) {
+		clicks.add(new Rect(x, y, w, h, wpAction(kind, wpId, island)));
+	}
+
+	private void handleWpAction(int action, int mouseX) {
+		WpAction a = wpActions.get(action);
+		if (a == null) return;
+		Waypoints.Waypoint wp = a.wpId() >= 0 ? Waypoints.byId(a.wpId()) : null;
+		switch (a.kind()) {
+			case WP_COLLAPSE -> {
+				String isl = a.island() == null ? IslandDetector.UNKNOWN_ISLAND : a.island();
+				if (!collapsedIslands.remove(isl)) collapsedIslands.add(isl);
+			}
+			case WP_CREATE_CURRENT -> createWaypointAtPlayer();
+			case WP_CREATE_MANUAL -> createWaypointFromFields();
+			case WP_ENABLED -> {
+				if (wp != null) {
+					wp.enabled = !wp.enabled;
+					if (wp.enabled) Waypoints.prepareOnEnable(wp);
+					Waypoints.save();
+				}
+			}
+			case WP_EXPAND -> {
+				if (wp != null) {
+					if (editingWaypointId == wp.id) {
+						editingWaypointId = -1;
+					} else {
+						editingWaypointId = wp.id;
+						wpBoundId = Integer.MIN_VALUE;
+						wpError = "";
+					}
+				}
+			}
+			case WP_DELETE -> {
+				if (wp != null) {
+					boolean wasEditing = editingWaypointId == wp.id;
+					Waypoints.remove(wp.id);
+					if (wasEditing) {
+						editingWaypointId = -1;
+						wpBoundId = Integer.MIN_VALUE;
+					}
+				}
+			}
+			case WP_CIRCLE -> { if (wp != null) { wp.showCircle = !wp.showCircle; Waypoints.save(); } }
+			case WP_PILLAR -> { if (wp != null) { wp.showPillar = !wp.showPillar; Waypoints.save(); } }
+			case WP_PARTY -> { if (wp != null) { wp.sendParty = !wp.sendParty; Waypoints.save(); } }
+			case WP_NOTE -> { if (wp != null) { wp.noteEnabled = !wp.noteEnabled; Waypoints.save(); } }
+			case WP_SIZE, WP_HEIGHT, WP_HUE, WP_OPACITY, WP_COOLDOWN -> {
+				wpDragging = a;
+				updateWpSliderFromMouse(a, mouseX);
+			}
+			default -> { }
+		}
+	}
+
+	private void createWaypointAtPlayer() {
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		if (mc == null || mc.player == null) {
+			wpError = I18n.wpNoPlayer();
+			return;
+		}
+		double px = mc.player.getX();
+		double py = mc.player.getY();
+		double pz = mc.player.getZ();
+		addNewWaypoint(px, py, pz);
+		if (wpXBox != null) wpXBox.setValue(formatWaypointCoord(px));
+		if (wpYBox != null) wpYBox.setValue(formatWaypointCoord(py));
+		if (wpZBox != null) wpZBox.setValue(formatWaypointCoord(pz));
+	}
+
+	private void createWaypointFromFields() {
+		Double x = parseWaypointCoord(wpXBox == null ? "" : wpXBox.getValue());
+		Double y = parseWaypointCoord(wpYBox == null ? "" : wpYBox.getValue());
+		Double z = parseWaypointCoord(wpZBox == null ? "" : wpZBox.getValue());
+		if (x == null || y == null || z == null) {
+			wpError = I18n.wpInvalidCoords();
+			return;
+		}
+		addNewWaypoint(x, y, z);
+	}
+
+	private static Double parseWaypointCoord(String raw) {
+		if (raw == null) return null;
+		String s = raw.trim().replace(',', '.');
+		if (s.isEmpty()) return null;
+		try {
+			double v = Double.parseDouble(s);
+			if (!Double.isFinite(v) || Math.abs(v) > 30_000_000.0) return null;
+			return v;
+		} catch (NumberFormatException e) {
+			return null;
+		}
+	}
+
+	private void addNewWaypoint(double x, double y, double z) {
+		String island = Waypoints.currentIsland();
+		if (island == null) {
+			try {
+				island = IslandDetector.detect(net.minecraft.client.Minecraft.getInstance()).baseIsland();
+			} catch (Throwable ignored) {
+			}
+		}
+		Waypoints.Waypoint wp = Waypoints.create(Waypoints.nextDefaultName(), island, x, y, z);
+		collapsedIslands.remove(wp.island == null ? IslandDetector.UNKNOWN_ISLAND : wp.island);
+		editingWaypointId = wp.id;
+		wpBoundId = Integer.MIN_VALUE;
+		wpError = "";
+	}
+
+	private void updateWpSliderFromMouse(WpAction a, int mouseX) {
+		Waypoints.Waypoint wp = Waypoints.byId(a.wpId());
+		if (wp == null) return;
+		int x = mx() + SIDEBAR_W + PAD;
+		int trackX = x + 10;
+		int trackW = ROW_W - 20;
+		float t = (mouseX - trackX) / (float) trackW;
+		t = Math.max(0f, Math.min(1f, t));
+		switch (a.kind()) {
+			case WP_SIZE -> {
+				double raw = Waypoints.MIN_SIZE + t * (Waypoints.MAX_SIZE - Waypoints.MIN_SIZE);
+				double v = Math.round(raw / Waypoints.SIZE_STEP) * Waypoints.SIZE_STEP;
+				wp.size = Math.max(Waypoints.MIN_SIZE, Math.min(Waypoints.MAX_SIZE, v));
+			}
+			case WP_HEIGHT -> {
+				double raw = Waypoints.MIN_PILLAR_HEIGHT + t * (Waypoints.MAX_PILLAR_HEIGHT - Waypoints.MIN_PILLAR_HEIGHT);
+				double v = Math.round(raw);
+				wp.pillarHeight = Math.max(Waypoints.MIN_PILLAR_HEIGHT, Math.min(Waypoints.MAX_PILLAR_HEIGHT, v));
+			}
+			case WP_HUE -> wp.hue = Math.min(359, Math.round(t * 360f));
+			case WP_OPACITY -> wp.opacity = Math.round(t * 100f) / 100f;
+			case WP_COOLDOWN -> wp.cooldownSeconds = Math.round(t * Waypoints.MAX_COOLDOWN_SECONDS);
+			default -> { }
+		}
+	}
+
+	private void placeWpBox(EditBox box, int bx, int by, int bw, int clipTop, int clipBottom) {
+		if (box == null) return;
+		box.setX(bx);
+		box.setY(by);
+		box.setWidth(bw);
+		box.setHeight(16);
+		boolean visible = by >= clipTop && by + 16 <= clipBottom;
+		box.setVisible(visible);
+		if (!visible && box.isFocused()) this.setFocused(null);
+	}
+
+	private int drawWaypointsTab(GuiGraphicsExtractor g, int x, int y, int w, int clipTop, int clipBottom) {
+		for (EditBox box : wpBoxes()) {
+			if (box != null) box.setVisible(false);
+		}
+		Waypoints.Waypoint edit = Waypoints.byId(editingWaypointId);
+		if (edit == null) {
+			editingWaypointId = -1;
+			wpBoundId = Integer.MIN_VALUE;
+		} else if (wpBoundId != edit.id) {
+			wpBoundId = edit.id;
+			if (wpNameBox != null) wpNameBox.setValue(edit.name == null ? "" : edit.name);
+			if (wpMessageBox != null) wpMessageBox.setValue(edit.message == null ? "" : edit.message);
+		}
+
+		int rowY = y;
+		String island = Waypoints.currentIsland();
+
+		// Current island indicator
+		drawRound(g, x, rowY, w, 22, PANEL_SOFT);
+		drawOutline(g, x, rowY, w, 22, 0xFF25282C);
+		Paint.fittedText(g, this.font, I18n.wpCurrentIsland(island), x + 8, rowY + 7, w - 16,
+				0xFFD2B3FF, false, 0);
+		rowY += 26;
+
+		// New waypoint panel
+		int panelH = 74;
+		drawRound(g, x, rowY, w, panelH, PANEL);
+		drawOutline(g, x, rowY, w, panelH, 0xFF2A2D31);
+		Paint.text(g, this.font, I18n.wpNewTitle(), x + 8, rowY + 5, TEXT, true, 0xAA000000);
+		Paint.fittedText(g, this.font, I18n.wpNewDesc(), x + 8, rowY + 17, w - 16, MUTED, false, 0);
+
+		int fieldY = rowY + 32;
+		int boxW = 88;
+		int xBoxX = x + 18;
+		int yBoxX = xBoxX + boxW + 18;
+		int zBoxX = yBoxX + boxW + 18;
+		int createW = Math.max(76, this.font.width(I18n.wpCreate()) + 18);
+		int createX = zBoxX + boxW + 8;
+		Paint.text(g, this.font, "X", x + 8, fieldY + 4, MUTED, false, 0);
+		Paint.text(g, this.font, "Y", xBoxX + boxW + 8, fieldY + 4, MUTED, false, 0);
+		Paint.text(g, this.font, "Z", yBoxX + boxW + 8, fieldY + 4, MUTED, false, 0);
+		placeWpBox(wpXBox, xBoxX, fieldY, boxW, clipTop, clipBottom);
+		placeWpBox(wpYBox, yBoxX, fieldY, boxW, clipTop, clipBottom);
+		placeWpBox(wpZBox, zBoxX, fieldY, boxW, clipTop, clipBottom);
+		drawButton(g, createX, fieldY, createW, 16, I18n.wpCreate(), true, wpAction(WP_CREATE_MANUAL, -1, null));
+
+		int secondY = rowY + 53;
+		String hereLabel = I18n.wpCreateHere();
+		int hereW = Math.max(104, this.font.width(hereLabel) + 18);
+		drawButton(g, x + 8, secondY, hereW, 16, hereLabel, true, wpAction(WP_CREATE_CURRENT, -1, null));
+		if (wpError != null && !wpError.isEmpty()) {
+			Paint.fittedText(g, this.font, wpError, x + 16 + hereW, secondY + 4,
+					Math.max(20, w - hereW - 24), 0xFFFF8A8A, false, 0);
+		}
+		rowY += panelH + 4;
+
+		// Grouped list
+		Map<String, List<Waypoints.Waypoint>> groups = Waypoints.grouped();
+		if (groups.isEmpty()) {
+			drawRound(g, x, rowY, w, 34, PANEL_SOFT);
+			drawOutline(g, x, rowY, w, 34, 0xFF25282C);
+			Paint.centeredFittedText(g, this.font, I18n.wpEmpty(), x + w / 2, rowY + 6, w - 16, TEXT, false, 0);
+			Paint.centeredFittedText(g, this.font, I18n.wpEmptyHint(), x + w / 2, rowY + 18, w - 16, MUTED, false, 0);
+			rowY += 38;
+		}
+		for (Map.Entry<String, List<Waypoints.Waypoint>> entry : groups.entrySet()) {
+			String islandName = entry.getKey();
+			List<Waypoints.Waypoint> list = entry.getValue();
+			boolean collapsed = collapsedIslands.contains(islandName);
+			boolean current = islandName.equalsIgnoreCase(island);
+			int headerH = 22;
+			drawRound(g, x, rowY, w, headerH, current ? 0xFF2A2140 : PANEL_SOFT);
+			drawOutline(g, x, rowY, w, headerH, current ? ACCENT : 0xFF25282C);
+			Paint.text(g, this.font, collapsed ? ">" : "v", x + 8, rowY + 7, ACCENT, false, 0);
+			String head = islandName + " (" + list.size() + ")";
+			Paint.fittedText(g, this.font, head, x + 20, rowY + 7, w - 30,
+					current ? 0xFFEBD7FF : TEXT, true, 0xAA000000);
+			clicks.add(new Rect(x, rowY, w, headerH, wpAction(WP_COLLAPSE, -1, islandName)));
+			rowY += headerH + 4;
+			if (collapsed) continue;
+			for (Waypoints.Waypoint wp : list) {
+				rowY = drawWaypointRow(g, x, rowY, w, wp, clipTop, clipBottom);
+			}
+		}
+		return rowY;
+	}
+
+	private int drawWaypointRow(GuiGraphicsExtractor g, int x, int y, int w, Waypoints.Waypoint wp,
+			int clipTop, int clipBottom) {
+		int rowH = 22;
+		boolean expanded = editingWaypointId == wp.id;
+		drawRound(g, x, y, w, rowH, PANEL);
+		drawOutline(g, x, y, w, rowH, expanded ? ACCENT : 0xFF2A2D31);
+
+		// Color swatch
+		int swatch = Waypoints.fullColor(wp.hue);
+		g.fill(x + 9, y + 7, x + 19, y + 17, swatch);
+		drawOutline(g, x + 7, y + 5, 14, 14, 0xFF3A3D42);
+
+		int pillW = 38;
+		int pillH = 14;
+		int pillX = x + w - 8 - pillW;
+		int pillY = y + 4;
+		int bg = wp.enabled ? 0xFF2E6A36 : 0xFF6A2E2E;
+		int border = wp.enabled ? 0xFF7FE07F : 0xFFE07F7F;
+		int fg = wp.enabled ? 0xFFDFFFE0 : 0xFFFFE0E0;
+		drawRound(g, pillX, pillY, pillW, pillH, bg);
+		drawOutline(g, pillX, pillY, pillW, pillH, border);
+		String state = wp.enabled ? I18n.on() : I18n.off();
+		int stw = this.font.width(state);
+		Paint.text(g, this.font, state, pillX + (pillW - stw) / 2, pillY + 3, fg, false, 0);
+		wpRegisterRect(pillX, pillY - 2, pillW, pillH + 4, WP_ENABLED, wp.id, null);
+
+		String delLabel = I18n.wpDelete();
+		int delW = Math.max(44, this.font.width(delLabel) + 12);
+		int delX = pillX - 6 - delW;
+		drawMiniButton(g, delX, y + 3, delW, 16, delLabel, false, false);
+		wpRegisterRect(delX, y + 3, delW, 16, WP_DELETE, wp.id, null);
+
+		int expW = 20;
+		int expX = delX - 4 - expW;
+		drawButton(g, expX, y + 3, expW, 16, expanded ? "-" : "+", false, wpAction(WP_EXPAND, wp.id, null));
+
+		int nameX = x + 26;
+		int nameW = Math.max(20, expX - 6 - nameX);
+		Paint.fittedText(g, this.font, wp.displayName(), nameX, y + 7, nameW,
+				wp.enabled ? TEXT : MUTED, true, 0xAA000000);
+		wpRegisterRect(x + 4, y + 2, Math.max(20, expX - x - 12), rowH - 4, WP_EXPAND, wp.id, null);
+
+		int rowY = y + rowH + 4;
+		if (!expanded) return rowY;
+
+		// Name editor
+		int nameRowH = 24;
+		drawRound(g, x, rowY, w, nameRowH, PANEL_SOFT);
+		drawOutline(g, x, rowY, w, nameRowH, 0xFF25282C);
+		Paint.fittedText(g, this.font, I18n.wpName(), x + 8, rowY + 8, 64, TEXT, false, 0);
+		placeWpBox(wpNameBox, x + 76, rowY + 4, Math.min(240, Math.max(80, w - 84)), clipTop, clipBottom);
+		rowY += nameRowH + 4;
+
+		// Coordinates (read-only)
+		String coords = "X: " + formatWaypointCoord(wp.x) + "   Y: " + formatWaypointCoord(wp.y)
+				+ "   Z: " + formatWaypointCoord(wp.z);
+		Paint.fittedText(g, this.font, coords, x + 10, rowY, w - 20, MUTED, false, 0);
+		rowY += 14;
+
+		rowY = drawToggleRow(g, x, rowY, w, I18n.wpShowCircle(), I18n.wpShowCircleDesc(), wp.showCircle,
+				wpAction(WP_CIRCLE, wp.id, null));
+		rowY = drawToggleRow(g, x, rowY, w, I18n.wpShowPillar(), I18n.wpShowPillarDesc(), wp.showPillar,
+				wpAction(WP_PILLAR, wp.id, null));
+
+		float sizePct = (float) ((wp.size - Waypoints.MIN_SIZE) / (Waypoints.MAX_SIZE - Waypoints.MIN_SIZE));
+		rowY = wpSliderRow(g, x, rowY, w, I18n.wpSize(), I18n.wpSizeDesc(), sizePct,
+				formatWaypointCoord(wp.size), WP_SIZE, wp.id, false);
+
+		float heightPct = (float) ((wp.pillarHeight - Waypoints.MIN_PILLAR_HEIGHT)
+				/ (Waypoints.MAX_PILLAR_HEIGHT - Waypoints.MIN_PILLAR_HEIGHT));
+		rowY = wpSliderRow(g, x, rowY, w, I18n.wpPillarHeight(), I18n.wpPillarHeightDesc(), heightPct,
+				formatWaypointCoord(wp.pillarHeight), WP_HEIGHT, wp.id, false);
+
+		float huePct = wp.hue / 360f;
+		rowY = wpSliderRow(g, x, rowY, w, I18n.wpHue(), I18n.wpHueDesc(), huePct,
+				Math.round(wp.hue % 360f) + "°", WP_HUE, wp.id, true);
+
+		rowY = wpSliderRow(g, x, rowY, w, I18n.wpOpacity(), I18n.wpOpacityDesc(), wp.opacity,
+				Math.round(wp.opacity * 100f) + "%", WP_OPACITY, wp.id, false);
+
+		rowY = drawToggleRow(g, x, rowY, w, I18n.wpSendParty(), I18n.wpSendPartyDesc(), wp.sendParty,
+				wpAction(WP_PARTY, wp.id, null));
+		rowY = drawToggleRow(g, x, rowY, w, I18n.wpShowNote(), I18n.wpShowNoteDesc(), wp.noteEnabled,
+				wpAction(WP_NOTE, wp.id, null));
+
+		float cooldownPct = wp.cooldownSeconds / (float) Waypoints.MAX_COOLDOWN_SECONDS;
+		rowY = wpSliderRow(g, x, rowY, w, I18n.wpCooldown(), I18n.wpCooldownDesc(), cooldownPct,
+				wp.cooldownSeconds + " s", WP_COOLDOWN, wp.id, false);
+
+		// Message editor
+		int msgRowH = 36;
+		drawRound(g, x, rowY, w, msgRowH, PANEL);
+		drawOutline(g, x, rowY, w, msgRowH, 0xFF2A2D31);
+		Paint.fittedText(g, this.font, I18n.wpMessage(), x + 8, rowY + 5, 68, TEXT, false, 0);
+		Paint.fittedText(g, this.font, I18n.wpMessageDesc(), x + 8, rowY + 23, w - 16, MUTED, false, 0);
+		placeWpBox(wpMessageBox, x + 82, rowY + 2, Math.max(80, w - 90), clipTop, clipBottom);
+		rowY += msgRowH + 6;
+		return rowY;
+	}
+
+	private int wpSliderRow(GuiGraphicsExtractor g, int x, int y, int w, String label, String desc,
+			float pct, String vv, int kind, int wpId, boolean rainbow) {
+		pct = Math.max(0f, Math.min(1f, pct));
+		int valueW = this.font.width(vv);
+		int textX = x + 8;
+		int textW = Math.max(20, (x + w - 8 - valueW - 8) - textX);
+		List<String> labelLines = wrapText(this.font, label, textW);
+		List<String> descLines = wrapText(this.font, desc, textW);
+		int descStart = 5 + labelLines.size() * LINE_STEP + 1;
+		int textBottom = descStart + descLines.size() * LINE_STEP - 2;
+		int trackRelY = textBottom + 3;
+		int h = textBottom + 12;
+		drawRound(g, x, y, w, h, PANEL);
+		drawOutline(g, x, y, w, h, 0xFF2A2D31);
+		drawWrappedLines(g, this.font, labelLines, textX, y + 5, TEXT);
+		Paint.text(g, this.font, vv, x + w - valueW - 8, y + 5, 0xFFEBD7FF, false, 0);
+		drawWrappedLines(g, this.font, descLines, textX, y + descStart, MUTED);
+
+		int trackX = x + 10;
+		int trackY = y + trackRelY;
+		int trackW = w - 20;
+		int trackH = 4;
+		if (rainbow) {
+			int segments = Math.max(1, trackW / 2);
+			for (int i = 0; i < segments; i++) {
+				int sx1 = trackX + Math.round(trackW * (i / (float) segments));
+				int sx2 = trackX + Math.round(trackW * ((i + 1) / (float) segments));
+				if (sx2 <= sx1) sx2 = sx1 + 1;
+				float hue = 360f * i / (float) segments;
+				g.fill(sx1, trackY, sx2, trackY + trackH, Waypoints.fullColor(hue));
+			}
+		} else {
+			g.fill(trackX, trackY, trackX + trackW, trackY + trackH, 0xFF2E2F33);
+			int fillW = Math.round(trackW * pct);
+			g.fill(trackX, trackY, trackX + fillW, trackY + trackH, ACCENT);
+		}
+		int knobX = trackX + Math.round(trackW * pct) - 2;
+		g.fill(knobX, trackY - 2, knobX + 4, trackY + trackH + 2, 0xFFF6EEFF);
+		drawOutline(g, knobX, trackY - 2, 4, trackH + 4, 0xFF7A45A8);
+
+		wpRegisterRect(x, y, w, h, kind, wpId, null);
+		return y + h + 4;
 	}
 
 	private void drawButton(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, boolean primary, int action) {

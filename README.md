@@ -37,6 +37,7 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 - Curated drops catalog with Slayer fragments (`Revenant`, `Tarantula`, `Sven`, `Voidgloom`, `Inferno`), `Kuudra/Nether` drops and the End category, and no external price list.
 - Boop notifier: shows the `boop.png` image with a pink `Boop!` caption when someone boops you, and plays its own local boop sound.
 - Hud tab: optional held item in F5 (third person), drawn as in first person, using Minecraft's own first-person hand/item renderer.
+- Waypoints tab (`/mawp`): per-island waypoints created at your current position or with manual X/Y/Z coordinates, grouped by base island (detected from the sidebar `Location:` line plus biome; Nether sub-zones such as Stronghold, Forgotten Skull or The Wasteland are grouped under Crimson Isle). Each waypoint can be enabled/disabled, renamed and deleted, and renders in the world with a preview circle (radius in 1-block / 0.5-step units, toggleable), a colored vertical pillar (toggleable), a hue slider over a rainbow track and an opacity slider. On entering the area (with a configurable per-waypoint cooldown) it can send an editable `/pc` party message and/or show a fixed on-screen HUD note while you remain inside. Waypoints are saved in `config/cointoss/waypoints.txt`.
 - In-game menu with Spanish/English language switch; remembers the last tab and menu location across restarts.
 - Coin and Boop volume sliders separate from Minecraft's volume.
 
@@ -46,6 +47,7 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 | --- | --- |
 | `/ma` or `/manaosaddons` | Opens the mod menu. |
 | `/coinhistorial` | Opens the history tab. |
+| `/mawp` | Opens the Waypoints tab. |
 | `/coinstop` | Stops the current animation, returns queued messages to chat, and clears the queue. |
 
 ## How it works
@@ -60,6 +62,7 @@ If Hypixel sends **multiple results at once**, they are queued and animated **on
 | Femme Soule | `src/main/java/com/cointoss/FemmeSoule.java` | Femme Soule spawn, loss, and explosion animation on coin results. |
 | Ragnarock | `src/main/java/com/cointoss/RagnarockHud.java` / `RagnarockCountdownMode.java` / `RagnarockHudPositionScreen.java` / `RagnarockSound.java` | Action bar + wolf/lever sound detection, three casting countdown modes, casting/cancelled state, separate movable damage/cooldown HUD and big cast text, configurable cast sound/volume. |
 | Dragon Profit Tracker | `src/main/java/com/cointoss/DragonProfitTracker.java` / `DragonProfitHud.java` / `DragonProfitHudPositionScreen.java` | Tracks dragon drops (session/total) from landed 50/50 results and a +1 dragon counter from `(name) DRAGON DOWN!` chat lines, fixed priority order (Pearlescent Dye, Legendary/Epic Ender Dragon, Power VII, Dragon Claw, rest), movable HUD and menu tab. Unanimated `JACKPOT!`/`WOMP WOMP!` results (items not enabled in Drops) still update the 50/50 history and dragon tracker. |
+| Waypoints | `src/main/java/com/cointoss/Waypoints.java` / `IslandDetector.java` / `WaypointHud.java` | Per-island waypoints grouped by base island, gizmo world rendering (circle + pillar), entry actions (`/pc` + fixed HUD note) with per-waypoint cooldown, and persistent `waypoints.txt` storage. |
 | Animation | `src/main/java/com/cointoss/CoinFlipOverlay.java` | Result queue, coin drawing, spin/landing animation, effects, and result labels. |
 | Drawing | `src/main/java/com/cointoss/Paint.java` | Color, shape, and text helpers. |
 | Sound | `src/main/java/com/cointoss/Sfx.java` / `DirectAudio.java` | Local slot-like ticks and win/loss sounds, played with mod-controlled volume off the render thread. |
@@ -144,6 +147,6 @@ gradlew.bat runClient -Pdemo -PquickWorld=worldName
 
 ## Notice
 
-This is a client-side quality-of-life mod (similar to Skytils/NEU chat filters). It does not modify server gameplay. The only server commands it sends are the ones triggered by features you enable in the menu: optional `/pc` and `/gc` result announcements, the optional Mineshaft/Vanguard guild notice and party invites (`/p <name>`).
+This is a client-side quality-of-life mod (similar to Skytils/NEU chat filters). It does not modify server gameplay. The only server commands it sends are the ones triggered by features you enable in the menu: optional `/pc` and `/gc` result announcements, the optional Mineshaft/Vanguard guild notice and party invites (`/p <name>`), and optional waypoint `/pc` messages when you enter a waypoint area.
 
 Una versión en español de las instrucciones de instalación está disponible en `INSTALAR.txt`.

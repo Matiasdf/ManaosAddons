@@ -4,8 +4,10 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -20,15 +22,20 @@ public final class CoinTossClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		Config.init();
+		Waypoints.init();
 		CoinHistory.init();
 		DragonProfitTracker.init();
 		ChatFilter.register();
 		ClientTickEvents.END_CLIENT_TICK.register(DragonProfitTracker::onClientTick);
+		ClientTickEvents.END_CLIENT_TICK.register(Waypoints::onClientTick);
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> Waypoints.resetRuntime());
+		LevelRenderEvents.BEFORE_GIZMOS.register(context -> Waypoints.renderWorld());
 		GummyPolarBear.register();
 		VanguardParty.register();
 		RagnarockHud.register();
 		BoopNotifier.register();
 		DragonProfitHud.register();
+		WaypointHud.register();
 
 		HudElementRegistry.attachElementAfter(
 				VanillaHudElements.MISC_OVERLAYS,
@@ -48,18 +55,23 @@ public final class CoinTossClient implements ClientModInitializer {
 			dispatcher.register(ClientCommands.literal("ma").executes(context -> openMenu(context.getSource().getClient())));
 			dispatcher.register(ClientCommands.literal("manaosaddons").executes(context -> openMenu(context.getSource().getClient())));
 			dispatcher.register(ClientCommands.literal("coinhistorial").executes(context -> openHistory(context.getSource().getClient())));
+			dispatcher.register(ClientCommands.literal("mawp").executes(context -> openMenuTab(context.getSource().getClient(), 11)));
 		});
 	}
 
 	private static int openMenu(Minecraft client) {
+		return openMenuTab(client, -1);
+	}
+
+	private static int openMenuTab(Minecraft client, int tab) {
 		if (client == null) return 0;
-		client.execute(() -> client.setScreenAndShow(new ManaosMenuScreen(null)));
+		client.execute(() -> client.setScreenAndShow(tab < 0
+				? new ManaosMenuScreen(null)
+				: new ManaosMenuScreen(null, tab)));
 		return 1;
 	}
 
 	private static int openHistory(Minecraft client) {
-		if (client == null) return 0;
-		client.execute(() -> client.setScreenAndShow(new ManaosMenuScreen(null, 2)));
-		return 1;
+		return openMenuTab(client, 2);
 	}
 }

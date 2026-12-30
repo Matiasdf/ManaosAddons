@@ -41,6 +41,7 @@ public final class CatalogPersistenceTest {
 		testDragonProfitTracker();
 		testDragonInventoryModeAndGummyBear();
 		testCrossVersionRenderCompat();
+		testWaypoints();
 		testConfigRoundTrip();
 
 		System.out.printf("%nCatalogPersistenceTest: %d passed, %d failed%n", passed, failed);
@@ -1463,6 +1464,14 @@ public final class CatalogPersistenceTest {
 			Files.writeString(tmp, "lastMenuTab=6\n", StandardCharsets.UTF_8);
 			Config.load();
 			assertEq("removed Boop tab redirects to HUD", 9, Config.lastMenuTab);
+
+			// Waypoints tab (11) must persist and clamp.
+			Files.writeString(tmp, "lastMenuTab=11\n", StandardCharsets.UTF_8);
+			Config.load();
+			assertEq("waypoints tab persists", 11, Config.lastMenuTab);
+			Files.writeString(tmp, "lastMenuTab=99\n", StandardCharsets.UTF_8);
+			Config.load();
+			assertEq("menu tab clamps to waypoints", 11, Config.lastMenuTab);
 		} finally {
 			fileField.set(null, oldFile);
 			Config.enabled = oldEnabled;
@@ -1513,6 +1522,120 @@ public final class CatalogPersistenceTest {
 			Config.dragonProfitHudX = oldDragonX;
 			Config.dragonProfitHudY = oldDragonY;
 			Config.bridgeBotName = oldBridgeBot;
+			try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
+		}
+	}
+
+	private static void testWaypoints() throws Exception {
+		// Island detection and Nether sub-zone grouping.
+		assertEq("wp stronghold grouped into Crimson Isle", IslandDetector.CRIMSON_ISLE,
+				IslandDetector.baseIslandFrom("Stronghold", "the_nether", "crimson_forest"));
+		assertEq("wp nether subzone grouped by biome", IslandDetector.CRIMSON_ISLE,
+				IslandDetector.baseIslandFrom("Forgotten Skull", "", "nether_wastes"));
+		assertEq("wp wasteland grouped", IslandDetector.CRIMSON_ISLE,
+				IslandDetector.baseIslandFrom("The Wasteland", "", ""));
+		assertEq("wp crimson location", IslandDetector.CRIMSON_ISLE,
+				IslandDetector.baseIslandFrom("Crimson Isle", "", ""));
+		assertEq("wp overworld island preserved", "Hub",
+				IslandDetector.baseIslandFrom("Hub", "overworld", "plains"));
+		assertEq("wp biome fallback", "Deep Dark",
+				IslandDetector.baseIslandFrom(null, "overworld", "deep_dark"));
+		assertEq("wp unknown island", IslandDetector.UNKNOWN_ISLAND,
+				IslandDetector.baseIslandFrom(null, "", ""));
+
+		// Sidebar Location parsing.
+		assertEq("wp parse location", "Crimson Isle",
+				IslandDetector.extractLocationFromText("\u00a77Location: \u00a7b\u23e3 Crimson Isle"));
+		assertEq("wp parse wasteland location", "The Wasteland",
+				IslandDetector.extractLocationFromText("Location: The Wasteland"));
+		assertEq("wp parse no location", null,
+				IslandDetector.extractLocationFromText("Purse: 123"));
+		assertEq("wp parse empty location", null,
+				IslandDetector.extractLocationFromText("Location: "));
+
+		// Entry area geometry: horizontal radius + vertical tolerance.
+		Waypoints.Waypoint probe = new Waypoints.Waypoint();
+		probe.x = 10;
+		probe.y = 64;
+		probe.z = 10;
+		probe.size = 2.5;
+		assertEq("wp inside radius", true, Waypoints.isInside(probe, 12.0, 64.0, 10.0));
+		assertEq("wp outside radius", false, Waypoints.isInside(probe, 13.0, 64.0, 10.0));
+		assertEq("wp inside vertical tolerance", true, Waypoints.isInside(probe, 10.0, 66.5, 10.0));
+		assertEq("wp outside vertical tolerance", false, Waypoints.isInside(probe, 10.0, 68.0, 10.0));
+		assertEq("wp island match case-insensitive", true, Waypoints.sameIsland("Crimson Isle", "crimson isle"));
+		assertEq("wp island mismatch", false, Waypoints.sameIsland("Hub", "Crimson Isle"));
+
+		// Encoding round-trip with escaping, clamping and 0.5 radius rounding.
+		Waypoints.Waypoint w = new Waypoints.Waypoint();
+		w.id = 7;
+		w.name = "A|B\\C";
+		w.island = "Crimson Isle";
+		w.x = 1.5;
+		w.y = 64.0;
+		w.z = -2.25;
+		w.enabled = false;
+		w.size = 2.3;
+		w.showCircle = false;
+		w.showPillar = true;
+		w.pillarHeight = 9.0;
+		w.hue = 120f;
+		w.opacity = 0.4f;
+		w.sendParty = true;
+		w.noteEnabled = false;
+		w.cooldownSeconds = 30;
+		w.message = "Hola | mundo\nlinea";
+		Waypoints.Waypoint back = Waypoints.decode(Waypoints.encode(w));
+		assertEq("wp decode ok", true, back != null);
+		if (back != null) {
+			assertEq("wp roundtrip id", 7, back.id);
+			assertEq("wp roundtrip name", w.name, back.name);
+			assertEq("wp roundtrip island", w.island, back.island);
+			assertEq("wp roundtrip coords", true,
+					back.x == 1.5 && back.y == 64.0 && back.z == -2.25);
+			assertEq("wp roundtrip enabled", false, back.enabled);
+			assertEq("wp roundtrip size rounded", 2.5, back.size);
+			assertEq("wp roundtrip flags", true,
+					!back.showCircle && back.showPillar && back.sendParty && !back.noteEnabled);
+			assertEq("wp roundtrip hue", 120.0, (double) back.hue);
+			assertEq("wp roundtrip opacity", true, Math.abs(back.opacity - 0.4f) < 0.001f);
+			assertEq("wp roundtrip cooldown", 30, back.cooldownSeconds);
+			assertEq("wp roundtrip message", w.message, back.message);
+		}
+		assertEq("wp malformed decode", null, Waypoints.decode("garbage"));
+
+		// Persistence and grouping on disk.
+		Path oldFile = Waypoints.fileForTests();
+		Path tmp = Files.createTempFile("manaos-waypoints-test", ".txt");
+		try {
+			Waypoints.setFileForTests(tmp);
+			Waypoints.load();
+			Waypoints.Waypoint a = Waypoints.create("Zeta", "Hub", 1, 64, 2);
+			Waypoints.Waypoint b = Waypoints.create("Alpha", "Crimson Isle", 3, 70, 4);
+			Waypoints.Waypoint c = Waypoints.create("Beta", "Hub", 5, 64, 6);
+			assertEq("wp create increments ids", a.id + 1, b.id);
+			assertEq("wp save writes file", true, Files.size(tmp) > 0);
+			Waypoints.load();
+			assertEq("wp reload count", 3, Waypoints.all().size());
+			Map<String, List<Waypoints.Waypoint>> grouped = Waypoints.grouped();
+			assertEq("wp groups sorted by island", List.of("Crimson Isle", "Hub"),
+					new ArrayList<>(grouped.keySet()));
+			assertEq("wp hub group count", 2, grouped.get("Hub").size());
+			assertEq("wp hub names sorted", "Beta", grouped.get("Hub").get(0).name);
+			Waypoints.Waypoint loaded = Waypoints.byId(b.id);
+			assertEq("wp reload fields", true,
+					loaded != null && "Alpha".equals(loaded.name)
+							&& "Crimson Isle".equals(loaded.island) && loaded.id == b.id);
+			Waypoints.remove(b.id);
+			assertEq("wp remove", null, Waypoints.byId(b.id));
+			assertEq("wp remove saves", 2, Waypoints.all().size());
+			Files.writeString(tmp, "waypoint=corrupt\n", StandardCharsets.UTF_8,
+					java.nio.file.StandardOpenOption.APPEND);
+			Waypoints.load();
+			assertEq("wp corrupt line ignored", 2, Waypoints.all().size());
+		} finally {
+			Waypoints.setFileForTests(oldFile);
+			Waypoints.load();
 			try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
 		}
 	}
