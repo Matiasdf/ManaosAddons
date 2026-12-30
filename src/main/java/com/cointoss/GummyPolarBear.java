@@ -49,8 +49,8 @@ public final class GummyPolarBear {
 	private static final String DISPLAY_NAME = "Re-heated Gummy Polar Bear";
 	private static final String SKULL_ID = "skyblock_REHEATED_GUMMY_POLAR_BEAR";
 	private static final String MATCH_ID = "REHEATED_GUMMY_POLAR_BEAR";
-	private static final float DISPLAY_HEIGHT = 2.0f;
-	private static final float FORWARD_DISTANCE = 1.5f;
+	private static final float DISPLAY_HEIGHT = 2.4f;
+	private static final float FORWARD_DISTANCE = 1.0f;
 	private static final int FULL_BRIGHT = 0x00F000F0;
 
 	private static final class GifData {
