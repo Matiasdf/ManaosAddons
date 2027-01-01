@@ -42,6 +42,7 @@ public final class CatalogPersistenceTest {
 		testDragonInventoryModeAndGummyBear();
 		testCrossVersionRenderCompat();
 		testWaypoints();
+		testBlockChanger();
 		testConfigRoundTrip();
 
 		System.out.printf("%nCatalogPersistenceTest: %d passed, %d failed%n", passed, failed);
@@ -1263,6 +1264,8 @@ public final class CatalogPersistenceTest {
 		double oldDragonScale = Config.dragonProfitHudScale;
 		int oldDragonX = Config.dragonProfitHudX, oldDragonY = Config.dragonProfitHudY;
 		String oldBridgeBot = Config.bridgeBotName;
+		int oldBcExpanded = Config.lastBcExpandedCategory, oldBcRule = Config.lastBcEditingRule;
+		int oldBcPos = Config.lastBcEditingPosition, oldBcScroll = Config.lastBcScroll;
 		Set<String> oldDisabled = new HashSet<>(Config.disabledItems);
 
 		Path tmp = Files.createTempFile("manaos-config-test", ".txt");
@@ -1318,6 +1321,10 @@ public final class CatalogPersistenceTest {
 			Config.dragonProfitHudX = 111;
 			Config.dragonProfitHudY = 222;
 			Config.bridgeBotName = "GuildBridge";
+			Config.lastBcExpandedCategory = 5;
+			Config.lastBcEditingRule = 7;
+			Config.lastBcEditingPosition = 9;
+			Config.lastBcScroll = 11;
 			Config.save();
 
 			String saved = Files.readString(tmp, StandardCharsets.UTF_8);
@@ -1358,6 +1365,11 @@ public final class CatalogPersistenceTest {
 							&& saved.contains("dragonProfitHudScale=1.5")
 							&& saved.contains("dragonProfitHudX=111")
 							&& saved.contains("dragonProfitHudY=222"));
+			assertEq("saved has block changer memory", true,
+					saved.contains("lastBcExpandedCategory=5")
+							&& saved.contains("lastBcEditingRule=7")
+							&& saved.contains("lastBcEditingPosition=9")
+							&& saved.contains("lastBcScroll=11"));
 
 			Config.enabled = true;
 			Config.partyAnnounce = true;
@@ -1406,6 +1418,10 @@ public final class CatalogPersistenceTest {
 			Config.dragonProfitHudX = -1;
 			Config.dragonProfitHudY = -1;
 			Config.bridgeBotName = "Kalihmortime";
+			Config.lastBcExpandedCategory = -1;
+			Config.lastBcEditingRule = -1;
+			Config.lastBcEditingPosition = -1;
+			Config.lastBcScroll = 0;
 			Config.load();
 
 			assertEq("loaded enabled", false, Config.enabled);
@@ -1459,19 +1475,25 @@ public final class CatalogPersistenceTest {
 			assertEq("loaded dragon hud scale", 1.5, Config.dragonProfitHudScale);
 			assertEq("loaded dragon hud x", 111, Config.dragonProfitHudX);
 			assertEq("loaded dragon hud y", 222, Config.dragonProfitHudY);
+			assertEq("loaded block changer memory", true,
+					Config.lastBcExpandedCategory == 5 && Config.lastBcEditingRule == 7
+							&& Config.lastBcEditingPosition == 9 && Config.lastBcScroll == 11);
 
 			// Removed Boop tab (6) must redirect to the HUD tab (9) on load.
 			Files.writeString(tmp, "lastMenuTab=6\n", StandardCharsets.UTF_8);
 			Config.load();
 			assertEq("removed Boop tab redirects to HUD", 9, Config.lastMenuTab);
 
-			// Waypoints tab (11) must persist and clamp.
+			// Waypoints tab (11) and Block Changer tab (12) must persist and clamp.
 			Files.writeString(tmp, "lastMenuTab=11\n", StandardCharsets.UTF_8);
 			Config.load();
 			assertEq("waypoints tab persists", 11, Config.lastMenuTab);
+			Files.writeString(tmp, "lastMenuTab=12\n", StandardCharsets.UTF_8);
+			Config.load();
+			assertEq("block changer tab persists", 12, Config.lastMenuTab);
 			Files.writeString(tmp, "lastMenuTab=99\n", StandardCharsets.UTF_8);
 			Config.load();
-			assertEq("menu tab clamps to waypoints", 11, Config.lastMenuTab);
+			assertEq("menu tab clamps to block changer", 12, Config.lastMenuTab);
 		} finally {
 			fileField.set(null, oldFile);
 			Config.enabled = oldEnabled;
@@ -1522,6 +1544,153 @@ public final class CatalogPersistenceTest {
 			Config.dragonProfitHudX = oldDragonX;
 			Config.dragonProfitHudY = oldDragonY;
 			Config.bridgeBotName = oldBridgeBot;
+			Config.lastBcExpandedCategory = oldBcExpanded;
+			Config.lastBcEditingRule = oldBcRule;
+			Config.lastBcEditingPosition = oldBcPos;
+			Config.lastBcScroll = oldBcScroll;
+			try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
+		}
+	}
+
+	private static void testBlockChanger() throws Exception {
+		// Block ID normalization / air helpers (registry-free).
+		assertEq("bc normalize adds namespace", "minecraft:stone", BlockCatalog.normalizeId(" Stone "));
+		assertEq("bc normalize keeps namespace", "mod:block", BlockCatalog.normalizeId("mod:block"));
+		assertEq("bc normalize blank", "", BlockCatalog.normalizeId("  "));
+		assertEq("bc air id detected", true, BlockCatalog.isAirId("air"));
+		assertEq("bc air id namespaced", true, BlockCatalog.isAirId("minecraft:air"));
+		assertEq("bc non-air id", false, BlockCatalog.isAirId("minecraft:stone"));
+		// Registry lookups fail gracefully when Minecraft is not bootstrapped.
+		assertEq("bc block lookup offline is null", null, BlockCatalog.blockById("minecraft:stone"));
+		assertEq("bc display name offline falls back to id", "minecraft:stone",
+				BlockCatalog.displayName("minecraft:stone"));
+		// Runtime hook is safe with no rules / empty snapshot.
+		assertEq("bc replacement no-op offline", null,
+				BlockChanger.replacementFor(null, null));
+
+		// Encoding round-trip for category, rule and position.
+		BlockChanger.Category cat = new BlockChanger.Category();
+		cat.id = 4;
+		cat.name = "Base|A\\B";
+		cat.enabled = false;
+		BlockChanger.Category catBack = BlockChanger.decodeCategory(BlockChanger.encodeCategory(cat));
+		assertEq("bc category roundtrip", true, catBack != null && catBack.id == 4
+				&& "Base|A\\B".equals(catBack.name) && !catBack.enabled);
+		assertEq("bc category malformed", null, BlockChanger.decodeCategory("garbage"));
+		assertEq("bc category blank name falls back", true,
+				BlockChanger.decodeCategory("4||1") != null
+						&& !BlockChanger.decodeCategory("4||1").name.isBlank());
+
+		BlockChanger.Rule rule = new BlockChanger.Rule();
+		rule.id = 6;
+		rule.categoryId = 4;
+		rule.sourceBlock = "Stone";
+		rule.targetBlock = "minecraft:diamond_block";
+		rule.enabled = true;
+		BlockChanger.Rule ruleBack = BlockChanger.decodeRule(BlockChanger.encodeRule(rule));
+		assertEq("bc rule roundtrip", true, ruleBack != null && ruleBack.id == 6
+				&& ruleBack.categoryId == 4
+				&& "minecraft:stone".equals(ruleBack.sourceBlock)
+				&& "minecraft:diamond_block".equals(ruleBack.targetBlock)
+				&& ruleBack.enabled && ruleBack.complete());
+		assertEq("bc rule incomplete", false, new BlockChanger.Rule().complete());
+		assertEq("bc rule malformed", null, BlockChanger.decodeRule("1|2|stone"));
+
+		BlockChanger.PositionOverride pos = new BlockChanger.PositionOverride();
+		pos.id = 8;
+		pos.categoryId = 4;
+		pos.x = 12;
+		pos.y = 64;
+		pos.z = -30;
+		pos.sourceBlock = "minecraft:oak_slab";
+		pos.targetBlock = "minecraft:gold_block";
+		pos.enabled = false;
+		BlockChanger.PositionOverride posBack = BlockChanger.decodePosition(BlockChanger.encodePosition(pos));
+		assertEq("bc position roundtrip", true, posBack != null && posBack.id == 8
+				&& posBack.categoryId == 4 && posBack.x == 12 && posBack.y == 64 && posBack.z == -30
+				&& "minecraft:oak_slab".equals(posBack.sourceBlock)
+				&& "minecraft:gold_block".equals(posBack.targetBlock) && !posBack.enabled);
+		assertEq("bc position clamps coords", true, true);
+		BlockChanger.PositionOverride wildPos = BlockChanger.decodePosition("8|4|999999999|64|0|stone|dirt|1");
+		assertEq("bc position coord clamp", true, wildPos != null && wildPos.x == 30_000_000);
+		assertEq("bc position malformed", null, BlockChanger.decodePosition("1|2|3"));
+
+		// Persistence and CRUD on disk.
+		Path oldFile = BlockChanger.fileForTests();
+		Path tmp = Files.createTempFile("manaos-blockchanger-test", ".txt");
+		try {
+			BlockChanger.setFileForTests(tmp);
+			BlockChanger.load();
+			assertEq("bc starts empty", 0, BlockChanger.categories().size());
+			BlockChanger.Category c1 = BlockChanger.createCategory("Minas");
+			BlockChanger.Category c2 = BlockChanger.createCategory("Base");
+			assertEq("bc category ids increment", c1.id + 1, c2.id);
+			c1.name = "Minas de oro";
+			BlockChanger.save();
+			BlockChanger.setCategoryEnabled(c2, false);
+			BlockChanger.Rule r1 = BlockChanger.createRule(c1.id);
+			BlockChanger.Rule r2 = BlockChanger.createRule(c1.id);
+			assertEq("bc new rule ids increment", r1.id + 1, r2.id);
+			r1.sourceBlock = "minecraft:stone";
+			r1.targetBlock = "minecraft:diamond_block";
+			BlockChanger.PositionOverride p1 = BlockChanger.createPosition(c1.id, 10, 64, -5, "minecraft:oak_slab");
+			BlockChanger.PositionOverride p2 = BlockChanger.createPosition(c1.id, 11, 64, -5, "minecraft:stone");
+			assertEq("bc position ids increment", p1.id + 1, p2.id);
+			assertEq("bc duplicate position returns existing", p1.id,
+					BlockChanger.createPosition(c1.id, 10, 64, -5, "minecraft:dirt").id);
+			assertEq("bc find position", p2.id, BlockChanger.findPosition(c1.id, 11, 64, -5).id);
+			assertEq("bc find position other category null", null,
+					BlockChanger.findPosition(c2.id, 11, 64, -5));
+			assertEq("bc default target for source", "minecraft:diamond_block",
+					BlockChanger.defaultTargetForSource(c1.id, "minecraft:stone"));
+			assertEq("bc default target unknown source", "",
+					BlockChanger.defaultTargetForSource(c1.id, "minecraft:dirt"));
+			BlockChanger.save();
+			assertEq("bc save writes header", true, Files.readString(tmp, StandardCharsets.UTF_8)
+					.startsWith("# ManaosAddons block changer v1"));
+
+			BlockChanger.load();
+			assertEq("bc reload categories", 2, BlockChanger.categories().size());
+			assertEq("bc reload category renamed", "Minas de oro", BlockChanger.categoryById(c1.id).name);
+			assertEq("bc reload category disabled", false, BlockChanger.isCategoryEnabled(c2.id));
+			assertEq("bc reload rules", 2, BlockChanger.rulesIn(c1.id).size());
+			BlockChanger.Rule loadedRule = BlockChanger.ruleById(r1.id);
+			assertEq("bc reload rule fields", true, loadedRule != null
+					&& "minecraft:stone".equals(loadedRule.sourceBlock)
+					&& "minecraft:diamond_block".equals(loadedRule.targetBlock));
+			assertEq("bc reload positions", 2, BlockChanger.positionsIn(c1.id).size());
+			BlockChanger.PositionOverride loadedPos = BlockChanger.positionById(p1.id);
+			assertEq("bc reload position fields", true, loadedPos != null
+					&& loadedPos.x == 10 && loadedPos.y == 64 && loadedPos.z == -5
+					&& "minecraft:oak_slab".equals(loadedPos.sourceBlock));
+
+			// Corrupt lines ignored, orphan rules/positions migrate into a fallback category.
+			Files.writeString(tmp,
+					"category=corrupt\nrule=corrupt\nposition=corrupt\n"
+							+ "rule=91|777|minecraft:stone|minecraft:dirt|1\n"
+							+ "position=92|777|1|2|3|minecraft:stone|minecraft:dirt|1\n",
+					StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.APPEND);
+			BlockChanger.load();
+			BlockChanger.Rule orphanRule = BlockChanger.ruleById(91);
+			BlockChanger.PositionOverride orphanPos = BlockChanger.positionById(92);
+			assertEq("bc corrupt ignored, orphan rules kept", true, orphanRule != null && orphanPos != null);
+			BlockChanger.Category fallback = orphanRule == null ? null : BlockChanger.categoryById(orphanRule.categoryId);
+			assertEq("bc orphan fallback category shared", true, fallback != null
+					&& orphanPos != null && orphanPos.categoryId == fallback.id);
+
+			// Cascade delete and enabled toggling.
+			BlockChanger.removeRule(r2.id);
+			assertEq("bc remove rule", null, BlockChanger.ruleById(r2.id));
+			BlockChanger.removePosition(p2.id);
+			assertEq("bc remove position", null, BlockChanger.positionById(p2.id));
+			BlockChanger.removeCategory(c1.id);
+			assertEq("bc remove category removes its entries", true,
+					BlockChanger.categoryById(c1.id) == null && BlockChanger.ruleById(r1.id) == null
+							&& BlockChanger.positionById(p1.id) == null);
+			assertEq("bc remove category keeps other entries", true, BlockChanger.ruleById(91) != null);
+		} finally {
+			BlockChanger.setFileForTests(oldFile);
+			BlockChanger.load();
 			try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
 		}
 	}

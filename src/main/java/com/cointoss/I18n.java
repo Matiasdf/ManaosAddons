@@ -387,6 +387,57 @@ public final class I18n {
 	public static String wpDefaultPartyMessage() { return tr("¡Llegué al waypoint!", "Reached the waypoint!"); }
 	public static String wpDefaultHudMessage() { return tr("¡Llegué al waypoint!", "Reached the waypoint!"); }
 
+	// Block Changer
+	public static String tabBlockChanger() { return "Block Changer"; }
+	public static String titleBlockChanger() { return "Block Changer"; }
+	public static String subBlockChanger() {
+		return tr("Reemplazo visual de bloques (solo cliente, sin packets)",
+				"Visual block replacement (client-only, no packets)");
+	}
+	public static String infoBlockChanger() { return "Block Changer"; }
+	public static String infoBlockChangerFile() { return tr("Archivo de Block Changer", "Block Changer file"); }
+	public static String bcNewCategoryTitle() { return tr("Crear categoría", "Create category"); }
+	public static String bcNewCategoryDesc() {
+		return tr("Crea una categoría con reglas de bloques y posiciones apuntadas",
+				"Create a category with block rules and hand-picked positions");
+	}
+	public static String bcCreateCategory() { return tr("Crear categoría", "Create category"); }
+	public static String bcDefaultCategoryName() { return tr("Categoría", "Category"); }
+	public static String bcEmpty() { return tr("Aún no hay categorías", "No categories yet"); }
+	public static String bcEmptyHint() {
+		return tr("Crea una categoría arriba para empezar", "Create a category above to get started");
+	}
+	public static String bcRulesTitle() { return tr("Reglas por tipo de bloque", "Block type rules"); }
+	public static String bcRulesEmpty() {
+		return tr("Sin reglas todavía. Pulsa + Regla para añadir una.",
+				"No rules yet. Press + Rule to add one.");
+	}
+	public static String bcNewRule() { return tr("+ Regla", "+ Rule"); }
+	public static String bcAim() { return tr("Apuntar bloque", "Aim block"); }
+	public static String bcPositionsTitle() {
+		return tr("Bloques apuntados a mano (máxima prioridad)",
+				"Hand-picked blocks (highest priority)");
+	}
+	public static String bcPositionsEmpty() {
+		return tr("Sin bloques apuntados. Mira un bloque y pulsa Apuntar.",
+				"No hand-picked blocks. Look at a block and press Aim.");
+	}
+	public static String bcSourceBlock() { return tr("Bloque original", "Original block"); }
+	public static String bcTargetBlock() { return tr("Reemplazo", "Replacement"); }
+	public static String bcNotSet() { return tr("(elige bloque)", "(pick a block)"); }
+	public static String bcCapturedBlock() { return tr("Capturado", "Captured"); }
+	public static String bcAir() { return tr("Aire (ocultar)", "Air (hide)"); }
+	public static String bcPickerSourceTitle() {
+		return tr("Elige el bloque original", "Pick the original block");
+	}
+	public static String bcPickerTargetTitle() {
+		return tr("Elige el bloque de reemplazo", "Pick the replacement block");
+	}
+	public static String bcSearchHint() { return tr("Buscar bloque...", "Search block..."); }
+	public static String bcCancel() { return tr("Cancelar", "Cancel"); }
+	public static String bcNoPlayer() { return tr("No se pudo leer tu posición", "Could not read your position"); }
+	public static String bcAimMiss() { return tr("No estás mirando a ningún bloque", "You are not looking at any block"); }
+
 	// Command feedback
 	public static String stopped() {
 		return tr("ManaosAddons: efectos detenidos (el mod sigue activo).",

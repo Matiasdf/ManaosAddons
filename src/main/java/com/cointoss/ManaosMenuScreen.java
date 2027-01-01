@@ -12,8 +12,13 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 public final class ManaosMenuScreen extends Screen {
 	private final Screen parent;
@@ -86,6 +91,57 @@ public final class ManaosMenuScreen extends Screen {
 	private int wpErrorCategoryId = -1;
 
 	private record WpAction(int kind, int targetId, int rx, int ry, int rw, int rh) {}
+
+	// Block Changer tab
+	private EditBox bcCategoryNameBox;
+	private EditBox bcPosXBox;
+	private EditBox bcPosYBox;
+	private EditBox bcPosZBox;
+	private EditBox bcSearchBox;
+	private int bcExpandedCategoryId = -1;
+	private int bcCategoryBoundId = Integer.MIN_VALUE;
+	private int bcEditingRuleId = -1;
+	private int bcRuleBoundId = Integer.MIN_VALUE;
+	private int bcEditingPositionId = -1;
+	private int bcPositionBoundId = Integer.MIN_VALUE;
+	private boolean bcBinding;
+	private String bcError = "";
+	private int bcErrorCategoryId = -1;
+	private final Map<Integer, BcAction> bcActions = new HashMap<>();
+	private int nextBcAction = 4000;
+	private int bcPickerKind = BC_PICK_NONE;
+	private int bcPickerTargetId = -1;
+	private String bcPickerQuery = "";
+	private int bcPickerScroll = 0;
+	private int bcPickerMaxScroll = 0;
+	private String bcPickerCachedQuery = null;
+	private boolean bcPickerCachedAir = false;
+	private List<BlockCatalog.Entry> bcPickerCachedResults = List.of();
+
+	private record BcAction(int kind, int targetId) {}
+
+	private static final int BC_CREATE_CATEGORY = 1;
+	private static final int BC_CATEGORY_COLLAPSE = 2;
+	private static final int BC_CATEGORY_ENABLED = 3;
+	private static final int BC_CATEGORY_DELETE = 4;
+	private static final int BC_CATEGORY_CREATE_RULE = 5;
+	private static final int BC_CATEGORY_AIM = 6;
+	private static final int BC_RULE_ENABLED = 7;
+	private static final int BC_RULE_EXPAND = 8;
+	private static final int BC_RULE_DELETE = 9;
+	private static final int BC_RULE_PICK_SOURCE = 10;
+	private static final int BC_RULE_PICK_TARGET = 11;
+	private static final int BC_POS_ENABLED = 12;
+	private static final int BC_POS_EXPAND = 13;
+	private static final int BC_POS_DELETE = 14;
+	private static final int BC_POS_PICK_TARGET = 15;
+	private static final int BC_PICKER_CLOSE = 16;
+	private static final int BC_PICK_ENTRY = 17;
+
+	private static final int BC_PICK_NONE = 0;
+	private static final int BC_PICK_RULE_SOURCE = 1;
+	private static final int BC_PICK_RULE_TARGET = 2;
+	private static final int BC_PICK_POS_TARGET = 3;
 
 	private static final int WP_CREATE_CATEGORY = 1;
 	private static final int WP_CATEGORY_COLLAPSE = 2;
@@ -170,7 +226,7 @@ public final class ManaosMenuScreen extends Screen {
 	public ManaosMenuScreen(Screen parent, int initialTab) {
 		super(Component.literal("Manaos Addons"));
 		this.parent = parent;
-		int requestedTab = Math.max(0, Math.min(11, initialTab));
+		int requestedTab = Math.max(0, Math.min(12, initialTab));
 		// Tab 5 (Slayer) and tab 6 (Boop) were removed from the menu.
 		this.tab = requestedTab == 5 ? 0 : (requestedTab == 6 ? 9 : requestedTab);
 		this.dropsCat = Math.max(0, Config.lastDropsCat);
@@ -187,6 +243,11 @@ public final class ManaosMenuScreen extends Screen {
 		this.expandedCategoryId = Config.lastWpExpandedCategory;
 		this.editingWaypointId = Config.lastWpEditingWaypoint;
 		if (this.tab == 11) this.configScroll = Math.max(0, Config.lastWpScroll);
+		this.bcExpandedCategoryId = Config.lastBcExpandedCategory;
+		this.bcEditingRuleId = Config.lastBcEditingRule;
+		this.bcEditingPositionId = Config.lastBcEditingPosition;
+		if (this.bcEditingRuleId >= 0) this.bcEditingPositionId = -1;
+		if (this.tab == 12) this.configScroll = Math.max(0, Config.lastBcScroll);
 	}
 
 	private void saveMenuState() {
@@ -199,6 +260,10 @@ public final class ManaosMenuScreen extends Screen {
 		Config.lastWpExpandedCategory = expandedCategoryId;
 		Config.lastWpEditingWaypoint = editingWaypointId;
 		if (tab == 11) Config.lastWpScroll = configScroll;
+		Config.lastBcExpandedCategory = bcExpandedCategoryId;
+		Config.lastBcEditingRule = bcEditingRuleId;
+		Config.lastBcEditingPosition = bcEditingPositionId;
+		if (tab == 12) Config.lastBcScroll = bcPickerKind != BC_PICK_NONE ? Config.lastBcScroll : configScroll;
 		Config.save();
 	}
 
@@ -207,6 +272,7 @@ public final class ManaosMenuScreen extends Screen {
 		// Save no matter how the screen is closed (ESC, button, disconnect...).
 		saveMenuState();
 		Waypoints.save();
+		BlockChanger.save();
 		super.removed();
 	}
 
@@ -398,6 +464,80 @@ public final class ManaosMenuScreen extends Screen {
 		wpBinding = false;
 		wpCategoryBoundId = Integer.MIN_VALUE;
 		wpBoundId = Integer.MIN_VALUE;
+
+		bcCategoryNameBox = new EditBox(this.font, 0, 0, 200, 16, Component.literal(""));
+		bcCategoryNameBox.setMaxLength(48);
+		bcCategoryNameBox.setResponder(value -> {
+			if (bcBinding) return;
+			BlockChanger.Category c = BlockChanger.categoryById(bcExpandedCategoryId);
+			if (c != null) {
+				String v = value == null ? "" : value;
+				if (!v.equals(c.name)) {
+					c.name = v;
+					BlockChanger.save();
+				}
+			}
+		});
+		bcCategoryNameBox.setVisible(false);
+		addRenderableWidget(bcCategoryNameBox);
+
+		bcPosXBox = new EditBox(this.font, 0, 0, 80, 16, Component.literal("X"));
+		bcPosXBox.setMaxLength(12);
+		bcPosXBox.setResponder(value -> {
+			if (bcBinding) return;
+			BlockChanger.PositionOverride p = BlockChanger.positionById(bcEditingPositionId);
+			Integer v = parseBlockCoord(value);
+			if (p != null && v != null && p.x != v) {
+				p.x = v;
+				BlockChanger.save();
+			}
+		});
+		bcPosXBox.setVisible(false);
+		addRenderableWidget(bcPosXBox);
+
+		bcPosYBox = new EditBox(this.font, 0, 0, 80, 16, Component.literal("Y"));
+		bcPosYBox.setMaxLength(12);
+		bcPosYBox.setResponder(value -> {
+			if (bcBinding) return;
+			BlockChanger.PositionOverride p = BlockChanger.positionById(bcEditingPositionId);
+			Integer v = parseBlockCoord(value);
+			if (p != null && v != null && p.y != v) {
+				p.y = v;
+				BlockChanger.save();
+			}
+		});
+		bcPosYBox.setVisible(false);
+		addRenderableWidget(bcPosYBox);
+
+		bcPosZBox = new EditBox(this.font, 0, 0, 80, 16, Component.literal("Z"));
+		bcPosZBox.setMaxLength(12);
+		bcPosZBox.setResponder(value -> {
+			if (bcBinding) return;
+			BlockChanger.PositionOverride p = BlockChanger.positionById(bcEditingPositionId);
+			Integer v = parseBlockCoord(value);
+			if (p != null && v != null && p.z != v) {
+				p.z = v;
+				BlockChanger.save();
+			}
+		});
+		bcPosZBox.setVisible(false);
+		addRenderableWidget(bcPosZBox);
+
+		bcSearchBox = new EditBox(this.font, 0, 0, 200, 16, Component.literal(""));
+		bcSearchBox.setMaxLength(50);
+		bcSearchBox.setHint(Component.literal(I18n.bcSearchHint()));
+		bcSearchBox.setResponder(value -> {
+			bcPickerQuery = value == null ? "" : value;
+			bcPickerScroll = 0;
+		});
+		bcSearchBox.setVisible(false);
+		addRenderableWidget(bcSearchBox);
+
+		// Re-bind the block changer boxes after re-init.
+		bcBinding = false;
+		bcCategoryBoundId = Integer.MIN_VALUE;
+		bcRuleBoundId = Integer.MIN_VALUE;
+		bcPositionBoundId = Integer.MIN_VALUE;
 	}
 
 	/** Sets a waypoint EditBox value without triggering its responder. */
@@ -408,6 +548,30 @@ public final class ManaosMenuScreen extends Screen {
 			box.setValue(value == null ? "" : value);
 		} finally {
 			wpBinding = false;
+		}
+	}
+
+	/** Sets a Block Changer EditBox value without triggering its responder. */
+	private void setBcBox(EditBox box, String value) {
+		if (box == null) return;
+		bcBinding = true;
+		try {
+			box.setValue(value == null ? "" : value);
+		} finally {
+			bcBinding = false;
+		}
+	}
+
+	private static Integer parseBlockCoord(String raw) {
+		if (raw == null) return null;
+		String s = raw.trim();
+		if (s.isEmpty()) return null;
+		try {
+			long v = Long.parseLong(s);
+			if (v < -30_000_000L || v > 30_000_000L) return null;
+			return (int) v;
+		} catch (NumberFormatException e) {
+			return null;
 		}
 	}
 
@@ -528,6 +692,22 @@ public final class ManaosMenuScreen extends Screen {
 				return true;
 			}
 		}
+		if (tab == 12) {
+			EditBox focused = focusedBcBox();
+			if (focused != null) {
+				if (event.isEscape()) {
+					if (focused == bcSearchBox && bcPickerKind != BC_PICK_NONE) closeBcPicker();
+					this.setFocused(null);
+					return true;
+				}
+				if (focused.keyPressed(event)) return true;
+				return true;
+			}
+			if (bcPickerKind != BC_PICK_NONE && event.isEscape()) {
+				closeBcPicker();
+				return true;
+			}
+		}
 		return super.keyPressed(event);
 	}
 
@@ -572,6 +752,35 @@ public final class ManaosMenuScreen extends Screen {
 		return false;
 	}
 
+	private EditBox[] bcBoxes() {
+		return new EditBox[]{bcCategoryNameBox, bcPosXBox, bcPosYBox, bcPosZBox, bcSearchBox};
+	}
+
+	private EditBox focusedBcBox() {
+		if (tab != 12) return null;
+		for (EditBox box : bcBoxes()) {
+			if (box != null && box.isVisible() && box.isFocused()) return box;
+		}
+		return null;
+	}
+
+	private boolean clickBcBoxIfInside(MouseButtonEvent event, boolean doubled) {
+		if (tab != 12) return false;
+		int mx = (int) event.x();
+		int my = (int) event.y();
+		for (EditBox box : bcBoxes()) {
+			if (box == null || !box.isVisible()) continue;
+			int sx = box.getX();
+			int sy = box.getY();
+			if (mx >= sx && mx < sx + box.getWidth() && my >= sy && my < sy + box.getHeight()) {
+				this.setFocused(box);
+				box.mouseClicked(event, doubled);
+				return true;
+			}
+		}
+		return false;
+	}
+
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
 		int mx = (int) event.x();
@@ -600,6 +809,9 @@ public final class ManaosMenuScreen extends Screen {
 		if (clickWpBoxIfInside(event, doubled)) {
 			return true;
 		}
+		if (clickBcBoxIfInside(event, doubled)) {
+			return true;
+		}
 		if (dropsSearchBox != null && dropsSearchBox.isFocused()) {
 			this.setFocused(null);
 		}
@@ -614,6 +826,9 @@ public final class ManaosMenuScreen extends Screen {
 		}
 		if (focusedWpBox() != null) {
 			if (focusedWpBox() == wpHexBox) applyWpHexFromBox(true);
+			this.setFocused(null);
+		}
+		if (focusedBcBox() != null) {
 			this.setFocused(null);
 		}
 		boolean modal = (pendingDeleteHistoryName != null) || pendingPlusDupName != null || pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null || confirmClearHistory || confirmDragonClear;
@@ -669,7 +884,7 @@ public final class ManaosMenuScreen extends Screen {
 	public boolean mouseReleased(MouseButtonEvent event) {
 		if (draggingBar != 0) {
 			if (draggingBar == 1 && (contentBar.kind == KIND_DROPS || contentBar.kind == KIND_HISTORY
-					|| (contentBar.kind == KIND_CONFIG && tab == 11))) saveMenuState();
+					|| (contentBar.kind == KIND_CONFIG && (tab == 11 || tab == 12)))) saveMenuState();
 			draggingBar = 0;
 		}
 		boolean sliderChanged = draggingCoinVolume || draggingFemmeVolume || draggingBoopVolume || draggingRagnarockVolume
@@ -696,6 +911,11 @@ public final class ManaosMenuScreen extends Screen {
 		if (mouseX >= x && mouseX < x + SIDEBAR_W && mouseY >= y && mouseY < y + MENU_H) {
 			int max = sidebarMaxScroll();
 			sidebarScroll = Math.max(0, Math.min(max, sidebarScroll + (verticalAmount > 0 ? -SIDEBAR_SLOT_H : SIDEBAR_SLOT_H)));
+			return true;
+		}
+		if (tab == 12 && bcPickerKind != BC_PICK_NONE) {
+			bcPickerScroll = Math.max(0, Math.min(bcPickerMaxScroll,
+					bcPickerScroll + (verticalAmount > 0 ? -66 : 66)));
 			return true;
 		}
 		if (tab == 10 && confirmDragonClear) return true;
@@ -727,7 +947,7 @@ public final class ManaosMenuScreen extends Screen {
 	}
 
 	private static boolean isScrollableConfigTab(int t) {
-		return t == 0 || t == 3 || t == 7 || t == 9 || t == 10 || t == 11;
+		return t == 0 || t == 3 || t == 7 || t == 9 || t == 10 || t == 11 || t == 12;
 	}
 
 	private static int ragViewportHeight() {
@@ -831,6 +1051,10 @@ public final class ManaosMenuScreen extends Screen {
 			handleWpAction(action, mouseX, mouseY);
 			return;
 		}
+		if (bcActions.containsKey(action)) {
+			handleBcAction(action, mouseX, mouseY);
+			return;
+		}
 		switch (action) {
 			case 100 -> switchTab(0);
 			case 116 -> switchTab(1); // Drops
@@ -840,6 +1064,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 119 -> switchTab(9); // HUD
 			case 101 -> switchTab(10); // Dragon Profit Tracker
 			case 127 -> switchTab(11); // Waypoints
+			case 128 -> switchTab(12); // Block Changer
 			case 102 -> switchTab(7); // Info
 			case 115 -> switchTab(8); // Language
 			case 300 -> { Config.vanguardEnabled = !Config.vanguardEnabled; Config.save(); }
@@ -998,11 +1223,16 @@ public final class ManaosMenuScreen extends Screen {
 
 	private void switchTab(int newTab) {
 		if (tab == 11) Config.lastWpScroll = configScroll;
+		if (tab == 12 && bcPickerKind == BC_PICK_NONE) Config.lastBcScroll = configScroll;
 		tab = newTab;
-		configScroll = newTab == 11 ? Math.max(0, Config.lastWpScroll) : 0;
+		configScroll = newTab == 11 ? Math.max(0, Config.lastWpScroll)
+				: (newTab == 12 ? Math.max(0, Config.lastBcScroll) : 0);
 		wpError = "";
 		wpErrorCategoryId = -1;
 		wpDragging = null;
+		bcError = "";
+		bcErrorCategoryId = -1;
+		closeBcPicker();
 		confirmClearHistory = false;
 		confirmDragonClear = false;
 		pendingDeleteHistoryName = null;
@@ -1083,6 +1313,8 @@ public final class ManaosMenuScreen extends Screen {
 		clicks.clear();
 		wpActions.clear();
 		nextWpAction = 2000;
+		bcActions.clear();
+		nextBcAction = 4000;
 		if (dropsSearchBox != null) {
 			dropsSearchBox.setVisible(tab == 1);
 			if (tab != 1 && dropsSearchBox.isFocused()) this.setFocused(null);
@@ -1107,6 +1339,14 @@ public final class ManaosMenuScreen extends Screen {
 				box.setVisible(false);
 				if (box.isFocused()) this.setFocused(null);
 			}
+		}
+		if (tab != 12) {
+			for (EditBox box : bcBoxes()) {
+				if (box == null) continue;
+				box.setVisible(false);
+				if (box.isFocused()) this.setFocused(null);
+			}
+			bcPickerKind = BC_PICK_NONE;
 		}
 		int x = mx();
 		int y = my();
@@ -1144,7 +1384,8 @@ public final class ManaosMenuScreen extends Screen {
 		drawTab(graphics, x + 8, tabBaseY + 5 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabHud(), tab == 9, 119);
 		drawTab(graphics, x + 8, tabBaseY + 6 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabDragonProfit(), tab == 10, 101);
 		drawTab(graphics, x + 8, tabBaseY + 7 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabWaypoints(), tab == 11, 127);
-		// Slots 8..11 are intentionally left empty: space reserved for future buttons.
+		drawTab(graphics, x + 8, tabBaseY + 8 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabBlockChanger(), tab == 12, 128);
+		// Slots 9..11 are intentionally left empty: space reserved for future buttons.
 		drawTab(graphics, x + 8, tabBaseY + 12 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabInfo(), tab == 7, 102);
 		drawTab(graphics, x + 8, tabBaseY + 13 * SIDEBAR_SLOT_H, SIDEBAR_W - 16, 20, I18n.tabLanguage(), tab == 8, 115);
 		graphics.disableScissor();
@@ -1178,6 +1419,7 @@ public final class ManaosMenuScreen extends Screen {
 				case 9 -> drawHudTab(graphics, cx, scrolledY, ROW_W);
 				case 10 -> drawDragonProfitTab(graphics, cx, scrolledY, ROW_W);
 				case 11 -> drawWaypointsTab(graphics, cx, scrolledY, ROW_W, rowY, contentBottom);
+				case 12 -> drawBlockChangerTab(graphics, cx, scrolledY, ROW_W, rowY, contentBottom);
 				default -> scrolledY;
 			};
 			graphics.disableScissor();
@@ -1278,6 +1520,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 9 -> I18n.titleHud();
 			case 10 -> I18n.titleDragonProfit();
 			case 11 -> I18n.titleWaypoints();
+			case 12 -> I18n.titleBlockChanger();
 			case 7 -> I18n.titleInfo();
 			case 8 -> I18n.titleLanguage();
 			default -> I18n.titleCoin();
@@ -1293,6 +1536,7 @@ public final class ManaosMenuScreen extends Screen {
 			case 9 -> I18n.subHud();
 			case 10 -> I18n.subDragonProfit();
 			case 11 -> I18n.subWaypoints();
+			case 12 -> I18n.subBlockChanger();
 			case 7 -> I18n.subInfo();
 			case 8 -> I18n.subLanguage();
 			default -> I18n.subCoin();
@@ -1401,6 +1645,8 @@ public final class ManaosMenuScreen extends Screen {
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoHistory(), "/coinhistorial");
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoWaypoints(), "/mawp");
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoWaypointsFile(), "config/cointoss/waypoints.txt");
+		rowY = drawInfoRow(g, x, rowY, w, I18n.infoBlockChanger(), "/mabc");
+		rowY = drawInfoRow(g, x, rowY, w, I18n.infoBlockChangerFile(), "config/cointoss/blockchanger.txt");
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoConfig(), "config/cointoss/config.txt");
 		return rowY;
 	}
@@ -2911,6 +3157,739 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 
 		wpRegisterRect(x, y, w, h, kind, wpId);
 		return y + h + 4;
+	}
+
+	// ---------- Block Changer tab ----------
+
+	private int bcAction(int kind, int targetId) {
+		int action = nextBcAction++;
+		bcActions.put(action, new BcAction(kind, targetId));
+		return action;
+	}
+
+	private void bcRegisterRect(int x, int y, int w, int h, int kind, int targetId) {
+		clicks.add(new Rect(x, y, w, h, bcAction(kind, targetId)));
+	}
+
+	private void openBcPicker(int kind, int targetId) {
+		bcPickerKind = kind;
+		bcPickerTargetId = targetId;
+		bcPickerQuery = "";
+		bcPickerScroll = 0;
+		bcPickerCachedQuery = null;
+		if (bcSearchBox != null) {
+			setBcBox(bcSearchBox, "");
+			bcSearchBox.setVisible(true);
+			this.setFocused(bcSearchBox);
+		}
+	}
+
+	private void closeBcPicker() {
+		bcPickerKind = BC_PICK_NONE;
+		bcPickerTargetId = -1;
+		bcPickerScroll = 0;
+		bcPickerCachedQuery = null;
+		if (bcSearchBox != null) {
+			bcSearchBox.setVisible(false);
+			if (bcSearchBox.isFocused()) this.setFocused(null);
+		}
+	}
+
+	private void handleBcAction(int action, int mouseX, int mouseY) {
+		BcAction a = bcActions.get(action);
+		if (a == null) return;
+		switch (a.kind()) {
+			case BC_CREATE_CATEGORY -> {
+				BlockChanger.Category cat = BlockChanger.createCategory(BlockChanger.nextDefaultCategoryName());
+				bcExpandedCategoryId = cat.id;
+				bcCategoryBoundId = Integer.MIN_VALUE;
+				bcEditingRuleId = -1;
+				bcRuleBoundId = Integer.MIN_VALUE;
+				bcEditingPositionId = -1;
+				bcPositionBoundId = Integer.MIN_VALUE;
+				bcError = "";
+				bcErrorCategoryId = -1;
+			}
+			case BC_CATEGORY_COLLAPSE -> {
+				BlockChanger.Category cat = BlockChanger.categoryById(a.targetId());
+				if (cat == null) break;
+				if (bcExpandedCategoryId == cat.id) {
+					bcExpandedCategoryId = -1;
+					bcCategoryBoundId = Integer.MIN_VALUE;
+					BlockChanger.Rule r = BlockChanger.ruleById(bcEditingRuleId);
+					if (r != null && r.categoryId == cat.id) {
+						bcEditingRuleId = -1;
+						bcRuleBoundId = Integer.MIN_VALUE;
+					}
+					BlockChanger.PositionOverride p = BlockChanger.positionById(bcEditingPositionId);
+					if (p != null && p.categoryId == cat.id) {
+						bcEditingPositionId = -1;
+						bcPositionBoundId = Integer.MIN_VALUE;
+					}
+				} else {
+					bcExpandedCategoryId = cat.id;
+					bcCategoryBoundId = Integer.MIN_VALUE;
+				}
+			}
+			case BC_CATEGORY_ENABLED -> {
+				BlockChanger.Category cat = BlockChanger.categoryById(a.targetId());
+				if (cat != null) BlockChanger.setCategoryEnabled(cat, !cat.enabled);
+			}
+			case BC_CATEGORY_DELETE -> {
+				BlockChanger.Rule r = BlockChanger.ruleById(bcEditingRuleId);
+				if (r != null && r.categoryId == a.targetId()) {
+					bcEditingRuleId = -1;
+					bcRuleBoundId = Integer.MIN_VALUE;
+				}
+				BlockChanger.PositionOverride p = BlockChanger.positionById(bcEditingPositionId);
+				if (p != null && p.categoryId == a.targetId()) {
+					bcEditingPositionId = -1;
+					bcPositionBoundId = Integer.MIN_VALUE;
+				}
+				if (bcExpandedCategoryId == a.targetId()) {
+					bcExpandedCategoryId = -1;
+					bcCategoryBoundId = Integer.MIN_VALUE;
+				}
+				BlockChanger.removeCategory(a.targetId());
+			}
+			case BC_CATEGORY_CREATE_RULE -> {
+				BlockChanger.Rule r = BlockChanger.createRule(a.targetId());
+				if (r != null) {
+					bcExpandedCategoryId = a.targetId();
+					bcCategoryBoundId = Integer.MIN_VALUE;
+					bcEditingRuleId = r.id;
+					bcRuleBoundId = Integer.MIN_VALUE;
+					bcEditingPositionId = -1;
+					bcPositionBoundId = Integer.MIN_VALUE;
+					bcError = "";
+					bcErrorCategoryId = -1;
+					openBcPicker(BC_PICK_RULE_SOURCE, r.id);
+				}
+			}
+			case BC_CATEGORY_AIM -> captureAimedBlock(a.targetId());
+			case BC_RULE_ENABLED -> {
+				BlockChanger.Rule r = BlockChanger.ruleById(a.targetId());
+				if (r != null) {
+					r.enabled = !r.enabled;
+					BlockChanger.save();
+				}
+			}
+			case BC_RULE_EXPAND -> {
+				BlockChanger.Rule r = BlockChanger.ruleById(a.targetId());
+				if (r != null) {
+					if (bcEditingRuleId == r.id) {
+						bcEditingRuleId = -1;
+						bcRuleBoundId = Integer.MIN_VALUE;
+					} else {
+						bcEditingRuleId = r.id;
+						bcRuleBoundId = Integer.MIN_VALUE;
+						bcEditingPositionId = -1;
+						bcPositionBoundId = Integer.MIN_VALUE;
+						bcExpandedCategoryId = r.categoryId;
+						bcCategoryBoundId = Integer.MIN_VALUE;
+						bcError = "";
+					}
+				}
+			}
+			case BC_RULE_DELETE -> {
+				BlockChanger.Rule r = BlockChanger.ruleById(a.targetId());
+				if (r != null) {
+					boolean wasEditing = bcEditingRuleId == r.id;
+					BlockChanger.removeRule(r.id);
+					if (wasEditing) {
+						bcEditingRuleId = -1;
+						bcRuleBoundId = Integer.MIN_VALUE;
+					}
+				}
+			}
+			case BC_RULE_PICK_SOURCE -> openBcPicker(BC_PICK_RULE_SOURCE, a.targetId());
+			case BC_RULE_PICK_TARGET -> openBcPicker(BC_PICK_RULE_TARGET, a.targetId());
+			case BC_POS_ENABLED -> {
+				BlockChanger.PositionOverride p = BlockChanger.positionById(a.targetId());
+				if (p != null) {
+					p.enabled = !p.enabled;
+					BlockChanger.save();
+				}
+			}
+			case BC_POS_EXPAND -> {
+				BlockChanger.PositionOverride p = BlockChanger.positionById(a.targetId());
+				if (p != null) {
+					if (bcEditingPositionId == p.id) {
+						bcEditingPositionId = -1;
+						bcPositionBoundId = Integer.MIN_VALUE;
+					} else {
+						bcEditingPositionId = p.id;
+						bcPositionBoundId = Integer.MIN_VALUE;
+						bcEditingRuleId = -1;
+						bcRuleBoundId = Integer.MIN_VALUE;
+						bcExpandedCategoryId = p.categoryId;
+						bcCategoryBoundId = Integer.MIN_VALUE;
+						bcError = "";
+					}
+				}
+			}
+			case BC_POS_DELETE -> {
+				BlockChanger.PositionOverride p = BlockChanger.positionById(a.targetId());
+				if (p != null) {
+					boolean wasEditing = bcEditingPositionId == p.id;
+					BlockChanger.removePosition(p.id);
+					if (wasEditing) {
+						bcEditingPositionId = -1;
+						bcPositionBoundId = Integer.MIN_VALUE;
+					}
+				}
+			}
+			case BC_POS_PICK_TARGET -> openBcPicker(BC_PICK_POS_TARGET, a.targetId());
+			case BC_PICKER_CLOSE -> closeBcPicker();
+			case BC_PICK_ENTRY -> selectBcPickerEntry(a.targetId());
+			default -> { }
+		}
+		saveMenuState();
+	}
+
+	private void selectBcPickerEntry(int resultIndex) {
+		if (resultIndex < 0 || resultIndex >= bcPickerCachedResults.size()) return;
+		String id = bcPickerCachedResults.get(resultIndex).id();
+		int kind = bcPickerKind;
+		int targetId = bcPickerTargetId;
+		closeBcPicker();
+		switch (kind) {
+			case BC_PICK_RULE_SOURCE -> {
+				BlockChanger.Rule r = BlockChanger.ruleById(targetId);
+				if (r != null) {
+					r.sourceBlock = id;
+					BlockChanger.save();
+					if (BlockCatalog.normalizeId(r.targetBlock).isEmpty()) {
+						openBcPicker(BC_PICK_RULE_TARGET, targetId);
+					}
+				}
+			}
+			case BC_PICK_RULE_TARGET -> {
+				BlockChanger.Rule r = BlockChanger.ruleById(targetId);
+				if (r != null) {
+					r.targetBlock = id;
+					BlockChanger.save();
+				}
+			}
+			case BC_PICK_POS_TARGET -> {
+				BlockChanger.PositionOverride p = BlockChanger.positionById(targetId);
+				if (p != null) {
+					p.targetBlock = id;
+					BlockChanger.save();
+				}
+			}
+			default -> { }
+		}
+	}
+
+	private void captureAimedBlock(int categoryId) {
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		if (mc == null || mc.player == null || mc.level == null) {
+			bcError = I18n.bcNoPlayer();
+			bcErrorCategoryId = categoryId;
+			return;
+		}
+		double reach = 5.0;
+		try {
+			reach = Math.max(3.0, mc.player.blockInteractionRange());
+		} catch (Throwable ignored) {
+		}
+		HitResult hit = null;
+		try {
+			hit = mc.player.pick(reach, 0f, false);
+		} catch (Throwable ignored) {
+		}
+		if (!(hit instanceof BlockHitResult bhr) || hit.getType() == HitResult.Type.MISS) {
+			bcError = I18n.bcAimMiss();
+			bcErrorCategoryId = categoryId;
+			return;
+		}
+		BlockPos pos = bhr.getBlockPos();
+		BlockState state = null;
+		try {
+			state = mc.level.getBlockState(pos);
+		} catch (Throwable ignored) {
+		}
+		if (state == null || state.isAir()) {
+			bcError = I18n.bcAimMiss();
+			bcErrorCategoryId = categoryId;
+			return;
+		}
+		Block source = state.getBlock();
+		String sourceId = BlockCatalog.idOf(source);
+		if (sourceId == null || sourceId.isEmpty()) {
+			bcError = I18n.bcAimMiss();
+			bcErrorCategoryId = categoryId;
+			return;
+		}
+		BlockChanger.PositionOverride target = BlockChanger.findPosition(categoryId, pos.getX(), pos.getY(), pos.getZ());
+		if (target != null) {
+			if (!sourceId.equals(BlockCatalog.normalizeId(target.sourceBlock))) {
+				target.sourceBlock = sourceId;
+				BlockChanger.save();
+			}
+		} else {
+			target = BlockChanger.createPosition(categoryId, pos.getX(), pos.getY(), pos.getZ(), sourceId);
+			if (target == null) return;
+			String def = BlockChanger.defaultTargetForSource(categoryId, sourceId);
+			if (!def.isEmpty() && !def.equals(sourceId)) {
+				target.targetBlock = def;
+				BlockChanger.save();
+			}
+		}
+		bcExpandedCategoryId = categoryId;
+		bcCategoryBoundId = Integer.MIN_VALUE;
+		bcEditingRuleId = -1;
+		bcRuleBoundId = Integer.MIN_VALUE;
+		bcEditingPositionId = target.id;
+		bcPositionBoundId = Integer.MIN_VALUE;
+		bcError = "";
+		bcErrorCategoryId = -1;
+		if (BlockCatalog.normalizeId(target.targetBlock).isEmpty()) {
+			openBcPicker(BC_PICK_POS_TARGET, target.id);
+		}
+	}
+
+	private int drawBlockChangerTab(GuiGraphicsExtractor g, int x, int y, int w, int clipTop, int clipBottom) {
+		for (EditBox box : bcBoxes()) {
+			if (box != null) box.setVisible(false);
+		}
+		if (bcPickerKind != BC_PICK_NONE) {
+			drawBcPicker(g, x, clipTop, w, clipTop, clipBottom);
+			// Keep the tab scroll untouched while the picker overlay is open.
+			return clipBottom;
+		}
+		BlockChanger.Category expandedCat = BlockChanger.categoryById(bcExpandedCategoryId);
+		if (expandedCat == null) {
+			bcExpandedCategoryId = -1;
+			bcCategoryBoundId = Integer.MIN_VALUE;
+			if (bcEditingRuleId >= 0) {
+				bcEditingRuleId = -1;
+				bcRuleBoundId = Integer.MIN_VALUE;
+			}
+			if (bcEditingPositionId >= 0) {
+				bcEditingPositionId = -1;
+				bcPositionBoundId = Integer.MIN_VALUE;
+			}
+		} else if (bcCategoryBoundId != expandedCat.id) {
+			bcCategoryBoundId = expandedCat.id;
+			setBcBox(bcCategoryNameBox, expandedCat.name == null ? "" : expandedCat.name);
+		}
+		BlockChanger.Rule editRule = BlockChanger.ruleById(bcEditingRuleId);
+		if (editRule == null) {
+			bcEditingRuleId = -1;
+			bcRuleBoundId = Integer.MIN_VALUE;
+		} else if (editRule.categoryId != bcExpandedCategoryId) {
+			bcExpandedCategoryId = editRule.categoryId;
+			bcCategoryBoundId = Integer.MIN_VALUE;
+		}
+		BlockChanger.PositionOverride editPos = BlockChanger.positionById(bcEditingPositionId);
+		if (editPos == null) {
+			bcEditingPositionId = -1;
+			bcPositionBoundId = Integer.MIN_VALUE;
+		} else if (editPos.categoryId != bcExpandedCategoryId) {
+			bcExpandedCategoryId = editPos.categoryId;
+			bcCategoryBoundId = Integer.MIN_VALUE;
+		}
+		if (editRule != null && bcRuleBoundId != editRule.id) {
+			bcRuleBoundId = editRule.id;
+		}
+		if (editPos != null && bcPositionBoundId != editPos.id) {
+			bcPositionBoundId = editPos.id;
+			setBcBox(bcPosXBox, String.valueOf(editPos.x));
+			setBcBox(bcPosYBox, String.valueOf(editPos.y));
+			setBcBox(bcPosZBox, String.valueOf(editPos.z));
+		}
+
+		int rowY = y;
+		int panelH = 52;
+		drawRound(g, x, rowY, w, panelH, PANEL);
+		drawOutline(g, x, rowY, w, panelH, 0xFF2A2D31);
+		Paint.text(g, this.font, I18n.bcNewCategoryTitle(), x + 8, rowY + 5, TEXT, true, 0xAA000000);
+		Paint.fittedText(g, this.font, I18n.bcNewCategoryDesc(), x + 8, rowY + 17, w - 16, MUTED, false, 0);
+		String createCatLabel = I18n.bcCreateCategory();
+		int createCatW = Math.max(100, this.font.width(createCatLabel) + 20);
+		drawButton(g, x + 8, rowY + 31, createCatW, 16, createCatLabel, true,
+				bcAction(BC_CREATE_CATEGORY, -1));
+		if (bcError != null && !bcError.isEmpty() && bcErrorCategoryId < 0) {
+			Paint.fittedText(g, this.font, bcError, x + 16 + createCatW, rowY + 35,
+					Math.max(20, w - createCatW - 24), 0xFFFF8A8A, false, 0);
+		}
+		rowY += panelH + 4;
+
+		List<BlockChanger.Category> categories = BlockChanger.categories();
+		if (categories.isEmpty()) {
+			drawRound(g, x, rowY, w, 34, PANEL_SOFT);
+			drawOutline(g, x, rowY, w, 34, 0xFF25282C);
+			Paint.centeredFittedText(g, this.font, I18n.bcEmpty(), x + w / 2, rowY + 6, w - 16, TEXT, false, 0);
+			Paint.centeredFittedText(g, this.font, I18n.bcEmptyHint(), x + w / 2, rowY + 18, w - 16, MUTED, false, 0);
+			rowY += 38;
+		}
+		for (BlockChanger.Category cat : categories) {
+			rowY = drawBcCategory(g, x, rowY, w, cat, clipTop, clipBottom);
+		}
+		return rowY;
+	}
+
+	private int drawBcCategory(GuiGraphicsExtractor g, int x, int y, int w, BlockChanger.Category cat,
+			int clipTop, int clipBottom) {
+		int rowY = y;
+		boolean expanded = bcExpandedCategoryId == cat.id;
+		List<BlockChanger.Rule> rules = BlockChanger.rulesIn(cat.id);
+		List<BlockChanger.PositionOverride> positions = BlockChanger.positionsIn(cat.id);
+		int headerH = 22;
+		drawRound(g, x, rowY, w, headerH, expanded ? 0xFF2A2140 : PANEL_SOFT);
+		drawOutline(g, x, rowY, w, headerH, expanded ? ACCENT : 0xFF25282C);
+
+		int pillW = 38;
+		int pillH = 14;
+		int pillX = x + w - 8 - pillW;
+		int pillY = rowY + 4;
+		String delLabel = I18n.wpDelete();
+		int delW = Math.max(44, this.font.width(delLabel) + 12);
+		int delX = pillX - 6 - delW;
+		String aimLabel = I18n.bcAim();
+		int aimW = Math.max(52, this.font.width(aimLabel) + 14);
+		int aimX = delX - 6 - aimW;
+		String ruleLabel = I18n.bcNewRule();
+		int ruleW = Math.max(46, this.font.width(ruleLabel) + 14);
+		int ruleX = aimX - 6 - ruleW;
+
+		Paint.text(g, this.font, expanded ? "v" : ">", x + 8, rowY + 7, ACCENT, false, 0);
+		String head = cat.displayName() + " (" + (rules.size() + positions.size()) + ")";
+		int nameX = x + 20;
+		int nameW = Math.max(20, ruleX - 6 - nameX);
+		Paint.fittedText(g, this.font, head, nameX, rowY + 7, nameW,
+				cat.enabled ? TEXT : MUTED, true, 0xAA000000);
+		clicks.add(new Rect(x + 4, rowY, Math.max(20, ruleX - x - 8), headerH,
+				bcAction(BC_CATEGORY_COLLAPSE, cat.id)));
+
+		drawButton(g, ruleX, rowY + 3, ruleW, 16, ruleLabel, true,
+				bcAction(BC_CATEGORY_CREATE_RULE, cat.id));
+		drawButton(g, aimX, rowY + 3, aimW, 16, aimLabel, false,
+				bcAction(BC_CATEGORY_AIM, cat.id));
+		drawMiniButton(g, delX, rowY + 3, delW, 16, delLabel, false, false);
+		bcRegisterRect(delX, rowY + 3, delW, 16, BC_CATEGORY_DELETE, cat.id);
+		drawEnabledPill(g, pillX, pillY, pillW, pillH, cat.enabled,
+				bcAction(BC_CATEGORY_ENABLED, cat.id));
+		rowY += headerH + 4;
+
+		if (!expanded) return rowY;
+
+		if (bcError != null && !bcError.isEmpty() && bcErrorCategoryId == cat.id) {
+			Paint.fittedText(g, this.font, bcError, x + 10, rowY, w - 20, 0xFFFF8A8A, false, 0);
+			rowY += 12;
+		}
+
+		int nameRowH = 24;
+		drawRound(g, x, rowY, w, nameRowH, PANEL_SOFT);
+		drawOutline(g, x, rowY, w, nameRowH, 0xFF25282C);
+		Paint.fittedText(g, this.font, I18n.wpCategoryName(), x + 8, rowY + 8, 64, TEXT, false, 0);
+		placeBcBox(bcCategoryNameBox, x + 76, rowY + 4, Math.min(240, Math.max(80, w - 84)),
+				clipTop, clipBottom);
+		rowY += nameRowH + 4;
+
+		Paint.fittedText(g, this.font, I18n.bcRulesTitle(), x + 4, rowY, w - 8, ACCENT, false, 0);
+		rowY += 12;
+		if (rules.isEmpty()) {
+			Paint.fittedText(g, this.font, I18n.bcRulesEmpty(), x + 10, rowY, w - 20, MUTED, false, 0);
+			rowY += 14;
+		}
+		for (BlockChanger.Rule r : rules) {
+			rowY = drawBcRuleRow(g, x, rowY, w, r, clipTop, clipBottom);
+		}
+		rowY += 2;
+
+		Paint.fittedText(g, this.font, I18n.bcPositionsTitle(), x + 4, rowY, w - 8, ACCENT, false, 0);
+		rowY += 12;
+		if (positions.isEmpty()) {
+			Paint.fittedText(g, this.font, I18n.bcPositionsEmpty(), x + 10, rowY, w - 20, MUTED, false, 0);
+			rowY += 14;
+		}
+		for (BlockChanger.PositionOverride p : positions) {
+			rowY = drawBcPosRow(g, x, rowY, w, p, clipTop, clipBottom);
+		}
+		return rowY + 2;
+	}
+
+	private int drawBcRuleRow(GuiGraphicsExtractor g, int x, int y, int w, BlockChanger.Rule rule,
+			int clipTop, int clipBottom) {
+		int rowH = 22;
+		boolean expanded = bcEditingRuleId == rule.id;
+		drawRound(g, x, y, w, rowH, PANEL);
+		drawOutline(g, x, y, w, rowH, expanded ? ACCENT : 0xFF2A2D31);
+
+		int pillW = 38;
+		int pillH = 14;
+		int pillX = x + w - 8 - pillW;
+		int pillY = y + 4;
+		drawEnabledPill(g, pillX, pillY, pillW, pillH, rule.enabled,
+				bcAction(BC_RULE_ENABLED, rule.id));
+
+		String delLabel = I18n.wpDelete();
+		int delW = Math.max(44, this.font.width(delLabel) + 12);
+		int delX = pillX - 6 - delW;
+		drawMiniButton(g, delX, y + 3, delW, 16, delLabel, false, false);
+		bcRegisterRect(delX, y + 3, delW, 16, BC_RULE_DELETE, rule.id);
+
+		int expW = 20;
+		int expX = delX - 4 - expW;
+		drawButton(g, expX, y + 3, expW, 16, expanded ? "-" : "+", false,
+				bcAction(BC_RULE_EXPAND, rule.id));
+
+		boolean complete = rule.complete();
+		int iconSize = 16;
+		int contentX = x + 8;
+		int contentRight = expX - 6;
+		int srcX = contentX;
+		drawBlockIcon(g, rule.sourceBlock, srcX, y + 3);
+		String arrow = "->";
+		int arrowW = this.font.width(arrow) + 8;
+		int namesW = Math.max(40, contentRight - contentX - iconSize * 2 - arrowW);
+		int half = Math.max(20, namesW / 2);
+		String srcName = BlockCatalog.normalizeId(rule.sourceBlock).isEmpty()
+				? I18n.bcNotSet() : BlockCatalog.displayName(rule.sourceBlock);
+		Paint.fittedText(g, this.font, srcName, srcX + iconSize + 3, y + 7, half,
+				complete && rule.enabled ? TEXT : MUTED, false, 0);
+		int arrowX = srcX + iconSize + 3 + half + 2;
+		Paint.text(g, this.font, arrow, arrowX, y + 7, MUTED, false, 0);
+		int tgtX = arrowX + arrowW;
+		drawBlockIcon(g, rule.targetBlock, tgtX, y + 3);
+		String tgtName = BlockCatalog.normalizeId(rule.targetBlock).isEmpty()
+				? I18n.bcNotSet() : BlockCatalog.displayName(rule.targetBlock);
+		int tgtNameX = tgtX + iconSize + 3;
+		Paint.fittedText(g, this.font, tgtName, tgtNameX, y + 7,
+				Math.max(20, contentRight - tgtNameX), rule.enabled ? TEXT : MUTED, false, 0);
+
+		bcRegisterRect(x + 4, y + 2, Math.max(20, expX - x - 12), rowH - 4, BC_RULE_EXPAND, rule.id);
+
+		int rowY = y + rowH + 4;
+		if (!expanded) return rowY;
+
+		int panelH = 44;
+		drawRound(g, x, rowY, w, panelH, PANEL_SOFT);
+		drawOutline(g, x, rowY, w, panelH, 0xFF25282C);
+		int colW = Math.max(60, (w - 16 - 6) / 2);
+		int leftX = x + 8;
+		int rightX = leftX + colW + 6;
+		Paint.fittedText(g, this.font, I18n.bcSourceBlock(), leftX + 2, rowY + 4, colW - 4, MUTED, false, 0);
+		Paint.fittedText(g, this.font, I18n.bcTargetBlock(), rightX + 2, rowY + 4, colW - 4, MUTED, false, 0);
+		drawBcBlockButton(g, leftX, rowY + 18, colW, 20, I18n.bcSourceBlock(),
+				rule.sourceBlock, bcAction(BC_RULE_PICK_SOURCE, rule.id));
+		drawBcBlockButton(g, rightX, rowY + 18, colW, 20, I18n.bcTargetBlock(),
+				rule.targetBlock, bcAction(BC_RULE_PICK_TARGET, rule.id));
+		rowY += panelH + 4;
+		return rowY;
+	}
+
+	private int drawBcPosRow(GuiGraphicsExtractor g, int x, int y, int w, BlockChanger.PositionOverride pos,
+			int clipTop, int clipBottom) {
+		int rowH = 22;
+		boolean expanded = bcEditingPositionId == pos.id;
+		drawRound(g, x, y, w, rowH, PANEL);
+		drawOutline(g, x, y, w, rowH, expanded ? ACCENT : 0xFF2A2D31);
+
+		int pillW = 38;
+		int pillH = 14;
+		int pillX = x + w - 8 - pillW;
+		int pillY = y + 4;
+		drawEnabledPill(g, pillX, pillY, pillW, pillH, pos.enabled,
+				bcAction(BC_POS_ENABLED, pos.id));
+
+		String delLabel = I18n.wpDelete();
+		int delW = Math.max(44, this.font.width(delLabel) + 12);
+		int delX = pillX - 6 - delW;
+		drawMiniButton(g, delX, y + 3, delW, 16, delLabel, false, false);
+		bcRegisterRect(delX, y + 3, delW, 16, BC_POS_DELETE, pos.id);
+
+		int expW = 20;
+		int expX = delX - 4 - expW;
+		drawButton(g, expX, y + 3, expW, 16, expanded ? "-" : "+", false,
+				bcAction(BC_POS_EXPAND, pos.id));
+
+		drawBlockIcon(g, pos.targetBlock, x + 8, y + 3);
+		int textX = x + 28;
+		int textW = Math.max(20, expX - 6 - textX);
+		String srcName = BlockCatalog.normalizeId(pos.sourceBlock).isEmpty()
+				? "?" : BlockCatalog.displayName(pos.sourceBlock);
+		String tgtName = BlockCatalog.normalizeId(pos.targetBlock).isEmpty()
+				? I18n.bcNotSet() : BlockCatalog.displayName(pos.targetBlock);
+		String line = pos.x + ", " + pos.y + ", " + pos.z + "  " + srcName + " -> " + tgtName;
+		Paint.fittedText(g, this.font, line, textX, y + 7, textW,
+				pos.enabled ? TEXT : MUTED, false, 0);
+
+		bcRegisterRect(x + 4, y + 2, Math.max(20, expX - x - 12), rowH - 4, BC_POS_EXPAND, pos.id);
+
+		int rowY = y + rowH + 4;
+		if (!expanded) return rowY;
+
+		int coordRowH = 26;
+		drawRound(g, x, rowY, w, coordRowH, PANEL_SOFT);
+		drawOutline(g, x, rowY, w, coordRowH, 0xFF25282C);
+		int coordLabelW = 12;
+		int coordGap = 8;
+		int fieldW = Math.max(40, (w - 16 - 3 * coordLabelW - 2 * coordGap) / 3);
+		int gx = x + 8;
+		Paint.text(g, this.font, "X", gx, rowY + 9, MUTED, false, 0);
+		placeBcBox(bcPosXBox, gx + coordLabelW, rowY + 5, fieldW, clipTop, clipBottom);
+		gx += coordLabelW + fieldW + coordGap;
+		Paint.text(g, this.font, "Y", gx, rowY + 9, MUTED, false, 0);
+		placeBcBox(bcPosYBox, gx + coordLabelW, rowY + 5, fieldW, clipTop, clipBottom);
+		gx += coordLabelW + fieldW + coordGap;
+		Paint.text(g, this.font, "Z", gx, rowY + 9, MUTED, false, 0);
+		placeBcBox(bcPosZBox, gx + coordLabelW, rowY + 5, fieldW, clipTop, clipBottom);
+		rowY += coordRowH + 4;
+
+		int panelH = 44;
+		drawRound(g, x, rowY, w, panelH, PANEL_SOFT);
+		drawOutline(g, x, rowY, w, panelH, 0xFF25282C);
+		String captured = I18n.bcCapturedBlock() + ": "
+				+ (BlockCatalog.normalizeId(pos.sourceBlock).isEmpty()
+						? "?" : BlockCatalog.displayName(pos.sourceBlock));
+		Paint.fittedText(g, this.font, captured, x + 8, rowY + 4, w - 16, MUTED, false, 0);
+		drawBcBlockButton(g, x + 8, rowY + 18, w - 16, 20, I18n.bcTargetBlock(),
+				pos.targetBlock, bcAction(BC_POS_PICK_TARGET, pos.id));
+		rowY += panelH + 4;
+		return rowY;
+	}
+
+	private void placeBcBox(EditBox box, int bx, int by, int bw, int clipTop, int clipBottom) {
+		if (box == null) return;
+		box.setX(bx);
+		box.setY(by);
+		box.setWidth(bw);
+		box.setHeight(16);
+		boolean visible = by >= clipTop && by + 16 <= clipBottom;
+		box.setVisible(visible);
+		if (!visible && box.isFocused()) this.setFocused(null);
+	}
+
+	private void drawBcBlockButton(GuiGraphicsExtractor g, int bx, int by, int bw, int bh,
+			String label, String blockId, int action) {
+		drawRound(g, bx, by, bw, bh, 0xFF202226);
+		drawOutline(g, bx, by, bw, bh, 0xFF3A3A3A);
+		drawBlockIcon(g, blockId, bx + 3, by + 2);
+		boolean set = !BlockCatalog.normalizeId(blockId).isEmpty();
+		String text = label + ": " + (set ? BlockCatalog.displayName(blockId) : I18n.bcNotSet());
+		Paint.fittedText(g, this.font, text, bx + 23, by + 6, Math.max(10, bw - 27),
+				set ? TEXT : MUTED, false, 0);
+		clicks.add(new Rect(bx, by, bw, bh, action));
+	}
+
+	private void drawBlockIcon(GuiGraphicsExtractor g, String blockId, int x, int y) {
+		Block block = BlockCatalog.blockById(blockId);
+		if (block == null) {
+			g.fill(x, y, x + 16, y + 16, 0xFF202226);
+			drawOutline(g, x, y, 16, 16, 0xFF3A3A3A);
+			Paint.text(g, this.font, "?", x + 5, y + 4, MUTED, false, 0);
+			return;
+		}
+		if (BlockCatalog.isAirId(blockId)) {
+			g.fill(x, y, x + 16, y + 16, 0xFF15171A);
+			drawOutline(g, x, y, 16, 16, 0xFF3A3A3A);
+			Paint.text(g, this.font, "x", x + 5, y + 4, MUTED, false, 0);
+			return;
+		}
+		try {
+			g.item(new net.minecraft.world.item.ItemStack(block), x, y);
+		} catch (Throwable ignored) {
+			int hash = Math.abs(BlockCatalog.idOf(block).hashCode());
+			int color = 0xFF000000 | (Waypoints.hsvToRgb(hash % 360, 0.45f, 0.8f));
+			g.fill(x, y, x + 16, y + 16, color);
+			drawOutline(g, x, y, 16, 16, 0xFF3A3A3A);
+		}
+	}
+
+	private boolean isCurrentlyPickedBlock(String id) {
+		if (id == null) return false;
+		switch (bcPickerKind) {
+			case BC_PICK_RULE_SOURCE -> {
+				BlockChanger.Rule r = BlockChanger.ruleById(bcPickerTargetId);
+				return r != null && id.equals(BlockCatalog.normalizeId(r.sourceBlock));
+			}
+			case BC_PICK_RULE_TARGET -> {
+				BlockChanger.Rule r = BlockChanger.ruleById(bcPickerTargetId);
+				return r != null && id.equals(BlockCatalog.normalizeId(r.targetBlock));
+			}
+			case BC_PICK_POS_TARGET -> {
+				BlockChanger.PositionOverride p = BlockChanger.positionById(bcPickerTargetId);
+				return p != null && id.equals(BlockCatalog.normalizeId(p.targetBlock));
+			}
+			default -> {
+				return false;
+			}
+		}
+	}
+
+	private void drawBcPicker(GuiGraphicsExtractor g, int x, int y, int w, int clipTop, int clipBottom) {
+		int rowY = y;
+		int closeW = Math.max(64, this.font.width(I18n.bcCancel()) + 14);
+		int closeX = x + w - closeW;
+		if (bcSearchBox != null) {
+			bcSearchBox.setX(x);
+			bcSearchBox.setY(rowY + 1);
+			bcSearchBox.setWidth(Math.max(80, w - closeW - 8));
+			bcSearchBox.setHeight(16);
+			bcSearchBox.setVisible(rowY >= clipTop && rowY + 16 <= clipBottom);
+		}
+		drawButton(g, closeX, rowY, closeW, 18, I18n.bcCancel(), false,
+				bcAction(BC_PICKER_CLOSE, -1));
+		rowY += 22;
+
+		String title = switch (bcPickerKind) {
+			case BC_PICK_RULE_SOURCE -> I18n.bcPickerSourceTitle();
+			case BC_PICK_RULE_TARGET, BC_PICK_POS_TARGET -> I18n.bcPickerTargetTitle();
+			default -> "";
+		};
+		Paint.fittedText(g, this.font, title, x + 2, rowY, w - 4, ACCENT, false, 0);
+		rowY += 12;
+
+		boolean includeAir = bcPickerKind != BC_PICK_RULE_SOURCE;
+		String query = bcPickerQuery == null ? "" : bcPickerQuery;
+		if (bcPickerCachedQuery == null || !bcPickerCachedQuery.equals(query)
+				|| bcPickerCachedAir != includeAir) {
+			bcPickerCachedResults = BlockCatalog.filter(query, includeAir);
+			bcPickerCachedQuery = query;
+			bcPickerCachedAir = includeAir;
+			bcPickerScroll = 0;
+		}
+		List<BlockCatalog.Entry> results = bcPickerCachedResults;
+		int step = 22;
+		int rowH = 20;
+		int listBottom = clipBottom - 2;
+		int listH = Math.max(0, listBottom - rowY);
+		int totalH = results.size() * step;
+		bcPickerMaxScroll = Math.max(0, totalH - listH);
+		bcPickerScroll = Math.max(0, Math.min(bcPickerMaxScroll, bcPickerScroll));
+		if (results.isEmpty()) {
+			Paint.fittedText(g, this.font, I18n.noSearchResults(), x + 8, rowY + 8, w - 16, MUTED, false, 0);
+			return;
+		}
+		int startIdx = Math.min(results.size(), bcPickerScroll / step);
+		int i = startIdx;
+		int ry = rowY - (bcPickerScroll % step);
+		while (i < results.size() && ry < listBottom) {
+			if (ry + rowH > rowY - 2) {
+				BlockCatalog.Entry e = results.get(i);
+				boolean selected = isCurrentlyPickedBlock(e.id());
+				drawRound(g, x, ry, w - 10, rowH, selected ? 0xFF2A2140 : PANEL);
+				drawOutline(g, x, ry, w - 10, rowH, selected ? ACCENT : 0xFF2A2D31);
+				drawBlockIcon(g, e.id(), x + 4, ry + 2);
+				Paint.fittedText(g, this.font, BlockCatalog.label(e), x + 24, ry + 6, w - 40,
+						selected ? TEXT : 0xFFDDDDDD, false, 0);
+				clicks.add(new Rect(x, ry, w - 10, rowH, bcAction(BC_PICK_ENTRY, i)));
+			}
+			i++;
+			ry += step;
+		}
+		if (bcPickerMaxScroll > 0 && listH > 0) {
+			int barX = x + w - 6;
+			int barW = 5;
+			g.fill(barX, rowY, barX + barW, rowY + listH, 0xFF1F2226);
+			int thumbH = Math.max(14, Math.round(listH * (listH / (float) Math.max(listH, totalH))));
+			int thumbY = rowY + Math.round((listH - thumbH) * (bcPickerScroll / (float) bcPickerMaxScroll));
+			g.fill(barX, thumbY, barX + barW, thumbY + thumbH, 0xFF8A63B8);
+		}
 	}
 
 	private void drawButton(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, boolean primary, int action) {

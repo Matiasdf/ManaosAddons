@@ -44,6 +44,11 @@ public final class Config {
 	public static int lastWpExpandedCategory = -1;
 	public static int lastWpEditingWaypoint = -1;
 	public static int lastWpScroll = 0;
+	// Block Changer menu memory (expanded category/editor and scroll).
+	public static int lastBcExpandedCategory = -1;
+	public static int lastBcEditingRule = -1;
+	public static int lastBcEditingPosition = -1;
+	public static int lastBcScroll = 0;
 
 	// Mineshaft / Vanguard party mechanic
 	public static boolean mineshaftHudEnabled = true;
@@ -127,7 +132,7 @@ public final class Config {
 			if (!"en".equalsIgnoreCase(language)) language = "es";
 			loadDisabledItems(map.get("disableditems"));
 			// Tab 5 (Slayer) and tab 6 (Boop) were removed; never land on them.
-			int savedTab = clampInt(getInt(map, "lastMenuTab", lastMenuTab), 0, 11);
+			int savedTab = clampInt(getInt(map, "lastMenuTab", lastMenuTab), 0, 12);
 			lastMenuTab = savedTab == 5 ? 0 : (savedTab == 6 ? 9 : savedTab);
 			lastDropsCat = Math.max(0, getInt(map, "lastDropsCat", lastDropsCat));
 			lastDropsGroup = Math.max(0, getInt(map, "lastDropsGroup", lastDropsGroup));
@@ -138,6 +143,10 @@ public final class Config {
 			lastWpExpandedCategory = Math.max(-1, getInt(map, "lastWpExpandedCategory", lastWpExpandedCategory));
 			lastWpEditingWaypoint = Math.max(-1, getInt(map, "lastWpEditingWaypoint", lastWpEditingWaypoint));
 			lastWpScroll = Math.max(0, getInt(map, "lastWpScroll", lastWpScroll));
+			lastBcExpandedCategory = Math.max(-1, getInt(map, "lastBcExpandedCategory", lastBcExpandedCategory));
+			lastBcEditingRule = Math.max(-1, getInt(map, "lastBcEditingRule", lastBcEditingRule));
+			lastBcEditingPosition = Math.max(-1, getInt(map, "lastBcEditingPosition", lastBcEditingPosition));
+			lastBcScroll = Math.max(0, getInt(map, "lastBcScroll", lastBcScroll));
 
 			mineshaftHudEnabled = getBool(map, "mineshaftHudEnabled", mineshaftHudEnabled);
 			mineshaftHudScale = clampDouble(getDouble(map, "mineshaftHudScale", mineshaftHudScale), 0.4, 4.0);
@@ -214,6 +223,10 @@ public final class Config {
 					+ "lastWpExpandedCategory=" + lastWpExpandedCategory + "\n"
 					+ "lastWpEditingWaypoint=" + lastWpEditingWaypoint + "\n"
 					+ "lastWpScroll=" + lastWpScroll + "\n"
+					+ "lastBcExpandedCategory=" + lastBcExpandedCategory + "\n"
+					+ "lastBcEditingRule=" + lastBcEditingRule + "\n"
+					+ "lastBcEditingPosition=" + lastBcEditingPosition + "\n"
+					+ "lastBcScroll=" + lastBcScroll + "\n"
 					+ "mineshaftHudEnabled=" + mineshaftHudEnabled + "\n"
 					+ "mineshaftHudScale=" + mineshaftHudScale + "\n"
 					+ "mineshaftHudX=" + mineshaftHudX + "\n"

@@ -23,11 +23,13 @@ public final class CoinTossClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		Config.init();
 		Waypoints.init();
+		BlockChanger.init();
 		CoinHistory.init();
 		DragonProfitTracker.init();
 		ChatFilter.register();
 		ClientTickEvents.END_CLIENT_TICK.register(DragonProfitTracker::onClientTick);
 		ClientTickEvents.END_CLIENT_TICK.register(Waypoints::onClientTick);
+		ClientTickEvents.END_CLIENT_TICK.register(BlockChanger::onClientTick);
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> Waypoints.resetRuntime());
 		LevelRenderEvents.BEFORE_GIZMOS.register(context -> Waypoints.renderWorld());
 		GummyPolarBear.register();
@@ -56,6 +58,7 @@ public final class CoinTossClient implements ClientModInitializer {
 			dispatcher.register(ClientCommands.literal("manaosaddons").executes(context -> openMenu(context.getSource().getClient())));
 			dispatcher.register(ClientCommands.literal("coinhistorial").executes(context -> openHistory(context.getSource().getClient())));
 			dispatcher.register(ClientCommands.literal("mawp").executes(context -> openMenuTab(context.getSource().getClient(), 11)));
+			dispatcher.register(ClientCommands.literal("mabc").executes(context -> openMenuTab(context.getSource().getClient(), 12)));
 		});
 	}
 
