@@ -410,10 +410,16 @@ public final class BlockChanger {
 	 * Thread-safe: called from chunk-compile worker threads against an immutable snapshot.
 	 */
 	public static BlockState replacementFor(BlockPos pos, BlockState original) {
-		if (pos == null || original == null) return original;
+		if (pos == null) return original;
+		return replacementFor(pos.getX(), pos.getY(), pos.getZ(), original);
+	}
+
+	/** Allocation-free variant used by renderer hooks called once per block. */
+	public static BlockState replacementFor(int x, int y, int z, BlockState original) {
+		if (original == null) return null;
 		Snapshot s = snapshot;
 		if (s.isEmpty()) return original;
-		BlockState at = s.positions.get(BlockPos.asLong(pos.getX(), pos.getY(), pos.getZ()));
+		BlockState at = s.positions.get(BlockPos.asLong(x, y, z));
 		if (at != null) return at;
 		BlockState rule = s.rules.get(original.getBlock());
 		return rule != null ? rule : original;
@@ -440,8 +446,32 @@ public final class BlockChanger {
 			centerX = SectionPos.blockToSectionCoord((int) Math.floor(client.player.getX()));
 			centerZ = SectionPos.blockToSectionCoord((int) Math.floor(client.player.getZ()));
 		}
+		// Sodium builds its own chunk meshes from LevelSlice instead of RenderSectionRegion;
+		// route the rebuild through its public renderer API when that mod is present.
+		if (refreshSodium(client, level, centerX, centerZ, radius)) return;
 		level.setSectionRangeDirty(centerX - radius, level.getMinSectionY(), centerZ - radius,
 				centerX + radius, level.getMaxSectionY(), centerZ + radius);
+	}
+
+	/** Schedules a visual rebuild of all loaded Sodium sections; no-op when Sodium is absent. */
+	private static boolean refreshSodium(Minecraft client, ClientLevel level, int centerSectionX, int centerSectionZ, int radius) {
+		try {
+			Class<?> rendererClass = Class.forName("net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer");
+			Object renderer = rendererClass.getMethod("instanceNullable").invoke(null);
+			if (renderer == null) return false;
+			int centerBlockX = centerSectionX << 4;
+			int centerBlockZ = centerSectionZ << 4;
+			int blockRadius = radius * 16 + 16;
+			rendererClass.getMethod("scheduleRebuildForBlockArea",
+					int.class, int.class, int.class, int.class, int.class, int.class, boolean.class)
+					.invoke(renderer,
+							centerBlockX - blockRadius, level.getMinY(), centerBlockZ - blockRadius,
+							centerBlockX + blockRadius, level.getMaxY(), centerBlockZ + blockRadius,
+							false);
+			return true;
+		} catch (Throwable ignored) {
+			return false;
+		}
 	}
 
 	// ---------- Persistence encoding ----------
