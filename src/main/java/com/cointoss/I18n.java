@@ -437,6 +437,42 @@ public final class I18n {
 	public static String bcCancel() { return tr("Cancelar", "Cancel"); }
 	public static String bcNoPlayer() { return tr("No se pudo leer tu posición", "Could not read your position"); }
 	public static String bcAimMiss() { return tr("No estás mirando a ningún bloque", "You are not looking at any block"); }
+	public static String bcKeyUnbound() { return tr("Sin tecla", "Unbound"); }
+	public static String bcKeyPrefix() { return tr("Tecla", "Key"); }
+	public static String bcKeybindPrompt() { return tr("Presioná tecla...", "Press key..."); }
+	public static String bcKeybindNoTarget() {
+		return tr("Elegí un bloque de reemplazo en la categoría primero",
+				"Pick a replacement block in the category first");
+	}
+	public static String bcChatPrefix() { return "Block Changer"; }
+	public static String bcQuickTarget() { return tr("Reemplazo:", "Replaces:"); }
+	public static String bcChatTitle() { return tr("Reglas por mensaje del chat", "Chat message rules"); }
+	public static String bcChatHelp() {
+		return tr("Poné un mensaje del chat TAL CUAL COMO SE VE para que se active/desactive la categoría.",
+				"Enter a chat message EXACTLY AS SEEN to enable/disable the category.");
+	}
+	public static String bcChatHelpTimed() {
+		return tr("El mensaje temporal activa la categoría solo por los segundos/minutos indicados.",
+				"The timed message enables the category only for the given seconds/minutes.");
+	}
+	public static String bcChatEnable() { return tr("Activar:", "Enable:"); }
+	public static String bcChatDisable() { return tr("Desactivar:", "Disable:"); }
+	public static String bcChatTimed() { return tr("Temporal:", "Timed:"); }
+	public static String bcChatEnableHint() {
+		return tr("Mensaje del chat TAL CUAL COMO SE VE para activar",
+				"Chat message EXACTLY AS SEEN to enable");
+	}
+	public static String bcChatDisableHint() {
+		return tr("Mensaje del chat TAL CUAL COMO SE VE para desactivar",
+				"Chat message EXACTLY AS SEEN to disable");
+	}
+	public static String bcChatTimedHint() {
+		return tr("Mensaje del chat TAL CUAL COMO SE VE para activar por tiempo",
+				"Chat message EXACTLY AS SEEN to enable temporarily");
+	}
+	public static String bcTimedActive() { return tr("Temporal activa:", "Timed active:"); }
+	public static String bcSecondsShort() { return tr("Seg", "Sec"); }
+	public static String bcMinutesShort() { return tr("Min", "Min"); }
 
 	// Command feedback
 	public static String stopped() {

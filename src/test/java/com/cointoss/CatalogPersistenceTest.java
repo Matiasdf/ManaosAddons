@@ -1573,9 +1573,26 @@ public final class CatalogPersistenceTest {
 		cat.id = 4;
 		cat.name = "Base|A\\B";
 		cat.enabled = false;
+		cat.keybind = 71;
+		cat.quickTargetBlock = "minecraft:diamond_block";
+		cat.activateMessage = "You joined|A\\B";
+		cat.deactivateMessage = "You left";
+		cat.timedMessage = "Event start";
+		cat.timedDurationSeconds = 300;
+		cat.timedInMinutes = true;
 		BlockChanger.Category catBack = BlockChanger.decodeCategory(BlockChanger.encodeCategory(cat));
 		assertEq("bc category roundtrip", true, catBack != null && catBack.id == 4
-				&& "Base|A\\B".equals(catBack.name) && !catBack.enabled);
+				&& "Base|A\\B".equals(catBack.name) && !catBack.enabled
+				&& catBack.keybind == 71
+				&& "minecraft:diamond_block".equals(catBack.quickTargetBlock)
+				&& "You joined|A\\B".equals(catBack.activateMessage)
+				&& "You left".equals(catBack.deactivateMessage)
+				&& "Event start".equals(catBack.timedMessage)
+				&& catBack.timedDurationSeconds == 300 && catBack.timedInMinutes);
+		assertEq("bc category old format defaults", true,
+				BlockChanger.decodeCategory("4|Base|1") != null
+						&& BlockChanger.decodeCategory("4|Base|1").keybind == 0
+						&& BlockChanger.decodeCategory("4|Base|1").timedDurationSeconds == 60);
 		assertEq("bc category malformed", null, BlockChanger.decodeCategory("garbage"));
 		assertEq("bc category blank name falls back", true,
 				BlockChanger.decodeCategory("4||1") != null
@@ -1626,6 +1643,13 @@ public final class CatalogPersistenceTest {
 			BlockChanger.Category c2 = BlockChanger.createCategory("Base");
 			assertEq("bc category ids increment", c1.id + 1, c2.id);
 			c1.name = "Minas de oro";
+			c1.keybind = 71;
+			c1.quickTargetBlock = "minecraft:gold_block";
+			c1.activateMessage = "¡Entraste!";
+			c1.deactivateMessage = "Saliste";
+			c1.timedMessage = "Evento|inicio";
+			c1.timedDurationSeconds = 300;
+			c1.timedInMinutes = true;
 			BlockChanger.save();
 			BlockChanger.setCategoryEnabled(c2, false);
 			BlockChanger.Rule r1 = BlockChanger.createRule(c1.id);
@@ -1652,6 +1676,14 @@ public final class CatalogPersistenceTest {
 			BlockChanger.load();
 			assertEq("bc reload categories", 2, BlockChanger.categories().size());
 			assertEq("bc reload category renamed", "Minas de oro", BlockChanger.categoryById(c1.id).name);
+			BlockChanger.Category loadedCat1 = BlockChanger.categoryById(c1.id);
+			assertEq("bc reload category extras", true, loadedCat1 != null
+					&& loadedCat1.keybind == 71
+					&& "minecraft:gold_block".equals(loadedCat1.quickTargetBlock)
+					&& "¡Entraste!".equals(loadedCat1.activateMessage)
+					&& "Saliste".equals(loadedCat1.deactivateMessage)
+					&& "Evento|inicio".equals(loadedCat1.timedMessage)
+					&& loadedCat1.timedDurationSeconds == 300 && loadedCat1.timedInMinutes);
 			assertEq("bc reload category disabled", false, BlockChanger.isCategoryEnabled(c2.id));
 			assertEq("bc reload rules", 2, BlockChanger.rulesIn(c1.id).size());
 			BlockChanger.Rule loadedRule = BlockChanger.ruleById(r1.id);
@@ -1663,6 +1695,27 @@ public final class CatalogPersistenceTest {
 			assertEq("bc reload position fields", true, loadedPos != null
 					&& loadedPos.x == 10 && loadedPos.y == 64 && loadedPos.z == -5
 					&& "minecraft:oak_slab".equals(loadedPos.sourceBlock));
+
+			// Chat message triggers: exact trimmed text enables, disables or enables temporarily.
+			BlockChanger.Category chatCat = BlockChanger.createCategory("Chat");
+			chatCat.activateMessage = "Go|Now";
+			chatCat.deactivateMessage = "Stop";
+			chatCat.timedMessage = "Rush";
+			chatCat.timedDurationSeconds = 120;
+			BlockChanger.save();
+			BlockChanger.setCategoryEnabled(chatCat, false);
+			BlockChanger.onChatMessage("  Go|Now  ");
+			assertEq("bc chat trigger enables", true, BlockChanger.isCategoryEnabled(chatCat.id));
+			BlockChanger.onChatMessage("Go|Now extra");
+			assertEq("bc chat trigger exact match", true, BlockChanger.isCategoryEnabled(chatCat.id));
+			BlockChanger.onChatMessage("Stop");
+			assertEq("bc chat trigger disables", false, BlockChanger.isCategoryEnabled(chatCat.id));
+			BlockChanger.onChatMessage("Rush");
+			assertEq("bc chat timed enables", true, BlockChanger.isCategoryEnabled(chatCat.id));
+			assertEq("bc chat timed has remaining", true, BlockChanger.timedRemainingMs(chatCat) > 0);
+			BlockChanger.expireTimedForTests(System.currentTimeMillis() + 121_000L);
+			assertEq("bc chat timed expires", false, BlockChanger.isCategoryEnabled(chatCat.id));
+			BlockChanger.removeCategory(chatCat.id);
 
 			// Corrupt lines ignored, orphan rules/positions migrate into a fallback category.
 			Files.writeString(tmp,

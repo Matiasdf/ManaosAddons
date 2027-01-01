@@ -94,10 +94,15 @@ public final class ManaosMenuScreen extends Screen {
 
 	// Block Changer tab
 	private EditBox bcCategoryNameBox;
+	private EditBox bcActivateBox;
+	private EditBox bcDeactivateBox;
+	private EditBox bcTimedBox;
+	private EditBox bcTimedDurationBox;
 	private EditBox bcPosXBox;
 	private EditBox bcPosYBox;
 	private EditBox bcPosZBox;
 	private EditBox bcSearchBox;
+	private int bcBindingKeyCategoryId = -1;
 	private int bcExpandedCategoryId = -1;
 	private int bcCategoryBoundId = Integer.MIN_VALUE;
 	private int bcEditingRuleId = -1;
@@ -137,6 +142,8 @@ public final class ManaosMenuScreen extends Screen {
 	private static final int BC_POS_PICK_TARGET = 15;
 	private static final int BC_PICKER_CLOSE = 16;
 	private static final int BC_PICK_ENTRY = 17;
+	private static final int BC_CATEGORY_KEYBIND = 18;
+	private static final int BC_CATEGORY_TIMED_UNIT = 19;
 
 	private static final int BC_PICK_NONE = 0;
 	private static final int BC_PICK_RULE_SOURCE = 1;
@@ -481,6 +488,75 @@ public final class ManaosMenuScreen extends Screen {
 		bcCategoryNameBox.setVisible(false);
 		addRenderableWidget(bcCategoryNameBox);
 
+		bcActivateBox = new EditBox(this.font, 0, 0, 200, 16, Component.literal(""));
+		bcActivateBox.setMaxLength(256);
+		bcActivateBox.setHint(Component.literal(I18n.bcChatEnableHint()));
+		bcActivateBox.setResponder(value -> {
+			if (bcBinding) return;
+			BlockChanger.Category c = BlockChanger.categoryById(bcExpandedCategoryId);
+			if (c != null) {
+				String v = value == null ? "" : value;
+				if (!v.equals(c.activateMessage)) {
+					c.activateMessage = v;
+					BlockChanger.save();
+				}
+			}
+		});
+		bcActivateBox.setVisible(false);
+		addRenderableWidget(bcActivateBox);
+
+		bcDeactivateBox = new EditBox(this.font, 0, 0, 200, 16, Component.literal(""));
+		bcDeactivateBox.setMaxLength(256);
+		bcDeactivateBox.setHint(Component.literal(I18n.bcChatDisableHint()));
+		bcDeactivateBox.setResponder(value -> {
+			if (bcBinding) return;
+			BlockChanger.Category c = BlockChanger.categoryById(bcExpandedCategoryId);
+			if (c != null) {
+				String v = value == null ? "" : value;
+				if (!v.equals(c.deactivateMessage)) {
+					c.deactivateMessage = v;
+					BlockChanger.save();
+				}
+			}
+		});
+		bcDeactivateBox.setVisible(false);
+		addRenderableWidget(bcDeactivateBox);
+
+		bcTimedBox = new EditBox(this.font, 0, 0, 200, 16, Component.literal(""));
+		bcTimedBox.setMaxLength(256);
+		bcTimedBox.setHint(Component.literal(I18n.bcChatTimedHint()));
+		bcTimedBox.setResponder(value -> {
+			if (bcBinding) return;
+			BlockChanger.Category c = BlockChanger.categoryById(bcExpandedCategoryId);
+			if (c != null) {
+				String v = value == null ? "" : value;
+				if (!v.equals(c.timedMessage)) {
+					c.timedMessage = v;
+					BlockChanger.save();
+				}
+			}
+		});
+		bcTimedBox.setVisible(false);
+		addRenderableWidget(bcTimedBox);
+
+		bcTimedDurationBox = new EditBox(this.font, 0, 0, 44, 16, Component.literal(""));
+		bcTimedDurationBox.setMaxLength(6);
+		bcTimedDurationBox.setResponder(value -> {
+			if (bcBinding) return;
+			BlockChanger.Category c = BlockChanger.categoryById(bcExpandedCategoryId);
+			if (c == null) return;
+			Integer parsed = parsePositiveDuration(value);
+			if (parsed == null) return;
+			long secs = c.timedInMinutes ? parsed * 60L : parsed;
+			int clamped = (int) Math.max(1L, Math.min(BlockChanger.MAX_TIMED_SECONDS, secs));
+			if (c.timedDurationSeconds != clamped) {
+				c.timedDurationSeconds = clamped;
+				BlockChanger.save();
+			}
+		});
+		bcTimedDurationBox.setVisible(false);
+		addRenderableWidget(bcTimedDurationBox);
+
 		bcPosXBox = new EditBox(this.font, 0, 0, 80, 16, Component.literal("X"));
 		bcPosXBox.setMaxLength(12);
 		bcPosXBox.setResponder(value -> {
@@ -569,6 +645,19 @@ public final class ManaosMenuScreen extends Screen {
 		try {
 			long v = Long.parseLong(s);
 			if (v < -30_000_000L || v > 30_000_000L) return null;
+			return (int) v;
+		} catch (NumberFormatException e) {
+			return null;
+		}
+	}
+
+	private static Integer parsePositiveDuration(String raw) {
+		if (raw == null) return null;
+		String s = raw.trim();
+		if (s.isEmpty()) return null;
+		try {
+			long v = Long.parseLong(s);
+			if (v < 1L || v > BlockChanger.MAX_TIMED_SECONDS) return null;
 			return (int) v;
 		} catch (NumberFormatException e) {
 			return null;
@@ -693,6 +782,23 @@ public final class ManaosMenuScreen extends Screen {
 			}
 		}
 		if (tab == 12) {
+			if (bcBindingKeyCategoryId >= 0) {
+				int key = event.key();
+				if (event.isEscape()) {
+					bcBindingKeyCategoryId = -1;
+					return true;
+				}
+				if (key == 259 || key == 261) { // Backspace / Delete clears the binding
+					BlockChanger.setCategoryKeybind(bcBindingKeyCategoryId, 0);
+					bcBindingKeyCategoryId = -1;
+					return true;
+				}
+				if (key > 0 && !(key >= 340 && key <= 347)) {
+					BlockChanger.setCategoryKeybind(bcBindingKeyCategoryId, key);
+					bcBindingKeyCategoryId = -1;
+				}
+				return true;
+			}
 			EditBox focused = focusedBcBox();
 			if (focused != null) {
 				if (event.isEscape()) {
@@ -753,7 +859,8 @@ public final class ManaosMenuScreen extends Screen {
 	}
 
 	private EditBox[] bcBoxes() {
-		return new EditBox[]{bcCategoryNameBox, bcPosXBox, bcPosYBox, bcPosZBox, bcSearchBox};
+		return new EditBox[]{bcCategoryNameBox, bcActivateBox, bcDeactivateBox, bcTimedBox,
+				bcTimedDurationBox, bcPosXBox, bcPosYBox, bcPosZBox, bcSearchBox};
 	}
 
 	private EditBox focusedBcBox() {
@@ -1230,6 +1337,7 @@ public final class ManaosMenuScreen extends Screen {
 		wpError = "";
 		wpErrorCategoryId = -1;
 		wpDragging = null;
+		bcBindingKeyCategoryId = -1;
 		bcError = "";
 		bcErrorCategoryId = -1;
 		closeBcPicker();
@@ -1302,6 +1410,7 @@ public final class ManaosMenuScreen extends Screen {
 
 	@Override
 	public void onClose() {
+		bcBindingKeyCategoryId = -1;
 		saveMenuState();
 		if (this.minecraft != null) {
 			this.minecraft.setScreenAndShow(this.parent);
@@ -3198,6 +3307,7 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 	private void handleBcAction(int action, int mouseX, int mouseY) {
 		BcAction a = bcActions.get(action);
 		if (a == null) return;
+		if (a.kind() != BC_CATEGORY_KEYBIND) bcBindingKeyCategoryId = -1;
 		switch (a.kind()) {
 			case BC_CREATE_CATEGORY -> {
 				BlockChanger.Category cat = BlockChanger.createCategory(BlockChanger.nextDefaultCategoryName());
@@ -3250,6 +3360,7 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 					bcExpandedCategoryId = -1;
 					bcCategoryBoundId = Integer.MIN_VALUE;
 				}
+				if (bcBindingKeyCategoryId == a.targetId()) bcBindingKeyCategoryId = -1;
 				BlockChanger.removeCategory(a.targetId());
 			}
 			case BC_CATEGORY_CREATE_RULE -> {
@@ -3267,6 +3378,27 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				}
 			}
 			case BC_CATEGORY_AIM -> captureAimedBlock(a.targetId());
+			case BC_CATEGORY_KEYBIND -> {
+				BlockChanger.Category cat = BlockChanger.categoryById(a.targetId());
+				if (cat != null) {
+					bcBindingKeyCategoryId = cat.id;
+					this.setFocused(null);
+				}
+			}
+			case BC_CATEGORY_TIMED_UNIT -> {
+				BlockChanger.Category cat = BlockChanger.categoryById(a.targetId());
+				if (cat != null) {
+					cat.timedInMinutes = !cat.timedInMinutes;
+					if (cat.timedInMinutes) {
+						int mins = Math.max(1, Math.round(cat.timedDurationSeconds / 60f));
+						cat.timedDurationSeconds = Math.min(BlockChanger.MAX_TIMED_SECONDS, mins * 60);
+					}
+					BlockChanger.save();
+					if (bcExpandedCategoryId == cat.id) {
+						setBcBox(bcTimedDurationBox, cat.timedDurationDisplay());
+					}
+				}
+			}
 			case BC_RULE_ENABLED -> {
 				BlockChanger.Rule r = BlockChanger.ruleById(a.targetId());
 				if (r != null) {
@@ -3368,6 +3500,7 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				BlockChanger.Rule r = BlockChanger.ruleById(targetId);
 				if (r != null) {
 					r.targetBlock = id;
+					BlockChanger.setCategoryQuickTarget(r.categoryId, id);
 					BlockChanger.save();
 				}
 			}
@@ -3375,6 +3508,7 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				BlockChanger.PositionOverride p = BlockChanger.positionById(targetId);
 				if (p != null) {
 					p.targetBlock = id;
+					BlockChanger.setCategoryQuickTarget(p.categoryId, id);
 					BlockChanger.save();
 				}
 			}
@@ -3383,60 +3517,13 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 	}
 
 	private void captureAimedBlock(int categoryId) {
-		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-		if (mc == null || mc.player == null || mc.level == null) {
-			bcError = I18n.bcNoPlayer();
+		BlockChanger.AimResult result = BlockChanger.aimAtLookedBlock(categoryId);
+		if (!result.success() || result.position() == null) {
+			bcError = result.error() == null ? "" : result.error();
 			bcErrorCategoryId = categoryId;
 			return;
 		}
-		double reach = 5.0;
-		try {
-			reach = Math.max(3.0, mc.player.blockInteractionRange());
-		} catch (Throwable ignored) {
-		}
-		HitResult hit = null;
-		try {
-			hit = mc.player.pick(reach, 0f, false);
-		} catch (Throwable ignored) {
-		}
-		if (!(hit instanceof BlockHitResult bhr) || hit.getType() == HitResult.Type.MISS) {
-			bcError = I18n.bcAimMiss();
-			bcErrorCategoryId = categoryId;
-			return;
-		}
-		BlockPos pos = bhr.getBlockPos();
-		BlockState state = null;
-		try {
-			state = mc.level.getBlockState(pos);
-		} catch (Throwable ignored) {
-		}
-		if (state == null || state.isAir()) {
-			bcError = I18n.bcAimMiss();
-			bcErrorCategoryId = categoryId;
-			return;
-		}
-		Block source = state.getBlock();
-		String sourceId = BlockCatalog.idOf(source);
-		if (sourceId == null || sourceId.isEmpty()) {
-			bcError = I18n.bcAimMiss();
-			bcErrorCategoryId = categoryId;
-			return;
-		}
-		BlockChanger.PositionOverride target = BlockChanger.findPosition(categoryId, pos.getX(), pos.getY(), pos.getZ());
-		if (target != null) {
-			if (!sourceId.equals(BlockCatalog.normalizeId(target.sourceBlock))) {
-				target.sourceBlock = sourceId;
-				BlockChanger.save();
-			}
-		} else {
-			target = BlockChanger.createPosition(categoryId, pos.getX(), pos.getY(), pos.getZ(), sourceId);
-			if (target == null) return;
-			String def = BlockChanger.defaultTargetForSource(categoryId, sourceId);
-			if (!def.isEmpty() && !def.equals(sourceId)) {
-				target.targetBlock = def;
-				BlockChanger.save();
-			}
-		}
+		BlockChanger.PositionOverride target = result.position();
 		bcExpandedCategoryId = categoryId;
 		bcCategoryBoundId = Integer.MIN_VALUE;
 		bcEditingRuleId = -1;
@@ -3445,7 +3532,7 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		bcPositionBoundId = Integer.MIN_VALUE;
 		bcError = "";
 		bcErrorCategoryId = -1;
-		if (BlockCatalog.normalizeId(target.targetBlock).isEmpty()) {
+		if (result.needsPicker()) {
 			openBcPicker(BC_PICK_POS_TARGET, target.id);
 		}
 	}
@@ -3474,6 +3561,13 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		} else if (bcCategoryBoundId != expandedCat.id) {
 			bcCategoryBoundId = expandedCat.id;
 			setBcBox(bcCategoryNameBox, expandedCat.name == null ? "" : expandedCat.name);
+			setBcBox(bcActivateBox, expandedCat.activateMessage);
+			setBcBox(bcDeactivateBox, expandedCat.deactivateMessage);
+			setBcBox(bcTimedBox, expandedCat.timedMessage);
+			setBcBox(bcTimedDurationBox, expandedCat.timedDurationDisplay());
+		}
+		if (bcBindingKeyCategoryId >= 0 && BlockChanger.categoryById(bcBindingKeyCategoryId) == null) {
+			bcBindingKeyCategoryId = -1;
 		}
 		BlockChanger.Rule editRule = BlockChanger.ruleById(bcEditingRuleId);
 		if (editRule == null) {
@@ -3537,41 +3631,69 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		boolean expanded = bcExpandedCategoryId == cat.id;
 		List<BlockChanger.Rule> rules = BlockChanger.rulesIn(cat.id);
 		List<BlockChanger.PositionOverride> positions = BlockChanger.positionsIn(cat.id);
-		int headerH = 22;
+		int headerH = 40;
 		drawRound(g, x, rowY, w, headerH, expanded ? 0xFF2A2140 : PANEL_SOFT);
 		drawOutline(g, x, rowY, w, headerH, expanded ? ACCENT : 0xFF25282C);
 
 		int pillW = 38;
 		int pillH = 14;
 		int pillX = x + w - 8 - pillW;
-		int pillY = rowY + 4;
-		String delLabel = I18n.wpDelete();
-		int delW = Math.max(44, this.font.width(delLabel) + 12);
-		int delX = pillX - 6 - delW;
-		String aimLabel = I18n.bcAim();
-		int aimW = Math.max(52, this.font.width(aimLabel) + 14);
-		int aimX = delX - 6 - aimW;
-		String ruleLabel = I18n.bcNewRule();
-		int ruleW = Math.max(46, this.font.width(ruleLabel) + 14);
-		int ruleX = aimX - 6 - ruleW;
-
-		Paint.text(g, this.font, expanded ? "v" : ">", x + 8, rowY + 7, ACCENT, false, 0);
+		int pillY = rowY + 3;
+		Paint.text(g, this.font, expanded ? "v" : ">", x + 8, rowY + 6, ACCENT, false, 0);
 		String head = cat.displayName() + " (" + (rules.size() + positions.size()) + ")";
 		int nameX = x + 20;
-		int nameW = Math.max(20, ruleX - 6 - nameX);
-		Paint.fittedText(g, this.font, head, nameX, rowY + 7, nameW,
+		int nameW = Math.max(20, pillX - 6 - nameX);
+		Paint.fittedText(g, this.font, head, nameX, rowY + 6, nameW,
 				cat.enabled ? TEXT : MUTED, true, 0xAA000000);
-		clicks.add(new Rect(x + 4, rowY, Math.max(20, ruleX - x - 8), headerH,
+		clicks.add(new Rect(x + 4, rowY, Math.max(20, pillX - 6 - (x + 4)), 19,
 				bcAction(BC_CATEGORY_COLLAPSE, cat.id)));
-
-		drawButton(g, ruleX, rowY + 3, ruleW, 16, ruleLabel, true,
-				bcAction(BC_CATEGORY_CREATE_RULE, cat.id));
-		drawButton(g, aimX, rowY + 3, aimW, 16, aimLabel, false,
-				bcAction(BC_CATEGORY_AIM, cat.id));
-		drawMiniButton(g, delX, rowY + 3, delW, 16, delLabel, false, false);
-		bcRegisterRect(delX, rowY + 3, delW, 16, BC_CATEGORY_DELETE, cat.id);
 		drawEnabledPill(g, pillX, pillY, pillW, pillH, cat.enabled,
 				bcAction(BC_CATEGORY_ENABLED, cat.id));
+
+		int btnY = rowY + 21;
+		String ruleLabel = I18n.bcNewRule();
+		int ruleW = Math.max(46, this.font.width(ruleLabel) + 14);
+		int ruleX = x + 8;
+		drawButton(g, ruleX, btnY, ruleW, 16, ruleLabel, true,
+				bcAction(BC_CATEGORY_CREATE_RULE, cat.id));
+		String aimLabel = I18n.bcAim();
+		int aimW = Math.max(52, this.font.width(aimLabel) + 14);
+		int aimX = ruleX + ruleW + 6;
+		drawButton(g, aimX, btnY, aimW, 16, aimLabel, false,
+				bcAction(BC_CATEGORY_AIM, cat.id));
+		String keyLabel = bcBindingKeyCategoryId == cat.id
+				? I18n.bcKeybindPrompt()
+				: I18n.bcKeyPrefix() + ": " + BlockChanger.keybindDisplay(cat);
+		int keyW = Math.max(74, Math.min(124, this.font.width(keyLabel) + 16));
+		int keyX = aimX + aimW + 6;
+		drawBcKeybindButton(g, keyX, btnY, keyW, 16, cat,
+				bcAction(BC_CATEGORY_KEYBIND, cat.id));
+		String delLabel = I18n.wpDelete();
+		int delW = Math.max(44, this.font.width(delLabel) + 12);
+		int delX = keyX + keyW + 6;
+		drawMiniButton(g, delX, btnY, delW, 16, delLabel, false, false);
+		bcRegisterRect(delX, btnY, delW, 16, BC_CATEGORY_DELETE, cat.id);
+
+		int qtX = delX + delW + 10;
+		int qtW = x + w - 8 - qtX;
+		if (qtW >= 30) {
+			String qtLabel = I18n.bcQuickTarget();
+			int qtLabelW = Math.min(this.font.width(qtLabel) + 4, Math.max(0, qtW - 20));
+			if (qtLabelW > 0) {
+				Paint.fittedText(g, this.font, qtLabel, qtX, btnY + 4, qtLabelW, MUTED, false, 0);
+			}
+			int iconX = qtX + qtLabelW + 2;
+			int iconAvail = qtX + qtW - iconX;
+			if (iconAvail >= 18) {
+				drawBlockIcon(g, cat.quickTargetBlock, iconX, btnY);
+				String qtName = BlockCatalog.normalizeId(cat.quickTargetBlock).isEmpty()
+						? I18n.bcNotSet() : BlockCatalog.displayName(cat.quickTargetBlock);
+				Paint.fittedText(g, this.font, qtName, iconX + 18, btnY + 4,
+						Math.max(0, qtX + qtW - (iconX + 18)),
+						BlockCatalog.normalizeId(cat.quickTargetBlock).isEmpty() ? MUTED : TEXT,
+						false, 0);
+			}
+		}
 		rowY += headerH + 4;
 
 		if (!expanded) return rowY;
@@ -3588,6 +3710,39 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		placeBcBox(bcCategoryNameBox, x + 76, rowY + 4, Math.min(240, Math.max(80, w - 84)),
 				clipTop, clipBottom);
 		rowY += nameRowH + 4;
+
+		// Chat message triggers below the category name.
+		int chatPanelH = 111;
+		drawRound(g, x, rowY, w, chatPanelH, PANEL_SOFT);
+		drawOutline(g, x, rowY, w, chatPanelH, 0xFF25282C);
+		int innerX = x + 8;
+		int innerW = w - 16;
+		int cy = rowY + 4;
+		Paint.fittedText(g, this.font, I18n.bcChatTitle(), innerX, cy, innerW, ACCENT, false, 0);
+		cy += 11;
+		Paint.fittedText(g, this.font, I18n.bcChatHelp(), innerX, cy, innerW, MUTED, false, 0);
+		cy += 10;
+		Paint.fittedText(g, this.font, I18n.bcChatHelpTimed(), innerX, cy, innerW, MUTED, false, 0);
+		cy += 13;
+		int chatLabelW = 68;
+		int boxX = innerX + chatLabelW;
+		int boxW = Math.max(80, innerW - chatLabelW);
+		Paint.fittedText(g, this.font, I18n.bcChatEnable(), innerX, cy + 4, chatLabelW - 4, TEXT, false, 0);
+		placeBcBox(bcActivateBox, boxX, cy, boxW, clipTop, clipBottom);
+		cy += 22;
+		Paint.fittedText(g, this.font, I18n.bcChatDisable(), innerX, cy + 4, chatLabelW - 4, TEXT, false, 0);
+		placeBcBox(bcDeactivateBox, boxX, cy, boxW, clipTop, clipBottom);
+		cy += 22;
+		Paint.fittedText(g, this.font, I18n.bcChatTimed(), innerX, cy + 4, chatLabelW - 4, TEXT, false, 0);
+		int durW = 44;
+		int unitW = 40;
+		int timedBoxW = Math.max(60, boxW - durW - unitW - 8);
+		placeBcBox(bcTimedBox, boxX, cy, timedBoxW, clipTop, clipBottom);
+		placeBcBox(bcTimedDurationBox, boxX + timedBoxW + 4, cy, durW, clipTop, clipBottom);
+		String unitLabel = cat.timedInMinutes ? I18n.bcMinutesShort() : I18n.bcSecondsShort();
+		drawMiniButton(g, boxX + timedBoxW + 4 + durW + 4, cy, unitW, 16, unitLabel, false, false);
+		bcRegisterRect(boxX + timedBoxW + 4 + durW + 4, cy, unitW, 16, BC_CATEGORY_TIMED_UNIT, cat.id);
+		rowY += chatPanelH + 4;
 
 		Paint.fittedText(g, this.font, I18n.bcRulesTitle(), x + 4, rowY, w - 8, ACCENT, false, 0);
 		rowY += 12;
@@ -3762,6 +3917,27 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		boolean visible = by >= clipTop && by + 16 <= clipBottom;
 		box.setVisible(visible);
 		if (!visible && box.isFocused()) this.setFocused(null);
+	}
+
+	private void drawBcKeybindButton(GuiGraphicsExtractor g, int bx, int by, int bw, int bh,
+			BlockChanger.Category cat, int action) {
+		boolean binding = bcBindingKeyCategoryId == cat.id;
+		boolean conflict = !binding && BlockChanger.hasKeybindConflict(this.minecraft, cat);
+		int bg = binding ? 0xFF3A2F1E : 0xFF202226;
+		int outline = binding ? 0xFFE0A23A : (conflict ? 0xFFFF4B4B : 0xFF3A3A3A);
+		int color = binding ? 0xFFFFD27A : (conflict ? 0xFFFF6B6B : (cat.keybind > 0 ? TEXT : MUTED));
+		drawRound(g, bx, by, bw, bh, bg);
+		drawOutline(g, bx, by, bw, bh, outline);
+		String label = binding ? I18n.bcKeybindPrompt()
+				: I18n.bcKeyPrefix() + ": " + BlockChanger.keybindDisplay(cat);
+		int maxW = Math.max(10, bw - 8);
+		int tw = this.font.width(label);
+		if (tw <= maxW) {
+			Paint.text(g, this.font, label, bx + (bw - tw) / 2, by + 5, color, false, 0);
+		} else {
+			Paint.fittedText(g, this.font, label, bx + 4, by + 5, maxW, color, false, 0);
+		}
+		clicks.add(new Rect(bx, by, bw, bh, action));
 	}
 
 	private void drawBcBlockButton(GuiGraphicsExtractor g, int bx, int by, int bw, int bh,

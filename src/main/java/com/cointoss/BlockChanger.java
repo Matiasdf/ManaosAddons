@@ -6,18 +6,27 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,14 +51,34 @@ public final class BlockChanger {
 	private static final String RULE_PREFIX = "rule=";
 	private static final String POSITION_PREFIX = "position=";
 	private static final int MAX_COORD = 30_000_000;
+	public static final int MAX_TIMED_SECONDS = 86_400;
 
 	public static final class Category {
 		public int id;
 		public String name;
 		public boolean enabled = true;
+		/** GLFW key code used in-game to aim + capture a position; 0 = unbound. */
+		public int keybind = 0;
+		/** Last replacement block picked in this category; used by the in-game keybind. */
+		public String quickTargetBlock = "";
+		/** Chat line (exact visible text) that enables the category. */
+		public String activateMessage = "";
+		/** Chat line (exact visible text) that disables the category. */
+		public String deactivateMessage = "";
+		/** Chat line (exact visible text) that enables the category for a limited time. */
+		public String timedMessage = "";
+		public int timedDurationSeconds = 60;
+		public boolean timedInMinutes = false;
 
 		public String displayName() {
 			return name == null || name.isBlank() ? I18n.bcDefaultCategoryName() + " " + id : name.trim();
+		}
+
+		public String timedDurationDisplay() {
+			if (timedInMinutes) {
+				return String.valueOf(Math.max(1, Math.round(timedDurationSeconds / 60f)));
+			}
+			return String.valueOf(Math.max(1, timedDurationSeconds));
 		}
 	}
 
@@ -99,6 +128,11 @@ public final class BlockChanger {
 	private static int nextPositionId = 1;
 	private static volatile Snapshot snapshot = Snapshot.EMPTY;
 	private static volatile boolean pendingRefresh = false;
+	/** Runtime deadline (epoch millis) for categories enabled by a timed chat trigger. */
+	private static final Map<Integer, Long> TIMED_UNTIL = new HashMap<>();
+	/** Previous key-down state per category so bound keys trigger once per press. */
+	private static final Map<Integer, Boolean> KEY_HELD = new HashMap<>();
+	private static boolean postingLocalMessage = false;
 
 	private BlockChanger() {}
 
@@ -117,12 +151,31 @@ public final class BlockChanger {
 		} catch (Throwable e) {
 			LOGGER.warn("Could not load block changer rules, using defaults", e);
 		}
+		registerChatEvents();
+	}
+
+	/** Listens to chat lines for the per-category enable/disable/timed triggers (client-side only). */
+	private static void registerChatEvents() {
+		try {
+			// Registered from init(), before ChatFilter, so every server chat line is seen
+			// even if another listener later hides it.
+			ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+				if (!overlay && message != null) onChatMessage(message.getString());
+				return true;
+			});
+			ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, chatType, timestamp) -> {
+				if (message != null) onChatMessage(message.getString());
+			});
+		} catch (Throwable e) {
+			LOGGER.warn("Could not register block changer chat triggers", e);
+		}
 	}
 
 	public static synchronized void load() {
 		CATEGORIES.clear();
 		RULES.clear();
 		POSITIONS.clear();
+		TIMED_UNTIL.clear();
 		nextCategoryId = 1;
 		nextRuleId = 1;
 		nextPositionId = 1;
@@ -228,6 +281,8 @@ public final class BlockChanger {
 		if (removed) {
 			RULES.removeIf(r -> r.categoryId == id);
 			POSITIONS.removeIf(p -> p.categoryId == id);
+			TIMED_UNTIL.remove(id);
+			KEY_HELD.remove(id);
 			save();
 		}
 	}
@@ -266,8 +321,144 @@ public final class BlockChanger {
 
 	public static synchronized void setCategoryEnabled(Category c, boolean enabled) {
 		if (c == null) return;
+		TIMED_UNTIL.remove(c.id);
 		c.enabled = enabled;
 		save();
+	}
+
+	/** Stores the last replacement block picked for a category (used by the in-game keybind). */
+	public static synchronized void setCategoryQuickTarget(int categoryId, String blockId) {
+		Category c = categoryById(categoryId);
+		if (c == null) return;
+		String norm = BlockCatalog.normalizeId(blockId);
+		if (norm.isEmpty() || norm.equals(BlockCatalog.normalizeId(c.quickTargetBlock))) return;
+		c.quickTargetBlock = norm;
+		save();
+	}
+
+	public static synchronized void setCategoryKeybind(int categoryId, int keyCode) {
+		Category c = categoryById(categoryId);
+		if (c == null) return;
+		int next = keyCode > 0 ? keyCode : 0;
+		if (c.keybind == next) return;
+		c.keybind = next;
+		save();
+	}
+
+	/** True when the category key is already used by another category or by a Minecraft control. */
+	public static synchronized boolean hasKeybindConflict(Minecraft client, Category cat) {
+		return keybindConflict(client, cat, CATEGORIES);
+	}
+
+	private static boolean keybindConflict(Minecraft client, Category cat, List<Category> all) {
+		if (cat == null || cat.keybind <= 0) return false;
+		for (Category other : all) {
+			if (other.id != cat.id && other.keybind == cat.keybind) return true;
+		}
+		if (client != null && client.options != null && client.options.keyMappings != null) {
+			try {
+				InputConstants.Key key = InputConstants.Type.KEYSYM.getOrCreate(cat.keybind);
+				for (KeyMapping mapping : client.options.keyMappings) {
+					if (mapping != null && !mapping.isUnbound() && mapping.matches(key)) return true;
+				}
+			} catch (Throwable ignored) {
+			}
+		}
+		return false;
+	}
+
+	/** Human readable name of the key bound to a category (or "unbound"). */
+	public static String keybindDisplay(Category cat) {
+		if (cat == null || cat.keybind <= 0) return I18n.bcKeyUnbound();
+		try {
+			return InputConstants.Type.KEYSYM.getOrCreate(cat.keybind).getDisplayName().getString();
+		} catch (Throwable ignored) {
+			return "Key " + cat.keybind;
+		}
+	}
+
+	// ---------- Chat triggers (enable / disable / timed) ----------
+
+	private static String normalizeChatLine(String raw) {
+		if (raw == null) return "";
+		String s = raw.replace('\u00A0', ' ');
+		// Strip any legacy formatting codes that survived into plain text.
+		StringBuilder sb = new StringBuilder(s.length());
+		for (int i = 0; i < s.length(); i++) {
+			char ch = s.charAt(i);
+			if (ch == '\u00A7' && i + 1 < s.length()) {
+				i++;
+				continue;
+			}
+			sb.append(ch);
+		}
+		return sb.toString().trim();
+	}
+
+	/** Called once per received chat line (client-side) to apply per-category chat triggers. */
+	public static void onChatMessage(String rawPlain) {
+		if (postingLocalMessage) return;
+		String plain = normalizeChatLine(rawPlain);
+		if (plain.isEmpty()) return;
+		boolean changed = false;
+		long now = System.currentTimeMillis();
+		synchronized (BlockChanger.class) {
+			for (Category c : CATEGORIES) {
+				String act = normalizeChatLine(c.activateMessage);
+				String deact = normalizeChatLine(c.deactivateMessage);
+				String timed = normalizeChatLine(c.timedMessage);
+				if (!act.isEmpty() && plain.equals(act)) {
+					if (!c.enabled) {
+						c.enabled = true;
+						changed = true;
+					}
+					if (TIMED_UNTIL.remove(c.id) != null) changed = true;
+				} else if (!deact.isEmpty() && plain.equals(deact)) {
+					if (c.enabled) {
+						c.enabled = false;
+						changed = true;
+					}
+					if (TIMED_UNTIL.remove(c.id) != null) changed = true;
+				} else if (!timed.isEmpty() && plain.equals(timed)) {
+					int secs = Math.max(1, Math.min(MAX_TIMED_SECONDS, c.timedDurationSeconds));
+					c.enabled = true;
+					TIMED_UNTIL.put(c.id, now + secs * 1000L);
+					changed = true;
+				}
+			}
+			if (changed) save();
+		}
+	}
+
+	/** Milliseconds remaining on a timed activation, or 0 when not timed. */
+	public static synchronized long timedRemainingMs(Category c) {
+		if (c == null) return 0L;
+		Long until = TIMED_UNTIL.get(c.id);
+		if (until == null) return 0L;
+		return Math.max(0L, until - System.currentTimeMillis());
+	}
+
+	private static void expireTimedCategories(long now) {
+		boolean changed = false;
+		synchronized (BlockChanger.class) {
+			if (TIMED_UNTIL.isEmpty()) return;
+			Iterator<Map.Entry<Integer, Long>> it = TIMED_UNTIL.entrySet().iterator();
+			while (it.hasNext()) {
+				Map.Entry<Integer, Long> entry = it.next();
+				if (entry.getValue() > now) continue;
+				Category c = categoryById(entry.getKey());
+				if (c != null && c.enabled) {
+					c.enabled = false;
+					changed = true;
+				}
+				it.remove();
+			}
+			if (changed) save();
+		}
+	}
+
+	static void expireTimedForTests(long now) {
+		expireTimedCategories(now);
 	}
 
 	// ---------- Rule API ----------
@@ -425,8 +616,142 @@ public final class BlockChanger {
 		return rule != null ? rule : original;
 	}
 
-	/** Client tick: when rules changed, rebuild the loaded chunks' visual meshes. */
+	/** Result of aiming at a block (shared by the menu button and the in-game keybind). */
+	public record AimResult(boolean success, PositionOverride position, String error) {
+		public boolean needsPicker() {
+			return success && position != null
+					&& BlockCatalog.normalizeId(position.targetBlock).isEmpty();
+		}
+	}
+
+	/**
+	 * Aims at the block the player is looking at and creates/updates a hand-picked
+	 * position in the category. When the category has a "quick target" (last
+	 * replacement block selected in the menu) it is used as the replacement;
+	 * otherwise an existing rule for that source block is used as fallback.
+	 */
+	public static AimResult aimAtLookedBlock(int categoryId) {
+		synchronized (BlockChanger.class) {
+			Category c = categoryById(categoryId);
+			if (c == null) return new AimResult(false, null, I18n.bcNoPlayer());
+			Minecraft mc = Minecraft.getInstance();
+			if (mc == null || mc.player == null || mc.level == null) {
+				return new AimResult(false, null, I18n.bcNoPlayer());
+			}
+			double reach = 5.0;
+			try {
+				reach = Math.max(3.0, mc.player.blockInteractionRange());
+			} catch (Throwable ignored) {
+			}
+			HitResult hit = null;
+			try {
+				hit = mc.player.pick(reach, 0f, false);
+			} catch (Throwable ignored) {
+			}
+			if (!(hit instanceof BlockHitResult bhr) || hit.getType() == HitResult.Type.MISS) {
+				return new AimResult(false, null, I18n.bcAimMiss());
+			}
+			BlockPos pos = bhr.getBlockPos();
+			BlockState state = null;
+			try {
+				state = mc.level.getBlockState(pos);
+			} catch (Throwable ignored) {
+			}
+			if (state == null || state.isAir()) {
+				return new AimResult(false, null, I18n.bcAimMiss());
+			}
+			String sourceId = BlockCatalog.idOf(state.getBlock());
+			if (sourceId == null || sourceId.isEmpty()) {
+				return new AimResult(false, null, I18n.bcAimMiss());
+			}
+			String quick = BlockCatalog.normalizeId(c.quickTargetBlock);
+			PositionOverride target = findPosition(categoryId, pos.getX(), pos.getY(), pos.getZ());
+			if (target != null) {
+				boolean changed = false;
+				if (!sourceId.equals(BlockCatalog.normalizeId(target.sourceBlock))) {
+					target.sourceBlock = sourceId;
+					changed = true;
+				}
+				if (!quick.isEmpty() && !quick.equals(BlockCatalog.normalizeId(target.targetBlock))) {
+					target.targetBlock = quick;
+					changed = true;
+				} else if (BlockCatalog.normalizeId(target.targetBlock).isEmpty()) {
+					String def = defaultTargetForSource(categoryId, sourceId);
+					if (!def.isEmpty()) {
+						target.targetBlock = def;
+						changed = true;
+					}
+				}
+				if (changed) save();
+			} else {
+				target = createPosition(categoryId, pos.getX(), pos.getY(), pos.getZ(), sourceId);
+				if (target == null) return new AimResult(false, null, I18n.bcAimMiss());
+				String desired = !quick.isEmpty() ? quick : defaultTargetForSource(categoryId, sourceId);
+				if (!desired.isEmpty()) {
+					target.targetBlock = desired;
+					save();
+				}
+			}
+			return new AimResult(true, target, "");
+		}
+	}
+
+	/** Handles a category's in-game keybind: aims at the looked-at block without opening the menu. */
+	private static void triggerKeybind(Minecraft client, Category cat) {
+		AimResult result = aimAtLookedBlock(cat.id);
+		String msg;
+		if (!result.success()) {
+			msg = I18n.bcChatPrefix() + " " + result.error();
+		} else if (result.needsPicker()) {
+			msg = I18n.bcChatPrefix() + " " + I18n.bcKeybindNoTarget();
+		} else {
+			PositionOverride p = result.position();
+			String src = BlockCatalog.displayName(p.sourceBlock);
+			String dst = BlockCatalog.displayName(p.targetBlock);
+			msg = I18n.bcChatPrefix() + " " + src + " -> " + dst
+					+ " (" + p.x + ", " + p.y + ", " + p.z + ")";
+		}
+		try {
+			if (client.gui != null) {
+				postingLocalMessage = true;
+				try {
+					client.gui.chatListener().handleSystemMessage(Component.literal(msg), false);
+				} finally {
+					postingLocalMessage = false;
+				}
+			}
+		} catch (Throwable ignored) {
+		}
+	}
+
+	private static void pollKeybinds(Minecraft client) {
+		if (client == null || client.getWindow() == null) return;
+		List<Category> cats = categories();
+		boolean inGame = client.gui != null && client.gui.screen() == null
+				&& client.player != null && client.level != null;
+		Set<Integer> seen = new HashSet<>();
+		for (Category c : cats) {
+			seen.add(c.id);
+			boolean down = c.keybind > 0 && InputConstants.isKeyDown(client.getWindow(), c.keybind);
+			boolean was = Boolean.TRUE.equals(KEY_HELD.get(c.id));
+			if (inGame && down && !was && !keybindConflict(client, c, cats)) {
+				triggerKeybind(client, c);
+			}
+			KEY_HELD.put(c.id, down);
+		}
+		KEY_HELD.keySet().removeIf(id -> !seen.contains(id));
+	}
+
+	/** Client tick: expire timed chat triggers, poll category keybinds and refresh meshes. */
 	public static void onClientTick(Minecraft client) {
+		try {
+			expireTimedCategories(System.currentTimeMillis());
+		} catch (Throwable ignored) {
+		}
+		try {
+			pollKeybinds(client);
+		} catch (Throwable ignored) {
+		}
 		if (!pendingRefresh) return;
 		if (client == null || client.level == null) return;
 		pendingRefresh = false;
@@ -481,6 +806,13 @@ public final class BlockChanger {
 		appendField(sb, String.valueOf(c.id));
 		appendField(sb, Waypoints.escape(c.name == null ? "" : c.name));
 		appendField(sb, c.enabled ? "1" : "0");
+		appendField(sb, String.valueOf(Math.max(0, c.keybind)));
+		appendField(sb, Waypoints.escape(BlockCatalog.normalizeId(c.quickTargetBlock)));
+		appendField(sb, Waypoints.escape(c.activateMessage == null ? "" : c.activateMessage));
+		appendField(sb, Waypoints.escape(c.deactivateMessage == null ? "" : c.deactivateMessage));
+		appendField(sb, Waypoints.escape(c.timedMessage == null ? "" : c.timedMessage));
+		appendField(sb, String.valueOf(Math.max(1, Math.min(MAX_TIMED_SECONDS, c.timedDurationSeconds))));
+		appendField(sb, c.timedInMinutes ? "1" : "0");
 		return sb.toString();
 	}
 
@@ -495,6 +827,26 @@ public final class BlockChanger {
 			c.name = Waypoints.unescape(parts.get(1));
 			if (c.name.isBlank()) c.name = I18n.bcDefaultCategoryName() + " " + c.id;
 			c.enabled = parseBool(parts.get(2), true);
+			if (parts.size() > 3) {
+				try {
+					c.keybind = Math.max(0, Integer.parseInt(parts.get(3).trim()));
+				} catch (Exception ignored) {
+					c.keybind = 0;
+				}
+			}
+			if (parts.size() > 4) c.quickTargetBlock = BlockCatalog.normalizeId(Waypoints.unescape(parts.get(4)));
+			if (parts.size() > 5) c.activateMessage = Waypoints.unescape(parts.get(5));
+			if (parts.size() > 6) c.deactivateMessage = Waypoints.unescape(parts.get(6));
+			if (parts.size() > 7) c.timedMessage = Waypoints.unescape(parts.get(7));
+			if (parts.size() > 8) {
+				try {
+					c.timedDurationSeconds = Math.max(1, Math.min(MAX_TIMED_SECONDS,
+							Integer.parseInt(parts.get(8).trim())));
+				} catch (Exception ignored) {
+					c.timedDurationSeconds = 60;
+				}
+			}
+			if (parts.size() > 9) c.timedInMinutes = parseBool(parts.get(9), false);
 			return c;
 		} catch (Exception e) {
 			return null;
