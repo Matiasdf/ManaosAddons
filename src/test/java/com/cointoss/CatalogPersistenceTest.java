@@ -43,6 +43,7 @@ public final class CatalogPersistenceTest {
 		testCrossVersionRenderCompat();
 		testWaypoints();
 		testBlockChanger();
+		testEmojis();
 		testConfigRoundTrip();
 
 		System.out.printf("%nCatalogPersistenceTest: %d passed, %d failed%n", passed, failed);
@@ -1960,6 +1961,48 @@ public final class CatalogPersistenceTest {
 			}
 		}
 		return names;
+	}
+
+	private static void testEmojis() {
+		EmojiRegistry.init();
+		Character yumGlyph = EmojiRegistry.glyphForName("yum");
+		assertEq("emoji yum shortcode loaded", true, yumGlyph != null);
+		String yum = yumGlyph == null ? "?" : String.valueOf(yumGlyph.charValue());
+		assertEq("emoji shortcode count", 2933, EmojiRegistry.nameCount());
+		assertEq("emoji replace single", "hola " + yum + "!", EmojiRegistry.replaceShortcodes("hola :yum:!"));
+		assertEq("emoji replace case insensitive", yum, EmojiRegistry.replaceShortcodes(":YUM:"));
+		assertEq("emoji replace multiple", yum + yum, EmojiRegistry.replaceShortcodes(":yum::yum:"));
+		assertEq("emoji replace alias", String.valueOf(EmojiRegistry.glyphForName("digit_zero")), EmojiRegistry.replaceShortcodes(":digit_zero:"));
+		assertEq("emoji unknown untouched", "a :definitely_not_an_emoji: b", EmojiRegistry.replaceShortcodes("a :definitely_not_an_emoji: b"));
+		assertEq("emoji no colon untouched", "plain text", EmojiRegistry.replaceShortcodes("plain text"));
+
+		Component styled = Component.literal("hi :yum:").withStyle(ChatFormatting.GREEN);
+		Component transformed = EmojiRegistry.transformComponent(styled);
+		assertEq("emoji component text", "hi " + yum, transformed.getString());
+		assertEq("emoji component style preserved", true, transformed.getStyle().equals(styled.getStyle()));
+
+		Component multi = Component.empty()
+				.append(Component.literal("start :yum: "))
+				.append(Component.literal("end :pleading_face:").withStyle(ChatFormatting.RED));
+		Component multiOut = EmojiRegistry.transformComponent(multi);
+		String plea = String.valueOf(EmojiRegistry.glyphForName("pleading_face").charValue());
+		assertEq("emoji component siblings", "start " + yum + " end " + plea, multiOut.getString());
+
+		Component translatable = Component.translatable("cointoss.emoji_test", Component.literal("x :yum:"), ":pleading_face:");
+		Component trOut = EmojiRegistry.transformComponent(translatable);
+		Object[] args = ((net.minecraft.network.chat.contents.TranslatableContents) trOut.getContents()).getArgs();
+		assertEq("emoji translatable component arg", "x " + yum, ((Component) args[0]).getString());
+		assertEq("emoji translatable string arg", plea, args[1]);
+
+		assertEq("emoji suggestion plea", true, EmojiRegistry.suggestNames("plea").contains("pleading_face"));
+		EmojiRegistry.Token token = EmojiRegistry.findCompletionToken("hello :plea", 11);
+		assertEq("emoji token found", true, token != null);
+		if (token != null) {
+			assertEq("emoji token start", 6, token.start());
+			assertEq("emoji token prefix", "plea", token.prefix());
+		}
+		assertEq("emoji complete shortcode has no suggestions", null, EmojiRegistry.findCompletionToken(":pleading_face:", 16));
+		assertEq("emoji colon alone has no suggestions", null, EmojiRegistry.findCompletionToken(":", 1));
 	}
 
 	private static void assertEq(String name, Object expected, Object actual) {

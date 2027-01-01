@@ -4,6 +4,8 @@
 	"package": "com.cointoss.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"ChatComponentMixin",
+		"CommandSuggestionsMixin",
 		"GameRendererMixin",
 		"RenderSectionRegionMixin",
 		"SodiumLevelSliceMixin",

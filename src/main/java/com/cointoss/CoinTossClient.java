@@ -22,6 +22,7 @@ public final class CoinTossClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		Config.init();
+		EmojiRegistry.init();
 		Waypoints.init();
 		BlockChanger.init();
 		CoinHistory.init();
