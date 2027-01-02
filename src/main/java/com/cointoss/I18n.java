@@ -293,6 +293,14 @@ public final class I18n {
 	public static String wpCreateCategory() { return tr("Crear categoría", "Create category"); }
 	public static String wpCreate() { return tr("Crear", "Create"); }
 	public static String wpDelete() { return tr("Borrar", "Delete"); }
+	public static String wpDeleteCategoryTitle() { return tr("¿Borrar categoría?", "Delete category?"); }
+	public static String wpDeleteCategoryBody() {
+		return tr("Se borrarán todos sus waypoints.", "All its waypoints will be deleted.");
+	}
+	public static String wpDeleteWaypointTitle() { return tr("¿Borrar waypoint?", "Delete waypoint?"); }
+	public static String wpDeleteWaypointBody() {
+		return tr("Se eliminará este waypoint.", "This waypoint will be deleted.");
+	}
 	public static String wpCategoryName() { return tr("Nombre", "Name"); }
 	public static String wpCategoryEmptyHint() {
 		return tr("Pulsa Crear para añadir un waypoint en tu posición",
@@ -407,12 +415,14 @@ public final class I18n {
 	public static String bcEmptyHint() {
 		return tr("Crea una categoría arriba para empezar", "Create a category above to get started");
 	}
-	public static String bcRulesTitle() { return tr("Reglas por tipo de bloque", "Block type rules"); }
-	public static String bcRulesEmpty() {
-		return tr("Sin reglas todavía. Pulsa Cambiar TODOS los bloques para añadir una.",
-				"No rules yet. Press Change ALL blocks to add one.");
+	public static String bcRulesTitle() {
+		return tr("Bloques siendo reemplazados actualmente", "Blocks currently being replaced");
 	}
-	public static String bcNewRule() { return tr("Cambiar TODOS los bloques", "Change ALL blocks"); }
+	public static String bcRulesEmpty() {
+		return tr("Sin reglas todavía. Pulsa Reemplazar TODOS los bloques para añadir una.",
+				"No rules yet. Press Replace ALL blocks to add one.");
+	}
+	public static String bcNewRule() { return tr("Reemplazar TODOS los bloques", "Replace ALL blocks"); }
 	public static String bcAim() { return tr("Apuntar bloque", "Aim block"); }
 	public static String bcPositionsTitle() {
 		return tr("Bloques apuntados a mano (máxima prioridad)",
@@ -421,6 +431,23 @@ public final class I18n {
 	public static String bcPositionsEmpty() {
 		return tr("Sin bloques apuntados. Mira un bloque y pulsa Apuntar.",
 				"No hand-picked blocks. Look at a block and press Aim.");
+	}
+	public static String bcPositionsHint() {
+		return tr("Selecciona otro bloque para que al apretar la keybind reemplace la coordenada por ese nuevo bloque.",
+				"Select another block so pressing the keybind replaces the coordinate with that new block.");
+	}
+	public static String bcDeleteCategoryTitle() { return tr("¿Borrar categoría?", "Delete category?"); }
+	public static String bcDeleteCategoryBody() {
+		return tr("Se borrarán todas sus reglas y bloques apuntados.",
+				"All its rules and hand-picked blocks will be deleted.");
+	}
+	public static String bcDeleteRuleTitle() { return tr("¿Borrar regla?", "Delete rule?"); }
+	public static String bcDeleteRuleBody() {
+		return tr("Ese bloque dejará de ser reemplazado.", "That block will no longer be replaced.");
+	}
+	public static String bcDeletePositionTitle() { return tr("¿Borrar bloque apuntado?", "Delete hand-picked block?"); }
+	public static String bcDeletePositionBody() {
+		return tr("Se quitará el reemplazo de esa coordenada.", "The replacement for that coordinate will be removed.");
 	}
 	public static String bcSourceBlock() { return tr("Bloque original", "Original block"); }
 	public static String bcTargetBlock() { return tr("Reemplazo", "Replacement"); }
@@ -445,15 +472,16 @@ public final class I18n {
 				"Pick a replacement block in the category first");
 	}
 	public static String bcChatPrefix() { return "Block Changer"; }
-	public static String bcQuickTarget() { return tr("Reemplazo:", "Replaces:"); }
+	public static String bcQuickTarget() { return tr("Reemplaza:", "Replaces:"); }
+	public static String bcReplacesNone() { return tr("(ninguno)", "(none)"); }
 	public static String bcChatTitle() { return tr("Reglas por mensaje del chat", "Chat message rules"); }
 	public static String bcChatHelp() {
 		return tr("Poné un mensaje del chat TAL CUAL COMO SE VE para que se active/desactive la categoría.",
 				"Enter a chat message EXACTLY AS SEEN to enable/disable the category.");
 	}
 	public static String bcChatHelpTimed() {
-		return tr("El mensaje temporal activa la categoría solo por los segundos/minutos indicados.",
-				"The timed message enables the category only for the given seconds/minutes.");
+		return tr("El mensaje temporal activa la categoría por el tiempo indicado.",
+				"The timed message enables the category for the given time.");
 	}
 	public static String bcChatEnable() { return tr("Activar:", "Enable:"); }
 	public static String bcChatDisable() { return tr("Desactivar:", "Disable:"); }
@@ -467,8 +495,7 @@ public final class I18n {
 				"Chat message EXACTLY AS SEEN to disable");
 	}
 	public static String bcChatTimedHint() {
-		return tr("Mensaje del chat TAL CUAL COMO SE VE para activar por tiempo",
-				"Chat message EXACTLY AS SEEN to enable temporarily");
+		return tr("Mensaje exacto (temporal)", "Exact message (timed)");
 	}
 	public static String bcTimedActive() { return tr("Temporal activa:", "Timed active:"); }
 	public static String bcSecondsShort() { return tr("Seg", "Sec"); }

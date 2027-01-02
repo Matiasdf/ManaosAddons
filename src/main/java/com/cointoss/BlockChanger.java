@@ -1,6 +1,7 @@
 package com.cointoss;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -350,6 +351,63 @@ public final class BlockChanger {
 		return keybindConflict(client, cat, CATEGORIES);
 	}
 
+	// InputConstants changed between Minecraft 26.2 and 26.3 (KEYSYM/KEYBOARD and
+	// isKeyDown(Window, int)/isKeyDown(int)); resolve it reflectively so a single
+	// source builds against both versions.
+	private static final Object KEYBOARD_KEY_TYPE = resolveKeyboardKeyType();
+	private static final Method KEY_GET_OR_CREATE = resolveGetOrCreate(KEYBOARD_KEY_TYPE);
+
+	private static Object resolveKeyboardKeyType() {
+		try {
+			Class<?> typeClass = Class.forName("com.mojang.blaze3d.platform.InputConstants$Type");
+			for (Object constant : typeClass.getEnumConstants()) {
+				if (constant instanceof Enum<?> e
+						&& ("KEYBOARD".equals(e.name()) || "KEYSYM".equals(e.name()))) {
+					return constant;
+				}
+			}
+		} catch (Throwable ignored) {
+		}
+		return null;
+	}
+
+	private static Method resolveGetOrCreate(Object keyType) {
+		if (keyType == null) return null;
+		try {
+			return keyType.getClass().getMethod("getOrCreate", int.class);
+		} catch (Throwable ignored) {
+			return null;
+		}
+	}
+
+	private static InputConstants.Key keyForCode(int keyCode) {
+		if (KEYBOARD_KEY_TYPE == null || KEY_GET_OR_CREATE == null) return null;
+		try {
+			return (InputConstants.Key) KEY_GET_OR_CREATE.invoke(KEYBOARD_KEY_TYPE, keyCode);
+		} catch (Throwable ignored) {
+			return null;
+		}
+	}
+
+	private static boolean isKeybindDown(Minecraft client, int keyCode) {
+		try {
+			for (Method m : InputConstants.class.getMethods()) {
+				if (!m.getName().equals("isKeyDown")) continue;
+				Class<?>[] params = m.getParameterTypes();
+				if (params.length == 1 && params[0] == int.class) {
+					Object res = m.invoke(null, keyCode);
+					if (res instanceof Boolean b) return b;
+				} else if (params.length == 2 && params[1] == int.class && client.getWindow() != null
+						&& params[0].isInstance(client.getWindow())) {
+					Object res = m.invoke(null, client.getWindow(), keyCode);
+					if (res instanceof Boolean b) return b;
+				}
+			}
+		} catch (Throwable ignored) {
+		}
+		return false;
+	}
+
 	private static boolean keybindConflict(Minecraft client, Category cat, List<Category> all) {
 		if (cat == null || cat.keybind <= 0) return false;
 		for (Category other : all) {
@@ -357,7 +415,8 @@ public final class BlockChanger {
 		}
 		if (client != null && client.options != null && client.options.keyMappings != null) {
 			try {
-				InputConstants.Key key = InputConstants.Type.KEYSYM.getOrCreate(cat.keybind);
+				InputConstants.Key key = keyForCode(cat.keybind);
+				if (key == null) return false;
 				for (KeyMapping mapping : client.options.keyMappings) {
 					if (mapping != null && !mapping.isUnbound() && mapping.matches(key)) return true;
 				}
@@ -371,10 +430,11 @@ public final class BlockChanger {
 	public static String keybindDisplay(Category cat) {
 		if (cat == null || cat.keybind <= 0) return I18n.bcKeyUnbound();
 		try {
-			return InputConstants.Type.KEYSYM.getOrCreate(cat.keybind).getDisplayName().getString();
+			InputConstants.Key key = keyForCode(cat.keybind);
+			if (key != null) return key.getDisplayName().getString();
 		} catch (Throwable ignored) {
-			return "Key " + cat.keybind;
 		}
+		return "Key " + cat.keybind;
 	}
 
 	// ---------- Chat triggers (enable / disable / timed) ----------
@@ -645,7 +705,8 @@ public final class BlockChanger {
 			}
 			HitResult hit = null;
 			try {
-				hit = mc.player.pick(reach, 0f, false);
+				// Include fluids so water/lava can be aimed and replaced too.
+				hit = mc.player.pick(reach, 0f, true);
 			} catch (Throwable ignored) {
 			}
 			if (!(hit instanceof BlockHitResult bhr) || hit.getType() == HitResult.Type.MISS) {
@@ -732,7 +793,7 @@ public final class BlockChanger {
 		Set<Integer> seen = new HashSet<>();
 		for (Category c : cats) {
 			seen.add(c.id);
-			boolean down = c.keybind > 0 && InputConstants.isKeyDown(client.getWindow(), c.keybind);
+			boolean down = c.keybind > 0 && isKeybindDown(client, c.keybind);
 			boolean was = Boolean.TRUE.equals(KEY_HELD.get(c.id));
 			if (inGame && down && !was && !keybindConflict(client, c, cats)) {
 				triggerKeybind(client, c);

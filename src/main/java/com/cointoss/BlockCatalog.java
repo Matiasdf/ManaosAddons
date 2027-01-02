@@ -50,8 +50,11 @@ public final class BlockCatalog {
 			for (Block block : BuiltInRegistries.BLOCK) {
 				try {
 					if (block == null || block == Blocks.AIR) continue;
-					Item item = block.asItem();
-					if (item == null || item == Items.AIR) continue;
+					// Water and lava are fluids without an item; keep them selectable too.
+					if (!isFluidBlock(block)) {
+						Item item = block.asItem();
+						if (item == null || item == Items.AIR) continue;
+					}
 					Identifier key = BuiltInRegistries.BLOCK.getKey(block);
 					if (key == null) continue;
 					String id = key.toString();
@@ -118,6 +121,15 @@ public final class BlockCatalog {
 		if (id == null) return false;
 		String s = id.trim().toLowerCase(Locale.ROOT);
 		return s.equals("minecraft:air") || s.equals("air");
+	}
+
+	private static boolean isFluidBlock(Block block) {
+		return block == Blocks.WATER || block == Blocks.LAVA;
+	}
+
+	public static boolean isFluidId(String id) {
+		String norm = normalizeId(id);
+		return norm.equals("minecraft:water") || norm.equals("minecraft:lava");
 	}
 
 	public static Block blockById(String id) {

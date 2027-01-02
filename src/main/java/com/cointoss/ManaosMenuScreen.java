@@ -112,6 +112,10 @@ public final class ManaosMenuScreen extends Screen {
 	private boolean bcBinding;
 	private String bcError = "";
 	private int bcErrorCategoryId = -1;
+	private int pendingBcDeleteKind = -1;
+	private int pendingBcDeleteId = -1;
+	private int pendingWpDeleteKind = -1;
+	private int pendingWpDeleteId = -1;
 	private final Map<Integer, BcAction> bcActions = new HashMap<>();
 	private int nextBcAction = 4000;
 	private int bcPickerKind = BC_PICK_NONE;
@@ -149,6 +153,11 @@ public final class ManaosMenuScreen extends Screen {
 	private static final int BC_PICK_RULE_SOURCE = 1;
 	private static final int BC_PICK_RULE_TARGET = 2;
 	private static final int BC_PICK_POS_TARGET = 3;
+
+	private static final int BC_DELETE_CONFIRM = 370;
+	private static final int BC_DELETE_CANCEL = 371;
+	private static final int WP_DELETE_CONFIRM = 372;
+	private static final int WP_DELETE_CANCEL = 373;
 
 	private static final int WP_CREATE_CATEGORY = 1;
 	private static final int WP_CATEGORY_COLLAPSE = 2;
@@ -732,6 +741,16 @@ public final class ManaosMenuScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		if (event.isEscape() && (pendingBcDeleteKind >= 0 || pendingWpDeleteKind >= 0)) {
+			pendingBcDeleteKind = -1;
+			pendingBcDeleteId = -1;
+			pendingWpDeleteKind = -1;
+			pendingWpDeleteId = -1;
+			return true;
+		}
+		if (pendingBcDeleteKind >= 0 || pendingWpDeleteKind >= 0) {
+			return true;
+		}
 		if (tab == 1 && dropsSearchBox != null && dropsSearchBox.isFocused()) {
 			if (event.isEscape()) {
 				if (!dropQuery.isEmpty()) {
@@ -905,32 +924,38 @@ public final class ManaosMenuScreen extends Screen {
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
 		int mx = (int) event.x();
 		int my = (int) event.y();
-		// Search field (Drops tab): click inside to focus and place the cursor.
-		if (tab == 1 && dropsSearchBox != null && dropsSearchBox.isVisible()) {
-			int sx = dropsSearchBox.getX();
-			int sy = dropsSearchBox.getY();
-			int sw = dropsSearchBox.getWidth();
-			int sh = dropsSearchBox.getHeight();
-			if (mx >= sx && mx < sx + sw && my >= sy && my < sy + sh) {
-				this.setFocused(dropsSearchBox);
-				dropsSearchBox.mouseClicked(event, doubled);
+		boolean modal = pendingDeleteHistoryName != null || pendingPlusDupName != null
+				|| pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null
+				|| confirmClearHistory || confirmDragonClear
+				|| pendingBcDeleteKind >= 0 || pendingWpDeleteKind >= 0;
+		if (!modal) {
+			// Search field (Drops tab): click inside to focus and place the cursor.
+			if (tab == 1 && dropsSearchBox != null && dropsSearchBox.isVisible()) {
+				int sx = dropsSearchBox.getX();
+				int sy = dropsSearchBox.getY();
+				int sw = dropsSearchBox.getWidth();
+				int sh = dropsSearchBox.getHeight();
+				if (mx >= sx && mx < sx + sw && my >= sy && my < sy + sh) {
+					this.setFocused(dropsSearchBox);
+					dropsSearchBox.mouseClicked(event, doubled);
+					return true;
+				}
+			}
+			if (clickEditBoxIfInside(historySearchBox, event, doubled)) {
 				return true;
 			}
-		}
-		if (clickEditBoxIfInside(historySearchBox, event, doubled)) {
-			return true;
-		}
-		if (clickEditBoxIfInside(bridgeBotBox, event, doubled)) {
-			return true;
-		}
-		if (clickRagBoxIfInside(event, doubled)) {
-			return true;
-		}
-		if (clickWpBoxIfInside(event, doubled)) {
-			return true;
-		}
-		if (clickBcBoxIfInside(event, doubled)) {
-			return true;
+			if (clickEditBoxIfInside(bridgeBotBox, event, doubled)) {
+				return true;
+			}
+			if (clickRagBoxIfInside(event, doubled)) {
+				return true;
+			}
+			if (clickWpBoxIfInside(event, doubled)) {
+				return true;
+			}
+			if (clickBcBoxIfInside(event, doubled)) {
+				return true;
+			}
 		}
 		if (dropsSearchBox != null && dropsSearchBox.isFocused()) {
 			this.setFocused(null);
@@ -951,7 +976,6 @@ public final class ManaosMenuScreen extends Screen {
 		if (focusedBcBox() != null) {
 			this.setFocused(null);
 		}
-		boolean modal = (pendingDeleteHistoryName != null) || pendingPlusDupName != null || pendingMinusDupName != null || pendingPlusDelName != null || pendingMinusDelName != null || confirmClearHistory || confirmDragonClear;
 		if (!modal) {
 			if (contentBar.active() && insideBar(contentBar, mx, my)) {
 				beginBarDrag(contentBar, 1, my);
@@ -967,7 +991,9 @@ public final class ManaosMenuScreen extends Screen {
 				// When a modal is open, only allow its confirm/cancel buttons.
 				if (modal && !(r.action == 109 || r.action == 110 || r.action == 111 || r.action == 112
 						|| r.action == 145 || r.action == 146 || r.action == 155 || r.action == 156 || r.action == 165 || r.action == 166 || r.action == 175 || r.action == 176
-						|| r.action == 366 || r.action == 367)) {
+						|| r.action == 366 || r.action == 367
+						|| r.action == BC_DELETE_CONFIRM || r.action == BC_DELETE_CANCEL
+						|| r.action == WP_DELETE_CONFIRM || r.action == WP_DELETE_CANCEL)) {
 					continue;
 				}
 				handleClick(r.action, mx, my);
@@ -982,6 +1008,10 @@ public final class ManaosMenuScreen extends Screen {
 			pendingMinusDelName = null;
 			confirmClearHistory = false;
 			confirmDragonClear = false;
+			pendingBcDeleteKind = -1;
+			pendingBcDeleteId = -1;
+			pendingWpDeleteKind = -1;
+			pendingWpDeleteId = -1;
 			return true;
 		}
 		return super.mouseClicked(event, doubled);
@@ -1026,6 +1056,7 @@ public final class ManaosMenuScreen extends Screen {
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
 		if (verticalAmount == 0) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+		if (pendingBcDeleteKind >= 0 || pendingWpDeleteKind >= 0) return true;
 		int x = mx();
 		int y = my();
 		if (mouseX >= x && mouseX < x + SIDEBAR_W && mouseY >= y && mouseY < y + MENU_H) {
@@ -1332,6 +1363,10 @@ public final class ManaosMenuScreen extends Screen {
 				confirmDragonClear = false;
 			}
 			case 367 -> { confirmDragonClear = false; }
+			case BC_DELETE_CONFIRM -> performPendingBcDelete();
+			case BC_DELETE_CANCEL -> { pendingBcDeleteKind = -1; pendingBcDeleteId = -1; }
+			case WP_DELETE_CONFIRM -> performPendingWpDelete();
+			case WP_DELETE_CANCEL -> { pendingWpDeleteKind = -1; pendingWpDeleteId = -1; }
 			case 11 -> onClose();
 			default -> {
 				if (action >= 400 && action < 1000) {
@@ -1361,6 +1396,10 @@ public final class ManaosMenuScreen extends Screen {
 		pendingMinusDupName = null;
 		pendingPlusDelName = null;
 		pendingMinusDelName = null;
+		pendingBcDeleteKind = -1;
+		pendingBcDeleteId = -1;
+		pendingWpDeleteKind = -1;
+		pendingWpDeleteId = -1;
 		saveMenuState();
 	}
 
@@ -1513,7 +1552,7 @@ public final class ManaosMenuScreen extends Screen {
 		graphics.disableScissor();
 		clipClicks(sideClickStart, x + 1, sidebarTop, x + SIDEBAR_W - 1, sidebarBottom);
 		drawScrollbar(graphics, sidebarBar);
-		Paint.text(graphics, this.font, "v1.1.11", x + 12, y + MENU_H - 12, MUTED, false, 0);
+		Paint.text(graphics, this.font, "v1.2", x + 12, y + MENU_H - 12, MUTED, false, 0);
 
 		// Header/content area
 		int cx = x + SIDEBAR_W + PAD;
@@ -1540,8 +1579,16 @@ public final class ManaosMenuScreen extends Screen {
 				case 7 -> drawInfoTab(graphics, cx, scrolledY, ROW_W);
 				case 9 -> drawHudTab(graphics, cx, scrolledY, ROW_W);
 				case 10 -> drawDragonProfitTab(graphics, cx, scrolledY, ROW_W);
-				case 11 -> drawWaypointsTab(graphics, cx, scrolledY, ROW_W, rowY, contentBottom);
-				case 12 -> drawBlockChangerTab(graphics, cx, scrolledY, ROW_W, rowY, contentBottom);
+				case 11 -> {
+					int end = drawWaypointsTab(graphics, cx, scrolledY, ROW_W, rowY, contentBottom);
+					if (pendingWpDeleteKind >= 0) drawWpDeletePopup(graphics);
+					yield end;
+				}
+				case 12 -> {
+					int end = drawBlockChangerTab(graphics, cx, scrolledY, ROW_W, rowY, contentBottom);
+					if (pendingBcDeleteKind >= 0) drawBcDeletePopup(graphics);
+					yield end;
+				}
 				default -> scrolledY;
 			};
 			graphics.disableScissor();
@@ -1579,7 +1626,8 @@ public final class ManaosMenuScreen extends Screen {
 				|| pendingPlusDupName != null || pendingMinusDupName != null
 				|| pendingPlusDelName != null || pendingMinusDelName != null);
 		boolean dragonModal = tab == 10 && confirmDragonClear;
-		if (!historyModal && !dragonModal) drawScrollbar(graphics, contentBar);
+		boolean deleteModal = (tab == 12 && pendingBcDeleteKind >= 0) || (tab == 11 && pendingWpDeleteKind >= 0);
+		if (!historyModal && !dragonModal && !deleteModal) drawScrollbar(graphics, contentBar);
 
 		int btnW = Math.max(68, this.font.width(I18n.close()) + 16);
 		int btnH = 18;
@@ -1767,7 +1815,7 @@ public final class ManaosMenuScreen extends Screen {
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoHistory(), "/coinhistorial");
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoWaypoints(), "/mawp");
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoWaypointsFile(), "config/cointoss/waypoints.txt");
-		rowY = drawInfoRow(g, x, rowY, w, I18n.infoBlockChanger(), "/mabc");
+		rowY = drawInfoRow(g, x, rowY, w, I18n.infoBlockChanger(), "/mabc, /mablock, /mablockchange");
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoBlockChangerFile(), "config/cointoss/blockchanger.txt");
 		rowY = drawInfoRow(g, x, rowY, w, I18n.infoConfig(), "config/cointoss/config.txt");
 		return rowY;
@@ -2210,9 +2258,14 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 	}
 
 	private void drawConfirmPopup(GuiGraphicsExtractor g, String title, String body, int yesAction, int noAction) {
-		String hint = I18n.holdShiftIgnoreWarning();
+		drawConfirmPopup(g, title, body, yesAction, noAction, true);
+	}
+
+	private void drawConfirmPopup(GuiGraphicsExtractor g, String title, String body, int yesAction, int noAction,
+			boolean showShiftHint) {
+		String hint = showShiftHint ? I18n.holdShiftIgnoreWarning() : "";
 		int pw = Math.max(300, Math.min(420, Math.max(this.font.width(title), Math.max(this.font.width(body), this.font.width(hint))) + 28));
-		int ph = 74;
+		int ph = showShiftHint ? 74 : 62;
 		int px = mx() + SIDEBAR_W + PAD + ((MENU_W - SIDEBAR_W - PAD * 2) - pw) / 2;
 		int py = my() + 92;
 		// dim content area behind popup
@@ -2221,7 +2274,9 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		drawOutline(g, px, py, pw, ph, 0xFFB06CFF);
 		Paint.fittedText(g, this.font, title, px + 10, py + 8, pw - 20, 0xFFFFE6A8, true, 0xAA000000);
 		Paint.fittedText(g, this.font, body, px + 10, py + 22, pw - 20, MUTED, false, 0);
-		Paint.fittedText(g, this.font, hint, px + 10, py + 36, pw - 20, 0xFF9A9A9A, false, 0);
+		if (showShiftHint) {
+			Paint.fittedText(g, this.font, hint, px + 10, py + 36, pw - 20, 0xFF9A9A9A, false, 0);
+		}
 		int yesW = Math.max(34, this.font.width(I18n.yes()) + 10);
 		int noW = Math.max(34, this.font.width(I18n.no()) + 10);
 		drawButton(g, px + pw - yesW - noW - 14, py + ph - 22, yesW, 16, I18n.yes(), true, yesAction);
@@ -2679,16 +2734,8 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				if (cat != null) Waypoints.setCategoryEnabled(cat, !cat.enabled);
 			}
 			case WP_CATEGORY_DELETE -> {
-				Waypoints.Waypoint edit = Waypoints.byId(editingWaypointId);
-				if (edit != null && edit.categoryId == a.targetId()) {
-					editingWaypointId = -1;
-					wpBoundId = Integer.MIN_VALUE;
-				}
-				if (expandedCategoryId == a.targetId()) {
-					expandedCategoryId = -1;
-					wpCategoryBoundId = Integer.MIN_VALUE;
-				}
-				Waypoints.removeCategory(a.targetId());
+				pendingWpDeleteKind = WP_CATEGORY_DELETE;
+				pendingWpDeleteId = a.targetId();
 			}
 			case WP_CATEGORY_CREATE_WP -> createWaypointInCategory(a.targetId());
 			case WP_WAYPOINT_ENABLED -> {
@@ -2716,15 +2763,8 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				}
 			}
 			case WP_WAYPOINT_DELETE -> {
-				Waypoints.Waypoint wp = Waypoints.byId(a.targetId());
-				if (wp != null) {
-					boolean wasEditing = editingWaypointId == wp.id;
-					Waypoints.removeWaypoint(wp.id);
-					if (wasEditing) {
-						editingWaypointId = -1;
-						wpBoundId = Integer.MIN_VALUE;
-					}
-				}
+				pendingWpDeleteKind = WP_WAYPOINT_DELETE;
+				pendingWpDeleteId = a.targetId();
 			}
 			case WP_SHOW_NAME -> {
 				Waypoints.Waypoint wp = Waypoints.byId(a.targetId());
@@ -2773,6 +2813,46 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 			default -> { }
 		}
 		saveMenuState();
+	}
+
+	private void performPendingWpDelete() {
+		int kind = pendingWpDeleteKind;
+		int id = pendingWpDeleteId;
+		pendingWpDeleteKind = -1;
+		pendingWpDeleteId = -1;
+		if (kind == WP_CATEGORY_DELETE) {
+			Waypoints.Waypoint edit = Waypoints.byId(editingWaypointId);
+			if (edit != null && edit.categoryId == id) {
+				editingWaypointId = -1;
+				wpBoundId = Integer.MIN_VALUE;
+			}
+			if (expandedCategoryId == id) {
+				expandedCategoryId = -1;
+				wpCategoryBoundId = Integer.MIN_VALUE;
+			}
+			Waypoints.removeCategory(id);
+		} else if (kind == WP_WAYPOINT_DELETE) {
+			Waypoints.Waypoint wp = Waypoints.byId(id);
+			if (wp != null) {
+				boolean wasEditing = editingWaypointId == wp.id;
+				Waypoints.removeWaypoint(wp.id);
+				if (wasEditing) {
+					editingWaypointId = -1;
+					wpBoundId = Integer.MIN_VALUE;
+				}
+			}
+		}
+		saveMenuState();
+	}
+
+	private void drawWpDeletePopup(GuiGraphicsExtractor g) {
+		if (pendingWpDeleteKind == WP_CATEGORY_DELETE) {
+			drawConfirmPopup(g, I18n.wpDeleteCategoryTitle(), I18n.wpDeleteCategoryBody(),
+					WP_DELETE_CONFIRM, WP_DELETE_CANCEL, false);
+		} else if (pendingWpDeleteKind == WP_WAYPOINT_DELETE) {
+			drawConfirmPopup(g, I18n.wpDeleteWaypointTitle(), I18n.wpDeleteWaypointBody(),
+					WP_DELETE_CONFIRM, WP_DELETE_CANCEL, false);
+		}
 	}
 
 	private void createCategoryAndExpand() {
@@ -3359,22 +3439,8 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				if (cat != null) BlockChanger.setCategoryEnabled(cat, !cat.enabled);
 			}
 			case BC_CATEGORY_DELETE -> {
-				BlockChanger.Rule r = BlockChanger.ruleById(bcEditingRuleId);
-				if (r != null && r.categoryId == a.targetId()) {
-					bcEditingRuleId = -1;
-					bcRuleBoundId = Integer.MIN_VALUE;
-				}
-				BlockChanger.PositionOverride p = BlockChanger.positionById(bcEditingPositionId);
-				if (p != null && p.categoryId == a.targetId()) {
-					bcEditingPositionId = -1;
-					bcPositionBoundId = Integer.MIN_VALUE;
-				}
-				if (bcExpandedCategoryId == a.targetId()) {
-					bcExpandedCategoryId = -1;
-					bcCategoryBoundId = Integer.MIN_VALUE;
-				}
-				if (bcBindingKeyCategoryId == a.targetId()) bcBindingKeyCategoryId = -1;
-				BlockChanger.removeCategory(a.targetId());
+				pendingBcDeleteKind = BC_CATEGORY_DELETE;
+				pendingBcDeleteId = a.targetId();
 			}
 			case BC_CATEGORY_CREATE_RULE -> {
 				BlockChanger.Rule r = BlockChanger.createRule(a.targetId());
@@ -3437,15 +3503,8 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				}
 			}
 			case BC_RULE_DELETE -> {
-				BlockChanger.Rule r = BlockChanger.ruleById(a.targetId());
-				if (r != null) {
-					boolean wasEditing = bcEditingRuleId == r.id;
-					BlockChanger.removeRule(r.id);
-					if (wasEditing) {
-						bcEditingRuleId = -1;
-						bcRuleBoundId = Integer.MIN_VALUE;
-					}
-				}
+				pendingBcDeleteKind = BC_RULE_DELETE;
+				pendingBcDeleteId = a.targetId();
 			}
 			case BC_RULE_PICK_SOURCE -> openBcPicker(BC_PICK_RULE_SOURCE, a.targetId());
 			case BC_RULE_PICK_TARGET -> openBcPicker(BC_PICK_RULE_TARGET, a.targetId());
@@ -3474,15 +3533,8 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 				}
 			}
 			case BC_POS_DELETE -> {
-				BlockChanger.PositionOverride p = BlockChanger.positionById(a.targetId());
-				if (p != null) {
-					boolean wasEditing = bcEditingPositionId == p.id;
-					BlockChanger.removePosition(p.id);
-					if (wasEditing) {
-						bcEditingPositionId = -1;
-						bcPositionBoundId = Integer.MIN_VALUE;
-					}
-				}
+				pendingBcDeleteKind = BC_POS_DELETE;
+				pendingBcDeleteId = a.targetId();
 			}
 			case BC_POS_PICK_TARGET -> openBcPicker(BC_PICK_POS_TARGET, a.targetId());
 			case BC_PICKER_CLOSE -> closeBcPicker();
@@ -3547,6 +3599,65 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		bcErrorCategoryId = -1;
 		if (result.needsPicker()) {
 			openBcPicker(BC_PICK_POS_TARGET, target.id);
+		}
+	}
+
+	private void performPendingBcDelete() {
+		int kind = pendingBcDeleteKind;
+		int id = pendingBcDeleteId;
+		pendingBcDeleteKind = -1;
+		pendingBcDeleteId = -1;
+		if (kind == BC_CATEGORY_DELETE) {
+			BlockChanger.Rule r = BlockChanger.ruleById(bcEditingRuleId);
+			if (r != null && r.categoryId == id) {
+				bcEditingRuleId = -1;
+				bcRuleBoundId = Integer.MIN_VALUE;
+			}
+			BlockChanger.PositionOverride p = BlockChanger.positionById(bcEditingPositionId);
+			if (p != null && p.categoryId == id) {
+				bcEditingPositionId = -1;
+				bcPositionBoundId = Integer.MIN_VALUE;
+			}
+			if (bcExpandedCategoryId == id) {
+				bcExpandedCategoryId = -1;
+				bcCategoryBoundId = Integer.MIN_VALUE;
+			}
+			if (bcBindingKeyCategoryId == id) bcBindingKeyCategoryId = -1;
+			BlockChanger.removeCategory(id);
+		} else if (kind == BC_RULE_DELETE) {
+			BlockChanger.Rule r = BlockChanger.ruleById(id);
+			if (r != null) {
+				boolean wasEditing = bcEditingRuleId == r.id;
+				BlockChanger.removeRule(r.id);
+				if (wasEditing) {
+					bcEditingRuleId = -1;
+					bcRuleBoundId = Integer.MIN_VALUE;
+				}
+			}
+		} else if (kind == BC_POS_DELETE) {
+			BlockChanger.PositionOverride p = BlockChanger.positionById(id);
+			if (p != null) {
+				boolean wasEditing = bcEditingPositionId == p.id;
+				BlockChanger.removePosition(p.id);
+				if (wasEditing) {
+					bcEditingPositionId = -1;
+					bcPositionBoundId = Integer.MIN_VALUE;
+				}
+			}
+		}
+		saveMenuState();
+	}
+
+	private void drawBcDeletePopup(GuiGraphicsExtractor g) {
+		if (pendingBcDeleteKind == BC_CATEGORY_DELETE) {
+			drawConfirmPopup(g, I18n.bcDeleteCategoryTitle(), I18n.bcDeleteCategoryBody(),
+					BC_DELETE_CONFIRM, BC_DELETE_CANCEL, false);
+		} else if (pendingBcDeleteKind == BC_RULE_DELETE) {
+			drawConfirmPopup(g, I18n.bcDeleteRuleTitle(), I18n.bcDeleteRuleBody(),
+					BC_DELETE_CONFIRM, BC_DELETE_CANCEL, false);
+		} else if (pendingBcDeleteKind == BC_POS_DELETE) {
+			drawConfirmPopup(g, I18n.bcDeletePositionTitle(), I18n.bcDeletePositionBody(),
+					BC_DELETE_CONFIRM, BC_DELETE_CANCEL, false);
 		}
 	}
 
@@ -3644,7 +3755,18 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		boolean expanded = bcExpandedCategoryId == cat.id;
 		List<BlockChanger.Rule> rules = BlockChanger.rulesIn(cat.id);
 		List<BlockChanger.PositionOverride> positions = BlockChanger.positionsIn(cat.id);
-		int headerH = 58;
+		List<String> replacedNames = new ArrayList<>();
+		Set<String> seenSources = new java.util.LinkedHashSet<>();
+		for (BlockChanger.Rule r : rules) {
+			String srcId = BlockCatalog.normalizeId(r.sourceBlock);
+			if (!srcId.isEmpty() && seenSources.add(srcId)) {
+				replacedNames.add(BlockCatalog.displayName(srcId));
+			}
+		}
+		String replacedText = replacedNames.isEmpty() ? I18n.bcReplacesNone() : String.join(", ", replacedNames);
+		List<String> replacedLines = wrapText(this.font, I18n.bcQuickTarget() + " " + replacedText,
+				Math.max(20, w - 16));
+		int headerH = 40 + Math.max(1, replacedLines.size()) * LINE_STEP + 7;
 		drawRound(g, x, rowY, w, headerH, expanded ? 0xFF2A2140 : PANEL_SOFT);
 		drawOutline(g, x, rowY, w, headerH, expanded ? ACCENT : 0xFF25282C);
 
@@ -3687,27 +3809,8 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		drawMiniButton(g, delX, btnY, delW, 16, delLabel, false, false);
 		bcRegisterRect(delX, btnY, delW, 16, BC_CATEGORY_DELETE, cat.id);
 
-		int qtX = x + 8;
-		int qtY = rowY + 40;
-		int qtW = w - 16;
-		if (qtW >= 30) {
-			String qtLabel = I18n.bcQuickTarget();
-			int qtLabelW = Math.min(this.font.width(qtLabel) + 4, Math.max(0, qtW - 20));
-			if (qtLabelW > 0) {
-				Paint.fittedText(g, this.font, qtLabel, qtX, qtY + 4, qtLabelW, MUTED, false, 0);
-			}
-			int iconX = qtX + qtLabelW + 2;
-			int iconAvail = qtX + qtW - iconX;
-			if (iconAvail >= 18) {
-				drawBlockIcon(g, cat.quickTargetBlock, iconX, qtY);
-				String qtName = BlockCatalog.normalizeId(cat.quickTargetBlock).isEmpty()
-						? I18n.bcNotSet() : BlockCatalog.displayName(cat.quickTargetBlock);
-				Paint.fittedText(g, this.font, qtName, iconX + 18, qtY + 4,
-						Math.max(0, qtX + qtW - (iconX + 18)),
-						BlockCatalog.normalizeId(cat.quickTargetBlock).isEmpty() ? MUTED : TEXT,
-						false, 0);
-			}
-		}
+		drawWrappedLines(g, this.font, replacedLines, x + 8, rowY + 40,
+				replacedNames.isEmpty() ? MUTED : TEXT);
 		rowY += headerH + 4;
 
 		if (!expanded) return rowY;
@@ -3771,6 +3874,9 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 
 		Paint.fittedText(g, this.font, I18n.bcPositionsTitle(), x + 4, rowY, w - 8, ACCENT, false, 0);
 		rowY += 12;
+		List<String> posHintLines = wrapText(this.font, I18n.bcPositionsHint(), Math.max(20, w - 20));
+		rowY = drawWrappedLines(g, this.font, posHintLines, x + 10, rowY, MUTED);
+		rowY += 2;
 		if (positions.isEmpty()) {
 			Paint.fittedText(g, this.font, I18n.bcPositionsEmpty(), x + 10, rowY, w - 20, MUTED, false, 0);
 			rowY += 14;
@@ -3978,6 +4084,21 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 			g.fill(x, y, x + 16, y + 16, 0xFF15171A);
 			drawOutline(g, x, y, 16, 16, 0xFF3A3A3A);
 			Paint.text(g, this.font, "x", x + 5, y + 4, MUTED, false, 0);
+			return;
+		}
+		String normId = BlockCatalog.normalizeId(blockId);
+		if (normId.equals("minecraft:water")) {
+			g.fill(x, y, x + 16, y + 16, 0xFF2F6FD6);
+			g.fill(x + 2, y + 3, x + 14, y + 5, 0xFF6FA8FF);
+			g.fill(x + 4, y + 11, x + 12, y + 13, 0xFF5C93F0);
+			drawOutline(g, x, y, 16, 16, 0xFF3A3A3A);
+			return;
+		}
+		if (normId.equals("minecraft:lava")) {
+			g.fill(x, y, x + 16, y + 16, 0xFFD9541E);
+			g.fill(x + 3, y + 2, x + 12, y + 4, 0xFFFFA43A);
+			g.fill(x + 5, y + 10, x + 14, y + 13, 0xFFFFD166);
+			drawOutline(g, x, y, 16, 16, 0xFF3A3A3A);
 			return;
 		}
 		try {
