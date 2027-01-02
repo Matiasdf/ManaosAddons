@@ -614,6 +614,17 @@ public final class ManaosMenuScreen extends Screen {
 		bcCategoryBoundId = Integer.MIN_VALUE;
 		bcRuleBoundId = Integer.MIN_VALUE;
 		bcPositionBoundId = Integer.MIN_VALUE;
+		refreshLocalizedHints();
+	}
+
+	/** Re-applies EditBox placeholder hints after the menu language changes. */
+	private void refreshLocalizedHints() {
+		if (dropsSearchBox != null) dropsSearchBox.setHint(Component.literal(I18n.searchHint()));
+		if (historySearchBox != null) historySearchBox.setHint(Component.literal(I18n.historySearchHint()));
+		if (bcActivateBox != null) bcActivateBox.setHint(Component.literal(I18n.bcChatEnableHint()));
+		if (bcDeactivateBox != null) bcDeactivateBox.setHint(Component.literal(I18n.bcChatDisableHint()));
+		if (bcTimedBox != null) bcTimedBox.setHint(Component.literal(I18n.bcChatTimedHint()));
+		if (bcSearchBox != null) bcSearchBox.setHint(Component.literal(I18n.bcSearchHint()));
 	}
 
 	/** Sets a waypoint EditBox value without triggering its responder. */
@@ -785,6 +796,8 @@ public final class ManaosMenuScreen extends Screen {
 			if (bcBindingKeyCategoryId >= 0) {
 				int key = event.key();
 				if (event.isEscape()) {
+					// Escape deselects the keybind and leaves it unbound (no key).
+					BlockChanger.setCategoryKeybind(bcBindingKeyCategoryId, 0);
 					bcBindingKeyCategoryId = -1;
 					return true;
 				}
@@ -1223,8 +1236,8 @@ public final class ManaosMenuScreen extends Screen {
 			case 110 -> { confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; }
 			case 107 -> { historyScope = CoinHistory.Scope.SESSION; historyPage = 0; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
 			case 108 -> { historyScope = CoinHistory.Scope.TOTAL; historyPage = 0; confirmClearHistory = false; pendingDeleteHistoryName = null; pendingPlusDupName=null; pendingMinusDupName=null; pendingPlusDelName=null; pendingMinusDelName=null; saveMenuState(); }
-			case 113 -> { Config.language = "es"; Config.save(); }
-			case 114 -> { Config.language = "en"; Config.save(); }
+			case 113 -> { Config.language = "es"; Config.save(); refreshLocalizedHints(); }
+			case 114 -> { Config.language = "en"; Config.save(); refreshLocalizedHints(); }
 			case 120,121,122,123,124,125,126 -> {
 				int idx = action - 120;
 				if (idx >= 0 && idx < historyRowNames.size()) {
@@ -3631,7 +3644,7 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		boolean expanded = bcExpandedCategoryId == cat.id;
 		List<BlockChanger.Rule> rules = BlockChanger.rulesIn(cat.id);
 		List<BlockChanger.PositionOverride> positions = BlockChanger.positionsIn(cat.id);
-		int headerH = 40;
+		int headerH = 58;
 		drawRound(g, x, rowY, w, headerH, expanded ? 0xFF2A2140 : PANEL_SOFT);
 		drawOutline(g, x, rowY, w, headerH, expanded ? ACCENT : 0xFF25282C);
 
@@ -3674,21 +3687,22 @@ int totalW = Math.max(52, this.font.width(I18n.total()) + 14);
 		drawMiniButton(g, delX, btnY, delW, 16, delLabel, false, false);
 		bcRegisterRect(delX, btnY, delW, 16, BC_CATEGORY_DELETE, cat.id);
 
-		int qtX = delX + delW + 10;
-		int qtW = x + w - 8 - qtX;
+		int qtX = x + 8;
+		int qtY = rowY + 40;
+		int qtW = w - 16;
 		if (qtW >= 30) {
 			String qtLabel = I18n.bcQuickTarget();
 			int qtLabelW = Math.min(this.font.width(qtLabel) + 4, Math.max(0, qtW - 20));
 			if (qtLabelW > 0) {
-				Paint.fittedText(g, this.font, qtLabel, qtX, btnY + 4, qtLabelW, MUTED, false, 0);
+				Paint.fittedText(g, this.font, qtLabel, qtX, qtY + 4, qtLabelW, MUTED, false, 0);
 			}
 			int iconX = qtX + qtLabelW + 2;
 			int iconAvail = qtX + qtW - iconX;
 			if (iconAvail >= 18) {
-				drawBlockIcon(g, cat.quickTargetBlock, iconX, btnY);
+				drawBlockIcon(g, cat.quickTargetBlock, iconX, qtY);
 				String qtName = BlockCatalog.normalizeId(cat.quickTargetBlock).isEmpty()
 						? I18n.bcNotSet() : BlockCatalog.displayName(cat.quickTargetBlock);
-				Paint.fittedText(g, this.font, qtName, iconX + 18, btnY + 4,
+				Paint.fittedText(g, this.font, qtName, iconX + 18, qtY + 4,
 						Math.max(0, qtX + qtW - (iconX + 18)),
 						BlockCatalog.normalizeId(cat.quickTargetBlock).isEmpty() ? MUTED : TEXT,
 						false, 0);

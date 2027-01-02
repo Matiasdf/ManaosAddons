@@ -409,10 +409,10 @@ public final class I18n {
 	}
 	public static String bcRulesTitle() { return tr("Reglas por tipo de bloque", "Block type rules"); }
 	public static String bcRulesEmpty() {
-		return tr("Sin reglas todavía. Pulsa + Regla para añadir una.",
-				"No rules yet. Press + Rule to add one.");
+		return tr("Sin reglas todavía. Pulsa Cambiar TODOS los bloques para añadir una.",
+				"No rules yet. Press Change ALL blocks to add one.");
 	}
-	public static String bcNewRule() { return tr("+ Regla", "+ Rule"); }
+	public static String bcNewRule() { return tr("Cambiar TODOS los bloques", "Change ALL blocks"); }
 	public static String bcAim() { return tr("Apuntar bloque", "Aim block"); }
 	public static String bcPositionsTitle() {
 		return tr("Bloques apuntados a mano (máxima prioridad)",

@@ -6,6 +6,7 @@
 	"client": [
 		"ChatComponentMixin",
 		"CommandSuggestionsMixin",
+		"CommandSuggestionsSuggestionsListMixin",
 		"GameRendererMixin",
 		"RenderSectionRegionMixin",
 		"SodiumLevelSliceMixin",

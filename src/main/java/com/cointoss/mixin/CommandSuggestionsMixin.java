@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import com.cointoss.EmojiRegistry;
+import com.cointoss.EmojiSuggestion;
 import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
@@ -65,10 +66,10 @@ public abstract class CommandSuggestionsMixin {
 		StringRange range = StringRange.between(token.start(), cursor);
 		List<Suggestion> suggestions = new ArrayList<>(names.size());
 		for (String name : names) {
-			String text = ":" + name + ":";
+			String shortcode = ":" + name + ":";
 			Character glyph = EmojiRegistry.glyphForName(name);
-			Component tooltip = Component.literal((glyph != null ? String.valueOf(glyph.charValue()) + " " : "") + text);
-			suggestions.add(new Suggestion(range, text, tooltip));
+			String preview = glyph != null ? String.valueOf(glyph.charValue()) + " " + shortcode : shortcode;
+			suggestions.add(new EmojiSuggestion(range, shortcode, preview, Component.literal(shortcode)));
 		}
 
 		this.pendingSuggestions = CompletableFuture.completedFuture(new Suggestions(range, suggestions));
